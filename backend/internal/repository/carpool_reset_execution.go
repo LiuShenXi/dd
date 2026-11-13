@@ -477,7 +477,7 @@ func (r *CarpoolResetRepository) rescheduleResetBatchAfterRollback(ctx context.C
 }
 
 func lockResetTermsAndCyclesTx(ctx context.Context, tx *sql.Tx, scopeID int64) ([]lockedResetTerm, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,user_id,starts_at,expires_at,COALESCE(plan_snapshot->>'reset_mode','fixed') FROM carpool_terms WHERE scope_id=$1 AND status IN ('pending','active') ORDER BY id FOR UPDATE`, scopeID)
+	rows, err := tx.QueryContext(ctx, `SELECT id,user_id,starts_at,expires_at,COALESCE(plan_snapshot->>'reset_mode','fixed') FROM carpool_terms WHERE scope_id=$1 AND status IN ('pending','active') ORDER BY id FOR NO KEY UPDATE`, scopeID)
 	if err != nil {
 		return nil, err
 	}

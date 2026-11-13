@@ -417,7 +417,7 @@ func (r *CarpoolRepository) claimBoostOnce(ctx context.Context, userID int64, ke
 		if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&selectAt); err != nil {
 			return nil, err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status IN ('pending','active') ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 THEN 0 WHEN starts_at > $3 THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1 FOR UPDATE`, userID, domain.CarpoolGlobalScopeID, selectAt).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
+		err = tx.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status IN ('pending','active') ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 THEN 0 WHEN starts_at > $3 THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolGlobalScopeID, selectAt).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, service.ErrCarpoolUnavailable
 		}
@@ -593,7 +593,7 @@ func (r *CarpoolRepository) AdjustCycle(ctx context.Context, cycleID, actorID in
 		return nil, err
 	}
 	var userID int64
-	if err = tx.QueryRowContext(ctx, `SELECT user_id FROM carpool_terms WHERE id=$1 FOR UPDATE`, termID).Scan(&userID); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT user_id FROM carpool_terms WHERE id=$1 FOR NO KEY UPDATE`, termID).Scan(&userID); err != nil {
 		return nil, err
 	}
 	cycle, err := scanCarpoolCycle(tx.QueryRowContext(ctx, cycleSelect+` WHERE id=$1 AND term_id=$2 FOR UPDATE`, cycleID, termID))
@@ -754,7 +754,7 @@ func closeCarpoolCycle(ctx context.Context, db *sql.DB, cycleID int64, now time.
 	var userID int64
 	var termStatus string
 	var termExpiresAt time.Time
-	if err = tx.QueryRowContext(ctx, `SELECT user_id,status,expires_at FROM carpool_terms WHERE id=$1 FOR UPDATE`, termID).Scan(&userID, &termStatus, &termExpiresAt); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT user_id,status,expires_at FROM carpool_terms WHERE id=$1 FOR NO KEY UPDATE`, termID).Scan(&userID, &termStatus, &termExpiresAt); err != nil {
 		return err
 	}
 	cycle, err := scanCarpoolCycle(tx.QueryRowContext(ctx, cycleSelect+` WHERE id=$1 AND term_id=$2 FOR UPDATE`, cycleID, termID))

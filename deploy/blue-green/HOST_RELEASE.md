@@ -63,6 +63,13 @@ mutation, then runs `nginx -t` and a graceful HUP. The two files become active
 together on that reload; this is not a multi-file atomic filesystem transaction.
 An interruption is resumed from recorded originals/planned replacements.
 
+Both application HTTPS sites must explicitly set `client_body_timeout 300s;`
+alongside `client_max_body_size`. This allows a stalled request upload to resume
+after more than the Nginx default 60 seconds. `proxy_read_timeout` and
+`proxy_send_timeout` govern the upstream connection and do not change this
+client upload timeout. Preserve this directive when replacing either site.
+The timeout is between reads, not a maximum total request duration.
+
 Both slots must explicitly set `RELEASE_DRAIN_START_HELD=false`. New candidates
 must also set:
 

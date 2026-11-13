@@ -188,6 +188,28 @@ func carpoolBaseRemainingPercent(cycle domain.CarpoolCycle, available decimal.De
 }
 
 func (r *CarpoolRepository) ensureCurrentCycleForUserDetails(ctx context.Context, termID int64) (*domain.CarpoolCycle, time.Time, error) {
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, time.Time{}, err
+		}
+		cycle, at, err := r.ensureCurrentCycleForUserDetailsOnce(ctx, termID)
+		var state interface{ SQLState() string }
+		if attempt >= 2 || !errors.As(err, &state) || (state.SQLState() != "40P01" && state.SQLState() != "40001") {
+			return cycle, at, err
+		}
+		// The failed transaction has already rolled back. Retry the complete
+		// operation with a fresh database clock, never inside an aborted tx.
+		timer := time.NewTimer(time.Duration(attempt+1) * 25 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, time.Time{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
+func (r *CarpoolRepository) ensureCurrentCycleForUserDetailsOnce(ctx context.Context, termID int64) (*domain.CarpoolCycle, time.Time, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, time.Time{}, err
@@ -195,7 +217,7 @@ func (r *CarpoolRepository) ensureCurrentCycleForUserDetails(ctx context.Context
 	defer func() { _ = tx.Rollback() }()
 
 	var lockedTermID int64
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE id=$1 FOR UPDATE`, termID).Scan(&lockedTermID); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE id=$1 FOR NO KEY UPDATE`, termID).Scan(&lockedTermID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, time.Time{}, service.ErrCarpoolNotFound
 		}

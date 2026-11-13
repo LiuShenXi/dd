@@ -179,7 +179,7 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	}
 	var renewalSource *domain.CarpoolTerm
 	if params.Operation.Kind == "renew_term" {
-		renewalSource, err = scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1 FOR UPDATE`, params.RenewFromTermID))
+		renewalSource, err = scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1 FOR NO KEY UPDATE`, params.RenewFromTermID))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -227,7 +227,7 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	}
 	expiresAt := startsAt.Add(time.Duration(snapshot.DurationDays) * 24 * time.Hour)
 	var overlapID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status <> 'terminated' AND starts_at < $4 AND expires_at > $3 LIMIT 1 FOR UPDATE`, params.UserID, params.ScopeID, startsAt, expiresAt).Scan(&overlapID)
+	err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status <> 'terminated' AND starts_at < $4 AND expires_at > $3 LIMIT 1 FOR NO KEY UPDATE`, params.UserID, params.ScopeID, startsAt, expiresAt).Scan(&overlapID)
 	if err == nil {
 		return nil, nil, service.ErrCarpoolOverlap
 	}
@@ -546,11 +546,14 @@ func (r *CarpoolRepository) EnsureCurrentCycle(ctx context.Context, termID int64
 }
 
 func ensureCurrentCycleTx(ctx context.Context, tx *sql.Tx, termID int64, at time.Time) (*domain.CarpoolCycle, error) {
+	// Term IDs never change. NO KEY UPDATE still serializes term mutations,
+	// but allows ledger/receipt foreign-key KEY SHARE checks while settlement
+	// holds a cycle lock. FOR UPDATE creates a term -> cycle -> term deadlock.
 	var userID int64
 	var status string
 	var startsAt, expiresAt time.Time
 	var snapshotJSON string
-	if err := tx.QueryRowContext(ctx, `SELECT user_id,status,starts_at,expires_at,plan_snapshot::text FROM carpool_terms WHERE id=$1 FOR UPDATE`, termID).Scan(&userID, &status, &startsAt, &expiresAt, &snapshotJSON); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT user_id,status,starts_at,expires_at,plan_snapshot::text FROM carpool_terms WHERE id=$1 FOR NO KEY UPDATE`, termID).Scan(&userID, &status, &startsAt, &expiresAt, &snapshotJSON); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, service.ErrCarpoolNotFound
 		}
@@ -765,7 +768,7 @@ func (r *CarpoolRepository) admitOnce(ctx context.Context, userID, apiKeyID, gro
 		return nil, service.ErrCarpoolInvalidRelationship
 	}
 	var termID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND group_id=$3 AND status IN ('pending','active') AND starts_at <= clock_timestamp() AND expires_at > clock_timestamp() ORDER BY starts_at DESC LIMIT 1 FOR UPDATE`, userID, domain.CarpoolGlobalScopeID, groupID).Scan(&termID)
+	err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND group_id=$3 AND status IN ('pending','active') AND starts_at <= clock_timestamp() AND expires_at > clock_timestamp() ORDER BY starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolGlobalScopeID, groupID).Scan(&termID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, service.ErrCarpoolUnavailable
 	}
