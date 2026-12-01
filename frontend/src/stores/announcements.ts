@@ -52,7 +52,8 @@ export const useAnnouncementStore = defineStore('announcements', () => {
       return true
     } catch (err: any) {
       // Revert throttle timestamp on failure so retry is allowed
-      if (requestGeneration === generation && requestSequence === listRequestSequence) lastFetchTime.value = 0
+      if (requestGeneration !== generation || requestSequence !== listRequestSequence) return false
+      lastFetchTime.value = 0
       console.error('Failed to fetch announcements:', err)
       return false
     } finally {
@@ -129,14 +130,17 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     const requestGeneration = generation
     try {
       await announcementsAPI.markRead(id)
-      if (requestGeneration !== generation) return
+      if (requestGeneration !== generation) return false
       const ann = announcements.value.find((a) => a.id === id)
       if (ann) {
         ann.read_at = new Date().toISOString()
         lastUnreadCount = unreadCount.value
       }
+      return true
     } catch (err: any) {
+      if (requestGeneration !== generation) return false
       console.error('Failed to mark announcement as read:', err)
+      return false
     }
   }
 

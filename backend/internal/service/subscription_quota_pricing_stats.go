@@ -44,7 +44,7 @@ func (s *GatewayService) freezeSubscriptionQuotaAccountStats(ctx context.Context
 	return frozen, nil
 }
 
-func (s *subscriptionQuotaFrozenAccountStats) calculate(tokens UsageTokens, totalCost float64, tier, effort string, pricingAt time.Time) (*float64, error) {
+func (s *subscriptionQuotaFrozenAccountStats) calculate(tokens UsageTokens, totalCost float64, tier, effort string, pricingAt time.Time, version int) (*float64, error) {
 	if s == nil {
 		return nil, nil
 	}
@@ -52,7 +52,11 @@ func (s *subscriptionQuotaFrozenAccountStats) calculate(tokens UsageTokens, tota
 	if s.Custom != nil {
 		cost = calculateStatsCost(s.Custom, tokens, 1)
 		if cost != nil {
-			*cost *= maxReasoningEffortBillingMultiplier(s.Model, effort, nil)
+			if version == 1 {
+				*cost *= subscriptionQuotaV1EffortMultiplier(s.Model, effort, nil)
+			} else {
+				*cost *= reasoningEffortBillingMultiplier(effort, s.Custom.ReasoningEffortMultipliers)
+			}
 		}
 	}
 	if cost == nil && s.ApplyCustomerPricing {
@@ -63,7 +67,7 @@ func (s *subscriptionQuotaFrozenAccountStats) calculate(tokens UsageTokens, tota
 		return validateSubscriptionQuotaStatsCost(cost)
 	}
 	if cost == nil && s.ModelDefault != nil {
-		value, err := (&BillingService{}).CalculateCostUnified(CostInput{Model: s.Model, Tokens: tokens, RequestCount: 1, RateMultiplier: 1, ServiceTier: normalizeBillingServiceTier(tier), ReasoningEffort: effort, PricingAt: pricingAt, Resolver: &ModelPricingResolver{}, Resolved: s.ModelDefault.resolved()})
+		value, err := s.ModelDefault.calculate(CostInput{Model: s.Model, Tokens: tokens, RequestCount: 1, RateMultiplier: 1, ServiceTier: normalizeBillingServiceTier(tier), ReasoningEffort: effort, PricingAt: pricingAt}, version)
 		if err == nil && value != nil && value.TotalCost > 0 {
 			cost = &value.TotalCost
 		}

@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-func TestLockAndMergeAccountExtraPreservesLatestCodexTicket(t *testing.T) {
+func TestLockAndMergeAccountExtraPreservesOnlyStoredRetiredRouting(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
@@ -19,14 +19,15 @@ func TestLockAndMergeAccountExtraPreservesLatestCodexTicket(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	mock.ExpectQuery(`(?s)SELECT.*FOR NO KEY UPDATE`).
 		WithArgs(int64(41), service.PlatformOpenAI, service.AccountTypeOAuth, `{"access_token":"test"}`, nil).
-		WillReturnRows(sqlmock.NewRows([]string{"identity_unchanged", "ollama_group_unchanged", "ollama_proxy_unchanged", "enabled", "rate_sync_enabled", "snapshot", "ollama_session", "ollama_auto", "ollama_snapshot", "current_extra"}).
-			AddRow(true, false, true, nil, nil, nil, nil, nil, nil, []byte(`{"codex_turn_ticket:model":{"state":"latest-database-ticket"},"old_admin_setting":true}`)))
-	account := &service.Account{ID: 41, Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Credentials: map[string]any{"access_token": "test"}, Extra: map[string]any{"codex_turn_ticket:model": map[string]any{"state": "stale"}, "codex_turn_ticket:injected": map[string]any{"state": "spoofed"}, "new_admin_setting": true}}
-	extra, err := lockAndMergeAccountProbeExtra(context.Background(), client, account, nil, nil)
+		WillReturnRows(sqlmock.NewRows([]string{"identity_unchanged", "ollama_group_unchanged", "ollama_proxy_unchanged", "enabled", "rate_sync_enabled", "snapshot", "ollama_session", "ollama_auto", "ollama_snapshot", "opencode_group_unchanged", "opencode_auto", "opencode_snapshot", "grok_observed_models", "upstream_model_metadata", "group_sync_enabled", "current_extra"}).
+			AddRow(true, false, true, nil, nil, nil, nil, nil, nil, false, nil, nil, nil, nil, nil, []byte(`{"codex_turn_ticket:model":{"state":"latest-database-ticket"},"old_admin_setting":true,"codex_harvest_proxy_url":"archived"}`)))
+	account := &service.Account{ID: 41, Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Credentials: map[string]any{"access_token": "test"}, Extra: map[string]any{"codex_turn_ticket:model": map[string]any{"state": "stale"}, "codex_turn_ticket:injected": map[string]any{"state": "spoofed"}, "new_admin_setting": true, "codex_harvest_proxy_url": "injected"}}
+	extra, err := lockAndMergeAccountProbeExtra(context.Background(), client, account, service.AccountBillingSettingsUpdate{})
 	require.NoError(t, err)
 	require.Equal(t, map[string]any{"state": "latest-database-ticket"}, extra["codex_turn_ticket:model"])
 	require.NotContains(t, extra, "codex_turn_ticket:injected")
 	require.NotContains(t, extra, "old_admin_setting")
+	require.Equal(t, "archived", extra["codex_harvest_proxy_url"])
 	require.Equal(t, true, extra["new_admin_setting"])
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -41,10 +42,10 @@ func TestLockAndMergeAccountExtraDegradesOnUnparsableExtra(t *testing.T) {
 	t.Cleanup(func() { _ = client.Close() })
 	mock.ExpectQuery(`(?s)SELECT.*FOR NO KEY UPDATE`).
 		WithArgs(int64(41), service.PlatformOpenAI, service.AccountTypeOAuth, `{"access_token":"test"}`, nil).
-		WillReturnRows(sqlmock.NewRows([]string{"identity_unchanged", "ollama_group_unchanged", "ollama_proxy_unchanged", "enabled", "rate_sync_enabled", "snapshot", "ollama_session", "ollama_auto", "ollama_snapshot", "current_extra"}).
-			AddRow(true, false, true, nil, nil, nil, nil, nil, nil, []byte(`[1,2,3]`)))
-	account := &service.Account{ID: 41, Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Credentials: map[string]any{"access_token": "test"}, Extra: map[string]any{"codex_turn_ticket:injected": map[string]any{"state": "spoofed"}, "new_admin_setting": true}}
-	extra, err := lockAndMergeAccountProbeExtra(context.Background(), client, account, nil, nil)
+		WillReturnRows(sqlmock.NewRows([]string{"identity_unchanged", "ollama_group_unchanged", "ollama_proxy_unchanged", "enabled", "rate_sync_enabled", "snapshot", "ollama_session", "ollama_auto", "ollama_snapshot", "opencode_group_unchanged", "opencode_auto", "opencode_snapshot", "grok_observed_models", "upstream_model_metadata", "group_sync_enabled", "current_extra"}).
+			AddRow(true, false, true, nil, nil, nil, nil, nil, nil, false, nil, nil, nil, nil, nil, []byte(`[1,2,3]`)))
+	account := &service.Account{ID: 41, Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Credentials: map[string]any{"access_token": "test"}, Extra: map[string]any{"codex_turn_ticket:injected": map[string]any{"state": "spoofed"}, "new_admin_setting": true, "codex_harvest_proxy_url": "injected"}}
+	extra, err := lockAndMergeAccountProbeExtra(context.Background(), client, account, service.AccountBillingSettingsUpdate{})
 	require.NoError(t, err, "unparsable extra must not fail the account update")
 	require.Equal(t, true, extra["new_admin_setting"])
 	// 降级也绝不能让管理端伪造的门票键落库。
@@ -52,15 +53,8 @@ func TestLockAndMergeAccountExtraDegradesOnUnparsableExtra(t *testing.T) {
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 
-func TestCodexTicketExtraIsSchedulerNeutral(t *testing.T) {
-	require.True(t, isSchedulerNeutralExtraKey("codex_turn_ticket:gpt-6-astra"))
-	// 门票续期不再开事务发 bucket 重建事件（快照仍由 UpdateExtra 单独同步）。
-	require.False(t, shouldEnqueueSchedulerOutboxForExtraUpdates(map[string]any{
-		"codex_turn_ticket:gpt-6-astra": map[string]any{"state": "x"},
-	}))
-	// 但门票不得掩盖同批写入的真实调度变更。
-	require.True(t, shouldEnqueueSchedulerOutboxForExtraUpdates(map[string]any{
-		"codex_turn_ticket:gpt-6-astra": map[string]any{"state": "x"},
-		"openai_passthrough":            true,
-	}))
+func TestAccountExtraPartialUpdatesDiscardRetiredRouting(t *testing.T) {
+	input := map[string]any{"codex_turn_ticket:model": "archived", "codex_harvest_proxy_url": "archived", "codex_fingerprint_seed": "old", "regular": true}
+	require.Equal(t, map[string]any{"regular": true}, writableAccountExtraUpdate(input))
+	require.Len(t, input, 4)
 }

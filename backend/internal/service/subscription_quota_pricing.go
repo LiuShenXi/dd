@@ -8,10 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 )
 
-const subscriptionQuotaPricingVersion = 1
+const subscriptionQuotaPricingVersion = 2
 
 type SubscriptionQuotaPricingInput struct {
 	APIKey            *APIKey
@@ -34,25 +35,41 @@ type SubscriptionQuotaCalculatedCost struct {
 	ServiceTier           string
 }
 
-// The two private ResolvedPricing fields are part of the billing rules. A
-// direct json.Marshal(ResolvedPricing) would silently omit both.
+// Keep ModelPricing's original JSON field names so v1 rows can be decoded.
+type subscriptionQuotaFrozenBase struct {
+	ModelPricing
+	LegacyMaxEffort     *float64 `json:"MaxReasoningEffortMultiplier,omitempty"`
+	InputOverridden     bool     `json:"input_overridden,omitempty"`
+	OutputOverridden    bool     `json:"output_overridden,omitempty"`
+	CacheReadOverridden bool     `json:"cache_read_overridden,omitempty"`
+}
+
+// Both ResolvedPricing and ModelPricing contain private billing state.
 type subscriptionQuotaFrozenPrice struct {
-	Mode                   BillingMode          `json:"mode"`
-	Base                   *ModelPricing        `json:"base"`
-	Intervals              []PricingInterval    `json:"intervals"`
-	RequestTiers           []PricingInterval    `json:"request_tiers"`
-	DefaultPerRequestPrice float64              `json:"default_per_request_price"`
-	Source                 string               `json:"source"`
-	SupportsCacheBreakdown bool                 `json:"supports_cache_breakdown"`
-	Channel                *ChannelModelPricing `json:"channel"`
-	LongContext            bool                 `json:"long_context"`
+	Mode                   BillingMode                  `json:"mode"`
+	Base                   *subscriptionQuotaFrozenBase `json:"base"`
+	Intervals              []PricingInterval            `json:"intervals"`
+	RequestTiers           []PricingInterval            `json:"request_tiers"`
+	DefaultPerRequestPrice float64                      `json:"default_per_request_price"`
+	Source                 string                       `json:"source"`
+	SupportsCacheBreakdown bool                         `json:"supports_cache_breakdown"`
+	Channel                *ChannelModelPricing         `json:"channel"`
+	LongContext            bool                         `json:"long_context"`
 }
 
 func freezeSubscriptionQuotaPrice(p *ResolvedPricing) (subscriptionQuotaFrozenPrice, error) {
 	if p == nil || (p.Mode != BillingModeToken && p.Mode != BillingModePerRequest) || (p.Mode == BillingModeToken && p.BasePricing == nil && len(p.Intervals) == 0) {
 		return subscriptionQuotaFrozenPrice{}, ErrSubscriptionQuotaBillingUnavailable
 	}
-	f := subscriptionQuotaFrozenPrice{Mode: p.Mode, Base: p.BasePricing, Intervals: p.Intervals, RequestTiers: p.RequestTiers, DefaultPerRequestPrice: p.DefaultPerRequestPrice, Source: p.Source, SupportsCacheBreakdown: p.SupportsCacheBreakdown, Channel: p.channelPricing, LongContext: p.longContextPricingEnabled}
+	f := subscriptionQuotaFrozenPrice{Mode: p.Mode, Intervals: p.Intervals, RequestTiers: p.RequestTiers, DefaultPerRequestPrice: p.DefaultPerRequestPrice, Source: p.Source, SupportsCacheBreakdown: p.SupportsCacheBreakdown, Channel: p.channelPricing, LongContext: p.longContextPricingEnabled}
+	if base := p.BasePricing; base != nil {
+		f.Base = &subscriptionQuotaFrozenBase{
+			ModelPricing:        *base,
+			InputOverridden:     base.priceOverrides.input,
+			OutputOverridden:    base.priceOverrides.output,
+			CacheReadOverridden: base.priceOverrides.cacheRead,
+		}
+	}
 	// Round-trip now: detach every nested pointer, including interval prices.
 	b, err := json.Marshal(f)
 	if err != nil {
@@ -64,7 +81,80 @@ func freezeSubscriptionQuotaPrice(p *ResolvedPricing) (subscriptionQuotaFrozenPr
 }
 
 func (p subscriptionQuotaFrozenPrice) resolved() *ResolvedPricing {
-	return &ResolvedPricing{Mode: p.Mode, BasePricing: p.Base, Intervals: p.Intervals, RequestTiers: p.RequestTiers, DefaultPerRequestPrice: p.DefaultPerRequestPrice, Source: p.Source, SupportsCacheBreakdown: p.SupportsCacheBreakdown, channelPricing: p.Channel, longContextPricingEnabled: p.LongContext}
+	var base *ModelPricing
+	if p.Base != nil {
+		restored := p.Base.ModelPricing
+		restored.priceOverrides = tokenPriceOverrides{input: p.Base.InputOverridden, output: p.Base.OutputOverridden, cacheRead: p.Base.CacheReadOverridden}
+		base = &restored
+	}
+	return &ResolvedPricing{Mode: p.Mode, BasePricing: base, Intervals: p.Intervals, RequestTiers: p.RequestTiers, DefaultPerRequestPrice: p.DefaultPerRequestPrice, Source: p.Source, SupportsCacheBreakdown: p.SupportsCacheBreakdown, channelPricing: p.Channel, longContextPricingEnabled: p.LongContext}
+}
+
+// The retired policy charged Fable 5.1 max at 3× unless the token card
+// explicitly overrode it. Custom account statistics used the model default.
+func subscriptionQuotaV1EffortMultiplier(model, effort string, explicit *float64) float64 {
+	if NormalizeMaxReasoningEffort(effort) != "max" {
+		return 1
+	}
+	if explicit != nil && *explicit > 0 {
+		return *explicit
+	}
+	if isClaudeFable51Model(model) {
+		return 3
+	}
+	return 1
+}
+
+func (p subscriptionQuotaFrozenPrice) calculate(input CostInput, version int) (*CostBreakdown, error) {
+	input.Resolver = &ModelPricingResolver{}
+	input.Resolved = p.resolved()
+	billing := &BillingService{}
+	if version != 1 {
+		// An interval-only card has no fallback outside its configured ranges.
+		// Restore its channel-level tier and effort settings only for a covered interval.
+		if p.Mode == BillingModeToken && p.Base == nil && p.Channel != nil {
+			contextTokens := 1
+			if p.LongContext {
+				contextTokens = input.Tokens.InputTokens + input.Tokens.CacheCreationTokens + input.Tokens.CacheReadTokens
+			}
+			if FindMatchingInterval(p.Intervals, contextTokens) != nil {
+				input.Resolver.applyTokenOverrides(p.Channel, input.Resolved)
+			}
+		}
+		return billing.CalculateCostUnified(input)
+	}
+
+	// An old interval-only channel marked an omitted image output rate as explicitly free.
+	if p.Base == nil && p.Channel != nil && p.Channel.ImageOutputPrice == nil {
+		channel := *p.Channel
+		channel.ImageOutputPrice = new(float64)
+		input.Resolved.channelPricing = &channel
+	}
+	// Use the admission-era effort policy exactly once. Per-request cards
+	// did not apply any reasoning multiplier in v1.
+	multiplier := 1.0
+	if p.Mode == BillingModeToken {
+		var explicit *float64
+		if p.Base != nil {
+			explicit = p.Base.LegacyMaxEffort
+		}
+		multiplier = subscriptionQuotaV1EffortMultiplier(input.Model, input.ReasoningEffort, explicit)
+	}
+	input.ReasoningEffort = ""
+	// A v1 Claude card already contains the resolved token and tier prices.
+	// Do not let an upgrade add a model's newly introduced default Fast rate.
+	if claude.IsOpus55(input.Model) {
+		input.Model = ""
+	}
+	// The retired policy priced DeepSeek Pro as Flash after this UTC cutover.
+	if p.Source == PricingSourceLiteLLM && isDeepSeekProModel(input.Model) && !input.PricingAt.Before(time.Date(2026, 9, 14, 4, 0, 0, 0, time.UTC)) {
+		input.Model = "deepseek-flash"
+	}
+	cost, err := billing.CalculateCostUnified(input)
+	if err == nil {
+		applyCostBreakdownMultiplier(cost, multiplier)
+	}
+	return cost, err
 }
 
 func (p subscriptionQuotaFrozenPrice) channelPriced() bool {
@@ -75,7 +165,7 @@ func (s *GatewayService) resolveSubscriptionQuotaPrice(ctx context.Context, reso
 	p := resolver.Resolve(ctx, PricingInput{Model: model, GroupID: &group.ID, Group: group})
 	if p != nil && p.Mode == BillingModeToken && p.channelPricing != nil {
 		ch := p.channelPricing
-		if _, err := s.billingService.GetModelPricing(model); err != nil && ch.InputPrice == nil && ch.OutputPrice == nil && ch.CacheWritePrice == nil && ch.CacheWrite1hPrice == nil && ch.CacheReadPrice == nil {
+		if _, err := s.billingService.GetModelPricing(model); err != nil && ch.InputPrice == nil && ch.OutputPrice == nil && ch.CacheWritePrice == nil && ch.CacheWrite1hPrice == nil && ch.CacheWrite12hPrice == nil && ch.CacheReadPrice == nil && ch.ImageInputPrice == nil && ch.ImageOutputPrice == nil {
 			copy := *p
 			copy.BasePricing = nil
 			p = &copy
@@ -252,7 +342,7 @@ func (s *GatewayService) CalculateSubscriptionQuotaCost(data json.RawMessage, re
 	if err := json.Unmarshal(data, &snapshot); err != nil {
 		return nil, fmt.Errorf("decode term pricing: %w", err)
 	}
-	if snapshot.Version != subscriptionQuotaPricingVersion || snapshot.BaselineModel == "" || !snapshot.PricingAt.Equal(pricingAt) || snapshot.ForceCacheBilling != forceCacheBilling || result == nil || !result.UsageObserved || !result.UsageFinal || !validSubscriptionQuotaMetering(result.Usage) {
+	if (snapshot.Version != 1 && snapshot.Version != subscriptionQuotaPricingVersion) || snapshot.BaselineModel == "" || !snapshot.PricingAt.Equal(pricingAt) || snapshot.ForceCacheBilling != forceCacheBilling || result == nil || !result.UsageObserved || !result.UsageFinal || !validSubscriptionQuotaMetering(result.Usage) {
 		return nil, ErrSubscriptionQuotaBillingUnavailable
 	}
 	for _, value := range []float64{snapshot.UserMultiplier, snapshot.PeakMultiplier, snapshot.AccountRateMultiplier} {
@@ -276,8 +366,7 @@ func (s *GatewayService) CalculateSubscriptionQuotaCost(data json.RawMessage, re
 	}
 	tier := ResolveBillingServiceTier(snapshot.ServiceTier, result.UpstreamResponseServiceTier).Billing
 	calculate := func(model string, price subscriptionQuotaFrozenPrice) (*CostBreakdown, error) {
-		billing := &BillingService{}
-		return billing.CalculateCostUnified(CostInput{Model: model, Tokens: UsageTokens{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CacheCreationTokens: usage.CacheCreationInputTokens, CacheReadTokens: usage.CacheReadInputTokens, CacheCreation5mTokens: usage.CacheCreation5mTokens, CacheCreation1hTokens: usage.CacheCreation1hTokens, ImageOutputTokens: usage.ImageOutputTokens}, RequestCount: 1, RateMultiplier: snapshot.UserMultiplier * snapshot.PeakMultiplier, PricingAt: snapshot.PricingAt, ServiceTier: tier, ReasoningEffort: snapshot.ReasoningEffort, Resolver: &ModelPricingResolver{}, Resolved: price.resolved()})
+		return price.calculate(CostInput{Model: model, Tokens: UsageTokens{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CacheCreationTokens: usage.CacheCreationInputTokens, CacheReadTokens: usage.CacheReadInputTokens, CacheCreation5mTokens: usage.CacheCreation5mTokens, CacheCreation1hTokens: usage.CacheCreation1hTokens, ImageOutputTokens: usage.ImageOutputTokens}, RequestCount: 1, RateMultiplier: snapshot.UserMultiplier * snapshot.PeakMultiplier, PricingAt: snapshot.PricingAt, ServiceTier: tier, ReasoningEffort: snapshot.ReasoningEffort}, snapshot.Version)
 	}
 	cost, err := calculate(snapshot.BaselineModel, snapshot.Baseline)
 	if err != nil {
@@ -308,7 +397,7 @@ func (s *GatewayService) CalculateSubscriptionQuotaCost(data json.RawMessage, re
 	if math.IsNaN(accountCost) || math.IsInf(accountCost, 0) || accountCost < 0 {
 		return nil, ErrSubscriptionQuotaBillingUnavailable
 	}
-	stats, err := snapshot.AccountStats.calculate(UsageTokens{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CacheCreationTokens: usage.CacheCreationInputTokens, CacheReadTokens: usage.CacheReadInputTokens, CacheCreation5mTokens: usage.CacheCreation5mTokens, CacheCreation1hTokens: usage.CacheCreation1hTokens}, cost.TotalCost, tier, snapshot.ReasoningEffort, snapshot.PricingAt)
+	stats, err := snapshot.AccountStats.calculate(UsageTokens{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CacheCreationTokens: usage.CacheCreationInputTokens, CacheReadTokens: usage.CacheReadInputTokens, CacheCreation5mTokens: usage.CacheCreation5mTokens, CacheCreation1hTokens: usage.CacheCreation1hTokens}, cost.TotalCost, tier, snapshot.ReasoningEffort, snapshot.PricingAt, snapshot.Version)
 	if err != nil {
 		return nil, err
 	}

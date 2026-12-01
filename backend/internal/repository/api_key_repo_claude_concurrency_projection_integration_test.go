@@ -36,7 +36,7 @@ func (c *claudeProjectionRedisReads) GetAuthCache(ctx context.Context, key strin
 	return c.APIKeyCache.GetAuthCache(ctx, key)
 }
 
-func TestClaudeSubscriptionConcurrencyNativeAuthColdL1L2AndV27Reload(t *testing.T) {
+func TestClaudeSubscriptionConcurrencyNativeAuthColdL1L2AndV28Reload(t *testing.T) {
 	ctx := context.Background()
 	suffix := time.Now().UnixNano()
 	client := integrationEntClient
@@ -114,7 +114,7 @@ func TestClaudeSubscriptionConcurrencyNativeAuthColdL1L2AndV27Reload(t *testing.
 			assertKey(t, key, loaded)
 			entry, err := cache.APIKeyCache.GetAuthCache(ctx, cacheID(key.Key))
 			require.NoError(t, err)
-			require.Equal(t, 28, entry.Snapshot.Version)
+			require.Equal(t, 29, entry.Snapshot.Version)
 		}
 		require.Equal(t, int64(len(keys)), repo.reads.Load())
 	})
@@ -142,19 +142,19 @@ func TestClaudeSubscriptionConcurrencyNativeAuthColdL1L2AndV27Reload(t *testing.
 		require.Equal(t, beforeReads+int64(len(keys)), cache.reads.Load())
 		require.Equal(t, int64(len(keys)), repo.reads.Load(), "fresh service must read actual Redis without native calls")
 	})
-	t.Run("bad_v27_l2_reload", func(t *testing.T) {
+	t.Run("bad_v28_l2_reload", func(t *testing.T) {
 		for _, key := range keys {
 			id := cacheID(key.Key)
 			entry, err := cache.APIKeyCache.GetAuthCache(ctx, id)
 			require.NoError(t, err)
-			entry.Snapshot.Version, entry.Snapshot.User.ClaudeSubscriptionConcurrency = 27, nil
+			entry.Snapshot.Version, entry.Snapshot.User.ClaudeSubscriptionConcurrency = 28, nil
 			require.NoError(t, cache.SetAuthCache(ctx, id, entry, time.Minute))
 			loaded, err := l2.GetByKey(ctx, key.Key)
 			require.NoError(t, err)
 			assertKey(t, key, loaded)
 			fresh, err := cache.APIKeyCache.GetAuthCache(ctx, id)
 			require.NoError(t, err)
-			require.Equal(t, 28, fresh.Snapshot.Version)
+			require.Equal(t, 29, fresh.Snapshot.Version)
 		}
 		require.Equal(t, int64(2*len(keys)), repo.reads.Load())
 	})

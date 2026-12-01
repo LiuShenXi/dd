@@ -794,7 +794,7 @@ func TestSubscriptionQuotaBilling_KnownSurvivesLaterDisabledOrDeletedEntities(t 
 					_, err = incrementUsageBillingAPIKeyQuota(context.Background(), tx, snapshot.APIKeyID, 1)
 					require.ErrorIs(t, err, service.ErrAPIKeyNotFound)
 				} else {
-					_, err = incrementUsageBillingAccountQuota(context.Background(), tx, snapshot.AccountID, 1)
+					_, err = incrementUsageBillingAccountQuota(context.Background(), tx, snapshot.AccountID, 1, true, true)
 					require.Error(t, err)
 				}
 				require.NoError(t, tx.Rollback())
@@ -1281,9 +1281,8 @@ func TestSubscriptionQuotaBilling_RecoveryRepairsFailedLogAndNeverRecreatesClean
 	aggregation := NewDashboardAggregationRepository(f.db)
 	require.NoError(t, aggregation.CleanupUsageLogs(context.Background(), snapshot.AdmittedAt.Add(time.Hour)))
 	require.Equal(t, 1, f.amounts(t, snapshot).LogRows, "scheduled dashboard cleanup must also preserve an unconfirmed durable log")
-	deleted, err = cleanupUsageLogsBatchWithRollupInvalidation(context.Background(), f.db, snapshot.AdmittedAt.Add(time.Hour))
-	require.NoError(t, err)
-	require.Zero(t, deleted, "the transactional scheduled-cleanup batch must enforce the same acknowledgement guard")
+	require.NoError(t, newDashboardAggregationRepositoryWithSQL(f.db).cleanupUsageLogsBatches(context.Background(), snapshot.AdmittedAt.Add(time.Hour)))
+	require.Equal(t, 1, f.amounts(t, snapshot).LogRows, "scheduled cleanup preserves an unacknowledged log")
 	_, err = f.db.Exec(`DROP TRIGGER synthetic_i3_fail_log_marker ON subscription_quota_requests; DROP FUNCTION synthetic_i3_fail_log_marker()`)
 	require.NoError(t, err)
 	require.NoError(t, worker.RunOnce(context.Background()))
@@ -2030,9 +2029,7 @@ func TestSubscriptionQuotaBilling_AllCleanupPathsProtectUnacknowledgedLogsAcross
 				require.NoError(t, err)
 				require.EqualValues(t, 1, deleted)
 			case "scheduled_batch":
-				deleted, err := cleanupUsageLogsBatchWithRollupInvalidation(context.Background(), f.db, cutoff)
-				require.NoError(t, err)
-				require.EqualValues(t, 1, deleted)
+				require.NoError(t, newDashboardAggregationRepositoryWithSQL(f.db).cleanupUsageLogsBatches(context.Background(), cutoff))
 			case "scheduled_partition_drop":
 				require.NoError(t, NewDashboardAggregationRepository(f.db).CleanupUsageLogs(context.Background(), cutoff))
 				var removed bool
@@ -2301,4 +2298,25 @@ func TestSubscriptionQuotaBilling_AccountTypeChangeWhileAdmissionWaitsRejectsSta
 	require.Equal(t, service.AccountTypeOAuth, snapshot.AccountType)
 	require.False(t, snapshot.AccountQuotaTracked, "a fresh matching OAuth selection cannot inherit the old apikey monetary tracking flag")
 	t.Log("actual account row-lock wait observed; apikey→oauth stale selection rejected with zero durable effects, and freshly selected oauth froze its own untracked account-counter identity")
+}
+
+func TestSubscriptionQuotaRetentionUsesPhysicalPartitionBounds(t *testing.T) {
+	ctx := context.Background()
+	tx, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback() })
+	_, err = tx.ExecContext(ctx, `
+		CREATE TEMP TABLE subscription_quota_requests (id bigint, admitted_at timestamptz, status text, usage_log_recorded_at timestamptz);
+		CREATE TEMP TABLE quota_log_retention (created_at timestamptz, subscription_quota_request_id bigint) PARTITION BY RANGE(created_at);
+		CREATE TEMP TABLE quota_log_retention_202606 PARTITION OF quota_log_retention FOR VALUES FROM ('2026-06-01 00:00:00+08') TO ('2026-07-01 00:00:00+08');
+		INSERT INTO subscription_quota_requests VALUES (1, '2026-05-31 17:00:00+00', 'admitted', NULL)`)
+	require.NoError(t, err)
+	protected, err := subscriptionQuotaUsagePartitionProtected(ctx, tx, "quota_log_retention_202606")
+	require.NoError(t, err)
+	require.True(t, protected, "a pending May UTC receipt still targets the June partition")
+	_, err = tx.ExecContext(ctx, `UPDATE subscription_quota_requests SET status = 'settled', usage_log_recorded_at = now()`)
+	require.NoError(t, err)
+	protected, err = subscriptionQuotaUsagePartitionProtected(ctx, tx, "quota_log_retention_202606")
+	require.NoError(t, err)
+	require.False(t, protected)
 }

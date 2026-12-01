@@ -81,11 +81,10 @@ func (h *OpenAIGatewayHandler) admitCarpoolForForward(c *gin.Context, apiKey *se
 	return true
 }
 
-func (h *OpenAIGatewayHandler) recordCarpoolHTTPUsageResult(c *gin.Context, ctx context.Context, err error, reason string) {
+func (h *OpenAIGatewayHandler) recordCarpoolHTTPUsageResult(state *carpoolHTTPAdmissionState, ctx context.Context, err error, reason string) {
 	if _, ok := service.CarpoolBillingSnapshotFromContext(ctx); !ok {
 		return
 	}
-	state := carpoolHTTPState(c)
 	if state == nil || state.snapshot == nil {
 		return
 	}
@@ -120,7 +119,7 @@ func executeCarpoolUsageTaskSynchronously(parent context.Context, task service.U
 	if _, ok := service.CarpoolBillingSnapshotFromContext(parent); !ok {
 		return false, nil
 	}
-	task = wrapUsageRecordTaskContext(parent, task)
+	task, _ = wrapUsageRecordTaskContext(parent, task)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	handled = true

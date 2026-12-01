@@ -21,17 +21,21 @@ func TestSubscriptionQuotaDashboardProtectedPartitionKeepsDropFastPath(t *testin
 			db, mock := newSQLMock(t)
 			month := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
 			mock.ExpectBegin()
-			mock.ExpectQuery(`SELECT id FROM usage_group_rollup_state.*FOR UPDATE`).
-				WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
+			mock.ExpectExec(`SET LOCAL lock_timeout = '3000ms'`).WillReturnResult(sqlmock.NewResult(0, 0))
+			mock.ExpectQuery(`(?s)SELECT expired_before FROM usage_group_rollup_state.*FOR KEY SHARE`).
+				WillReturnRows(sqlmock.NewRows([]string{"expired_before"}).AddRow(month))
+			mock.ExpectQuery(`SELECT pg_get_partition_constraintdef`).WithArgs("usage_logs_202606").
+				WillReturnRows(sqlmock.NewRows([]string{"bound"}).AddRow("created_at IS NOT NULL"))
 			mock.ExpectQuery(`(?s)SELECT.*status IN \('admitted','usage_known','reconcile_required'\).*status = 'settled'.*usage_log_recorded_at IS NULL.*OR EXISTS.*NOT EXISTS`).
-				WithArgs(month, month.AddDate(0, 1, 0)).
 				WillReturnRows(sqlmock.NewRows([]string{"protected"}).AddRow(protected))
 			if !protected {
-				mock.ExpectExec(`UPDATE usage_group_rollup_state`).WithArgs(month, "Asia/Shanghai").WillReturnResult(sqlmock.NewResult(0, 1))
+				mock.ExpectQuery(`SELECT MIN\(created_at\) FROM "usage_logs_202606"`).WithArgs(month).
+					WillReturnRows(sqlmock.NewRows([]string{"min"}).AddRow(month))
 				mock.ExpectExec(`DROP TABLE IF EXISTS "usage_logs_202606"`).WillReturnResult(sqlmock.NewResult(0, 0))
+				mock.ExpectExec(groupRollupInvalidateSQL).WithArgs(month, "Asia/Shanghai").WillReturnResult(sqlmock.NewResult(0, 1))
 			}
 			mock.ExpectCommit()
-			require.NoError(t, dropUsageLogsPartitionWithRollupInvalidation(context.Background(), db, "usage_logs_202606", month))
+			require.NoError(t, newDashboardAggregationRepositoryWithSQL(db).dropUsageLogsPartition(context.Background(), "usage_logs_202606"))
 			require.NoError(t, mock.ExpectationsWereMet())
 		})
 	}
@@ -40,14 +44,9 @@ func TestSubscriptionQuotaDashboardProtectedPartitionKeepsDropFastPath(t *testin
 func TestSubscriptionQuotaDashboardBatchCleanupRequiresDurableAcknowledgement(t *testing.T) {
 	db, mock := newSQLMock(t)
 	cutoff := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
-	mock.ExpectBegin()
-	mock.ExpectQuery(`SELECT id FROM usage_group_rollup_state.*FOR UPDATE`).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow(1))
-	mock.ExpectQuery(`(?s)WITH victims AS.*SELECT tableoid, ctid.*subscription_quota_request_id IS NULL OR EXISTS.*qr.id = usage_logs.subscription_quota_request_id.*qr.usage_log_recorded_at IS NOT NULL.*ORDER BY.*DELETE FROM usage_logs.*WHERE \(tableoid, ctid\) IN \(SELECT tableoid, ctid FROM victims\).*subscription_quota_request_id IS NULL OR EXISTS.*qr.usage_log_recorded_at IS NOT NULL.*RETURNING created_at`).
-		WithArgs(cutoff, usageLogsCleanupBatchSize).WillReturnRows(sqlmock.NewRows([]string{"created_at"}))
-	mock.ExpectCommit()
-	n, err := cleanupUsageLogsBatchWithRollupInvalidation(context.Background(), db, cutoff)
-	require.NoError(t, err)
-	require.Zero(t, n)
+	mock.ExpectExec(`(?s)WITH victims AS.*SELECT tableoid, ctid.*subscription_quota_request_id IS NULL OR EXISTS.*qr.id = usage_logs.subscription_quota_request_id.*qr.usage_log_recorded_at IS NOT NULL.*ORDER BY.*DELETE FROM usage_logs.*WHERE \(tableoid, ctid\) IN \(SELECT tableoid, ctid FROM victims\).*subscription_quota_request_id IS NULL OR EXISTS.*qr.usage_log_recorded_at IS NOT NULL`).
+		WithArgs(cutoff, usageLogsCleanupBatchSize).WillReturnResult(sqlmock.NewResult(0, 0))
+	require.NoError(t, newDashboardAggregationRepositoryWithSQL(db).cleanupUsageLogsBatches(context.Background(), cutoff))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
 

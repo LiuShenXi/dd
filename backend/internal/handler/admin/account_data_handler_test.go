@@ -297,6 +297,11 @@ func TestImportDataReusesProxyAndSkipsDefaultGroup(t *testing.T) {
 					"platform":    service.PlatformOpenAI,
 					"type":        service.AccountTypeOAuth,
 					"credentials": map[string]any{"token": "x"},
+					"extra": map[string]any{
+						"codex_turn_ticket:retired": "archived",
+						"codex_harvest_proxy_url":   "retired",
+						"ordinary":                  "retained",
+					},
 					"proxy_key":   "socks5|1.2.3.4|1080|u|p",
 					"concurrency": 3,
 					"priority":    50,
@@ -316,9 +321,10 @@ func TestImportDataReusesProxyAndSkipsDefaultGroup(t *testing.T) {
 	require.Len(t, adminSvc.createdProxies, 0)
 	require.Len(t, adminSvc.createdAccounts, 1)
 	require.True(t, adminSvc.createdAccounts[0].SkipDefaultGroupBind)
+	require.Equal(t, map[string]any{"ordinary": "retained"}, adminSvc.createdAccounts[0].Extra)
 }
 
-func TestExportDataExcludesCodexTicketMaterial(t *testing.T) {
+func TestExportDataRedactsRetiredAccountMetadata(t *testing.T) {
 	router, adminSvc := setupAccountDataRouter()
 	extra := map[string]any{
 		"codex_turn_ticket:gpt-6-astra": map[string]any{"state": "private-ticket-blob", "length": 292},

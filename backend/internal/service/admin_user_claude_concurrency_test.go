@@ -136,7 +136,7 @@ func TestClaudeSubscriptionConcurrencyAuthSnapshotRoundtripAndIndependence(t *te
 	s := &APIKeyService{}
 	key := &APIKey{ID: 4, UserID: 7, User: &User{ID: 7, Concurrency: 5, ClaudeSubscriptionConcurrency: &value}}
 	snapshot := s.snapshotFromAPIKey(context.Background(), key)
-	require.Equal(t, 28, snapshot.Version)
+	require.Equal(t, apiKeyAuthSnapshotVersion, snapshot.Version)
 	require.Equal(t, 2, *snapshot.User.ClaudeSubscriptionConcurrency)
 	value = 8
 	require.Equal(t, 2, *snapshot.User.ClaudeSubscriptionConcurrency)
@@ -186,11 +186,11 @@ func TestClaudeSubscriptionConcurrencyAuthV27L1AndL2HitsReload(t *testing.T) {
 			require.Equal(t, 1, reads)
 			require.Equal(t, 2, *loaded.User.ClaudeSubscriptionConcurrency)
 			require.Equal(t, 5, loaded.User.Concurrency)
-			require.Equal(t, 28, cache.entries[cacheKey].Snapshot.Version)
+			require.Equal(t, apiKeyAuthSnapshotVersion, cache.entries[cacheKey].Snapshot.Version)
 			api.authCacheL1.Wait()
 			entry, found := api.authCacheL1.Get(cacheKey)
 			require.True(t, found)
-			require.Equal(t, 28, entry.(*APIKeyAuthCacheEntry).Snapshot.Version)
+			require.Equal(t, apiKeyAuthSnapshotVersion, entry.(*APIKeyAuthCacheEntry).Snapshot.Version)
 		})
 	}
 }

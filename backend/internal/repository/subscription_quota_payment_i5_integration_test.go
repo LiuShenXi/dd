@@ -40,15 +40,16 @@ const quotaPaymentI5EncryptionKey = "0123456789abcdef0123456789abcdef"
 
 type quotaPaymentI5Fixture struct {
 	*subscriptionQuotaDomainFixture
-	client   *dbent.Client
-	pay      *service.PaymentService
-	plans    *service.PaymentConfigService
-	paidRepo service.SubscriptionQuotaPaymentRepository
-	subs     *service.SubscriptionService
-	router   *gin.Engine
-	creates  atomic.Int32
-	refunds  atomic.Int32
-	observed chan error
+	client          *dbent.Client
+	pay             *service.PaymentService
+	plans           *service.PaymentConfigService
+	paidRepo        service.SubscriptionQuotaPaymentRepository
+	subs            *service.SubscriptionService
+	router          *gin.Engine
+	creates         atomic.Int32
+	refunds         atomic.Int32
+	observed        chan error
+	providerAmounts sync.Map // out_trade_no -> amount on the loopback gateway
 }
 
 type quotaPaymentI5PauseAfterRights struct {
@@ -82,6 +83,22 @@ func newQuotaPaymentI5Fixture(t *testing.T) *quotaPaymentI5Fixture {
 	_, err := f.db.Exec(`UPDATE subscription_plans SET for_sale=true,product_name='Original I5 product' WHERE id=$1`, f.plan)
 	require.NoError(t, err)
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api.php" && r.URL.Query().Get("act") == "order" {
+			q := r.URL.Query()
+			if q.Get("pid") != "i5-synthetic-merchant" || q.Get("key") != quotaPaymentI5Key {
+				http.Error(w, "invalid query credentials", http.StatusForbidden)
+				return
+			}
+			orderID := q.Get("out_trade_no")
+			amount, ok := f.providerAmounts.Load(orderID)
+			if !ok {
+				http.Error(w, "unknown checkout", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 1, "status": 1, "trade_no": "fake-" + orderID, "money": amount})
+			return
+		}
 		if r.URL.Path != "/mapi.php" {
 			f.refunds.Add(1)
 			http.Error(w, "synthetic gateway only permits payment creation", http.StatusBadRequest)
@@ -113,6 +130,7 @@ func newQuotaPaymentI5Fixture(t *testing.T) *quotaPaymentI5Fixture {
 			http.Error(w, "order snapshot not committed before provider call", http.StatusInternalServerError)
 			return
 		}
+		f.providerAmounts.Store(r.Form.Get("out_trade_no"), r.Form.Get("money"))
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": 1, "trade_no": "fake-" + r.Form.Get("out_trade_no"), "qrcode": "/synthetic-checkout"})
 	}))
@@ -453,6 +471,9 @@ func TestSubscriptionQuotaPaymentI5_LegacyAndMalformedSnapshotsFailClosed(t *tes
 			}
 			order, err := builder.Save(context.Background())
 			require.NoError(t, err)
+			// The synthetic gateway has accepted this imported purchase. The callback
+			// must reach the local entitlement checks after upstream confirmation.
+			f.providerAmounts.Store(order.OutTradeNo, strconv.FormatFloat(template.PayAmount, 'f', 2, 64))
 			require.Equal(t, http.StatusInternalServerError, f.callback(order, nil).Code)
 			f.requireNoRights(t, order.ID)
 			stored, err := f.client.PaymentOrder.Get(context.Background(), order.ID)
@@ -512,7 +533,7 @@ func TestSubscriptionQuotaPaymentI5_FullPartialRefundsCannotAlterRightsOrWallet(
 func TestSubscriptionQuotaPaymentI5_ProviderAmountMismatchCannotIssue(t *testing.T) {
 	f := newQuotaPaymentI5Fixture(t)
 	order := f.create(t, f.plan)
-	require.Equal(t, http.StatusInternalServerError, f.callback(order, func(v url.Values) { v.Set("money", "0.01") }).Code)
+	require.Equal(t, http.StatusBadGateway, f.callback(order, func(v url.Values) { v.Set("money", "0.01") }).Code)
 	f.requireNoRights(t, order.ID)
 	stored, err := f.client.PaymentOrder.Get(context.Background(), order.ID)
 	require.NoError(t, err)

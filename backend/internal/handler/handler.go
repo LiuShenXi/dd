@@ -52,15 +52,14 @@ type AdminHandlers struct {
 type Handlers struct {
 	Auth              *AuthHandler
 	User              *UserHandler
+	MCPOAuth          *MCPOAuthHandler
 	APIKey            *APIKeyHandler
 	Usage             *UsageHandler
 	Redeem            *RedeemHandler
 	Subscription      *SubscriptionHandler
-	SubscriptionQuota *SubscriptionQuotaHandler
 	Announcement      *AnnouncementHandler
 	ChannelMonitor    *ChannelMonitorUserHandler
 	ChannelMonitorV2  *ChannelMonitorV2Handler
-	Carpool           *CarpoolHandler
 	Admin             *AdminHandlers
 	Gateway           *GatewayHandler
 	OpenAIGateway     *OpenAIGatewayHandler
@@ -73,6 +72,8 @@ type Handlers struct {
 	ModelPlaza        *ModelPlazaHandler
 	AsyncImage        *AsyncImageHandler
 	BatchImage        *BatchImageHandler
+	SubscriptionQuota *SubscriptionQuotaHandler
+	Carpool           *CarpoolHandler
 	HomeProducts      *HomeProductsHandler
 }
 

@@ -425,6 +425,7 @@ func createGroupUsageRollupTriggerTestSchema(t *testing.T, ctx context.Context, 
 			id BIGINT PRIMARY KEY,
 			user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 			group_id BIGINT REFERENCES groups(id) ON DELETE SET NULL,
+			subscription_quota_request_id BIGINT,
 			actual_cost NUMERIC(20, 10) NOT NULL,
 			created_at TIMESTAMPTZ NOT NULL
 		);
@@ -435,6 +436,7 @@ func createGroupUsageRollupTriggerTestSchema(t *testing.T, ctx context.Context, 
 				id BIGINT NOT NULL,
 				user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 				group_id BIGINT REFERENCES groups(id) ON DELETE SET NULL,
+				subscription_quota_request_id BIGINT,
 				actual_cost NUMERIC(20, 10) NOT NULL,
 				created_at TIMESTAMPTZ NOT NULL
 			) PARTITION BY RANGE (created_at);
@@ -443,6 +445,9 @@ func createGroupUsageRollupTriggerTestSchema(t *testing.T, ctx context.Context, 
 	}
 
 	_, err = tx.ExecContext(ctx, `
+		CREATE TABLE subscription_quota_requests (
+			id BIGINT PRIMARY KEY, admitted_at TIMESTAMPTZ NOT NULL, status TEXT NOT NULL, usage_log_recorded_at TIMESTAMPTZ
+		);
 		CREATE TABLE users (id BIGINT PRIMARY KEY);
 		CREATE TABLE groups (id BIGINT PRIMARY KEY);
 	`+usageLogsDDL)
@@ -451,6 +456,7 @@ func createGroupUsageRollupTriggerTestSchema(t *testing.T, ctx context.Context, 
 	for _, migrationName := range []string{
 		"222_group_usage_daily_rollups.sql",
 		"223_group_usage_rollup_timezone.sql",
+		"251_group_usage_rollup_nonblocking_build.sql",
 	} {
 		migrationSQL, readErr := migrations.FS.ReadFile(migrationName)
 		require.NoError(t, readErr)

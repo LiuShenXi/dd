@@ -15,7 +15,7 @@ import (
 
 // Keep the old three-argument constructor source-compatible. Production Wire
 // selects this provider and the same repository instance used by the service.
-func ProvideUsageBillingRepository(client *dbent.Client, db *sql.DB, carpool *CarpoolRepository, quota service.SubscriptionQuotaRepository) service.UsageBillingRepository {
+func ProvideUsageBillingRepository(client *dbent.Client, db *sql.DB, carpool *CarpoolRepository, quota service.SubscriptionQuotaRepository) service.UsageBillingBatchRepository {
 	r := NewUsageBillingRepository(client, db, carpool).(*usageBillingRepository)
 	r.subscriptionQuotaRepo, _ = quota.(*subscriptionQuotaRepository)
 	return r
@@ -147,7 +147,7 @@ func (r *usageBillingRepository) applySubscriptionQuotaUsage(ctx context.Context
 		}
 	}
 	if snapshot.AccountQuotaTracked && cmd.SubscriptionTermCounters.AccountQuotaCost.IsPositive() && (strings.EqualFold(cmd.AccountType, service.AccountTypeAPIKey) || strings.EqualFold(cmd.AccountType, service.AccountTypeBedrock)) {
-		result.QuotaState, err = incrementUsageBillingAccountQuotaHistorical(ctx, tx, snapshot.AccountID, cmd.SubscriptionTermCounters.AccountQuotaCost.StringFixed(8), true)
+		result.QuotaState, err = incrementHistoricalAccountQuota(ctx, tx, snapshot.AccountID, cmd.SubscriptionTermCounters.AccountQuotaCost)
 		if err != nil {
 			return nil, err
 		}

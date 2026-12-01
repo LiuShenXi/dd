@@ -19,11 +19,16 @@ type subscriptionQuotaMeteringObservation struct {
 	usage                                      ClaudeUsage
 }
 
-func beginSubscriptionQuotaMetering(c *gin.Context) {
-	if c == nil {
-		return
+func isSubscriptionQuotaRequest(c *gin.Context) bool {
+	if c == nil || c.Request == nil {
+		return false
 	}
-	if _, term := SubscriptionQuotaForwardStateFromContext(c.Request.Context()); !term {
+	_, term := SubscriptionQuotaForwardStateFromContext(c.Request.Context())
+	return term
+}
+
+func beginSubscriptionQuotaMetering(c *gin.Context) {
+	if !isSubscriptionQuotaRequest(c) {
 		return
 	}
 	c.Set(subscriptionQuotaMeteringKey, &subscriptionQuotaMeteringObservation{})

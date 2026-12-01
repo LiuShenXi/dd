@@ -52,11 +52,13 @@ func ProvideAdminHandlers(
 	carpoolResetHandler *admin.CarpoolResetHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	ollamaCloudUsage *service.OllamaCloudUsageService,
-	settingService *service.SettingService,
+	opencodeGoUsage *service.OpenCodeGoUsageService,
+	claudeResetCredits *service.ClaudeResetCreditService,
 ) *AdminHandlers {
 	accountHandler.SetUpstreamBillingProbeService(upstreamBillingProbe)
 	accountHandler.SetOllamaCloudUsageService(ollamaCloudUsage)
-	accountHandler.SetCodexTicketSettings(settingService)
+	accountHandler.SetOpenCodeGoUsageService(opencodeGoUsage)
+	accountHandler.SetClaudeResetCreditService(claudeResetCredits)
 	return &AdminHandlers{
 		Dashboard:              dashboardHandler,
 		User:                   userHandler,
@@ -119,6 +121,7 @@ func ProvideGatewayHandler(
 	cfg *config.Config,
 	settingService *service.SettingService,
 	coordinator *securityaudit.Coordinator,
+	geminiCachedContentService *service.GeminiCachedContentService,
 ) *GatewayHandler {
 	h := NewGatewayHandler(gatewayService, openAIGatewayService, geminiCompatService, antigravityGatewayService,
 		userService, concurrencyService, billingCacheService, usageService, apiKeyService, usageRecordWorkerPool,
@@ -126,6 +129,7 @@ func ProvideGatewayHandler(
 	h.securityAuditCoordinator = coordinator
 	h.carpoolService = carpoolService
 	h.SetSubscriptionQuotaSummaryReader(subscriptionQuotaService)
+	h.geminiCachedContentService = geminiCachedContentService
 	return h
 }
 
@@ -142,10 +146,12 @@ func ProvideOpenAIGatewayHandler(
 	grokQuotaService *service.GrokQuotaService,
 	cfg *config.Config,
 	coordinator *securityaudit.Coordinator,
+	compositeResolver *service.CompositeRouteResolver,
 ) *OpenAIGatewayHandler {
 	gatewayService.SetPluginManager(pluginManager)
 	h := NewOpenAIGatewayHandler(gatewayService, concurrencyService, billingCacheService, apiKeyService,
 		usageRecordWorkerPool, errorPassthroughService, contentModerationService, opsService, cfg)
+	h.compositeResolver = compositeResolver
 	h.securityAuditCoordinator = coordinator
 	h.grokMediaEligibilityProber = grokQuotaService
 	return h
@@ -187,6 +193,7 @@ func ProvideAdminSettingHandler(settingService *service.SettingService, emailSer
 func ProvideHandlers(
 	authHandler *AuthHandler,
 	userHandler *UserHandler,
+	mcpOAuthHandler *MCPOAuthHandler,
 	apiKeyHandler *APIKeyHandler,
 	usageHandler *UsageHandler,
 	redeemHandler *RedeemHandler,
@@ -216,11 +223,11 @@ func ProvideHandlers(
 	return &Handlers{
 		Auth:              authHandler,
 		User:              userHandler,
+		MCPOAuth:          mcpOAuthHandler,
 		APIKey:            apiKeyHandler,
 		Usage:             usageHandler,
 		Redeem:            redeemHandler,
 		Subscription:      subscriptionHandler,
-		SubscriptionQuota: subscriptionQuotaHandler,
 		Announcement:      announcementHandler,
 		ChannelMonitor:    channelMonitorUserHandler,
 		ChannelMonitorV2:  channelMonitorV2Handler,
@@ -236,6 +243,7 @@ func ProvideHandlers(
 		ModelPlaza:        modelPlazaHandler,
 		AsyncImage:        asyncImageHandler,
 		BatchImage:        batchImageHandler,
+		SubscriptionQuota: subscriptionQuotaHandler,
 		Carpool:           carpoolHandler,
 		HomeProducts:      homeProductsHandler,
 	}
@@ -246,6 +254,7 @@ var ProviderSet = wire.NewSet(
 	// Top-level handlers
 	NewAuthHandler,
 	NewUserHandler,
+	NewMCPOAuthHandler,
 	NewAPIKeyHandler,
 	NewUsageHandler,
 	NewRedeemHandler,

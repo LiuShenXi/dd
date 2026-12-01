@@ -118,7 +118,6 @@ func (h *PaymentHandler) RetryFulfillment(c *gin.Context) {
 }
 
 type AdminPaymentOrderResult struct {
-	SubscriptionQuotaSnapshot *domain.SubscriptionQuotaOrderSnapshot `json:"subscription_quota_snapshot"`
 	ID                        int64                                  `json:"id"`
 	UserID                    int64                                  `json:"user_id"`
 	UserEmail                 string                                 `json:"user_email,omitempty"`
@@ -127,6 +126,7 @@ type AdminPaymentOrderResult struct {
 	Amount                    float64                                `json:"amount"`
 	PayAmount                 float64                                `json:"pay_amount"`
 	FeeRate                   float64                                `json:"fee_rate"`
+	BonusAmount               float64                                `json:"bonus_amount"`
 	Currency                  string                                 `json:"currency"`
 	RechargeCode              string                                 `json:"recharge_code,omitempty"`
 	OutTradeNo                string                                 `json:"out_trade_no"`
@@ -159,6 +159,7 @@ type AdminPaymentOrderResult struct {
 	SrcURL                    *string                                `json:"src_url,omitempty"`
 	CreatedAt                 time.Time                              `json:"created_at"`
 	UpdatedAt                 time.Time                              `json:"updated_at"`
+	SubscriptionQuotaSnapshot *domain.SubscriptionQuotaOrderSnapshot `json:"subscription_quota_snapshot"`
 }
 
 func sanitizeAdminPaymentOrdersForResponse(orders []*dbent.PaymentOrder) []*AdminPaymentOrderResult {
@@ -176,7 +177,6 @@ func sanitizeAdminPaymentOrderForResponse(order *dbent.PaymentOrder) *AdminPayme
 		return nil
 	}
 	return &AdminPaymentOrderResult{
-		SubscriptionQuotaSnapshot: service.PaymentOrderQuotaSnapshot(order),
 		ID:                        order.ID,
 		UserID:                    order.UserID,
 		UserEmail:                 order.UserEmail,
@@ -185,6 +185,7 @@ func sanitizeAdminPaymentOrderForResponse(order *dbent.PaymentOrder) *AdminPayme
 		Amount:                    order.Amount,
 		PayAmount:                 order.PayAmount,
 		FeeRate:                   order.FeeRate,
+		BonusAmount:               order.BonusAmount,
 		Currency:                  service.PaymentOrderCurrency(order),
 		RechargeCode:              order.RechargeCode,
 		OutTradeNo:                order.OutTradeNo,
@@ -217,6 +218,7 @@ func sanitizeAdminPaymentOrderForResponse(order *dbent.PaymentOrder) *AdminPayme
 		SrcURL:                    order.SrcURL,
 		CreatedAt:                 order.CreatedAt,
 		UpdatedAt:                 order.UpdatedAt,
+		SubscriptionQuotaSnapshot: service.PaymentOrderQuotaSnapshot(order),
 	}
 }
 
