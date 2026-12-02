@@ -270,6 +270,26 @@ func newInflightSvc(t *testing.T, cache BillingCache, ttlSeconds int) *BillingCa
 	return svc
 }
 
+func TestInflightReservation_CarpoolDoesNotUseOrdinaryBalance(t *testing.T) {
+	cache := newMemInflightCache(0)
+	svc := newInflightSvc(t, cache, 60)
+	ctx := context.Background()
+	user := &User{ID: 18}
+
+	wallet, err := svc.ReserveInflight(ctx, user, nil, nil, 1)
+	require.NoError(t, err)
+	require.NotNil(t, wallet)
+	t.Cleanup(wallet.HandlerDone)
+
+	carpool, err := svc.ReserveInflight(ctx, user, &Group{SubscriptionType: SubscriptionTypeCarpool}, nil, 1)
+	require.NoError(t, err)
+	require.Nil(t, carpool)
+	require.Equal(t, 1, cache.count())
+
+	_, err = svc.ReserveInflight(ctx, user, nil, nil, 1)
+	require.ErrorIs(t, err, ErrInsufficientBalance)
+}
+
 func TestInflightReservation_HeldUntilBillingTaskDone(t *testing.T) {
 	cache := newMemInflightCache(1)
 	svc := newInflightSvc(t, cache, 60)

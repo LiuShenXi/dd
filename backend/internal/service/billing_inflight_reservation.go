@@ -227,6 +227,15 @@ func (s *BillingCacheService) InflightReservationEnabled() bool {
 	return ok
 }
 
+// UsesWalletForInflightReservation follows the effective group on the authenticated key.
+// Carpool admission checks the member's cycle and settlement debits that same cycle.
+func (g *Group) UsesWalletForInflightReservation(subscription *UserSubscription) bool {
+	if g == nil {
+		return true
+	}
+	return !g.IsCarpoolType() && !(g.IsSubscriptionType() && subscription != nil)
+}
+
 // InflightReservationFailClosedOnUnpriced 无法估算费用时是否拒绝请求（默认 false = fail-open）。
 func (s *BillingCacheService) InflightReservationFailClosedOnUnpriced() bool {
 	cfg, ok := s.inflightReservationConfig()
@@ -251,7 +260,7 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 // 调用方须在 handler 结束时调用 HandlerDone（nil 安全）。
 //
 // 以下情况直接放行且不登记预留（fail-open，保持旧行为）：
-// 开关关闭 / 简易模式 / 订阅模式 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
+// 开关关闭 / 简易模式 / 订阅计费 / 拼车计费 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
 // 仅当 Redis 明确判定 缓存余额 - 在途合计 < estimate（且已有在途请求）时返回 ErrInsufficientBalance。
 func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
 	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)
@@ -302,7 +311,7 @@ func (s *BillingCacheService) reserveInflight(ctx context.Context, user *User, g
 	if !ok || user == nil {
 		return nil, nil
 	}
-	if group != nil && group.IsSubscriptionType() && subscription != nil {
+	if !group.UsesWalletForInflightReservation(subscription) {
 		return nil, nil
 	}
 	if capped && cfg.MaxReservationUSD > 0 && estimate > cfg.MaxReservationUSD {

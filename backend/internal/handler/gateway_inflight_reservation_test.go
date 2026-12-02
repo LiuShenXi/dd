@@ -81,6 +81,31 @@ func TestReserveInflightBalance_UnpricedFailOpenByDefaultFailClosedOptIn(t *test
 	require.ErrorIs(t, err, service.ErrInsufficientBalance)
 }
 
+func TestReserveInflightBalance_OverlappingCarpoolRequestsWithZeroWallet(t *testing.T) {
+	cache := newHandlerInflightCache(0)
+	cfg := &config.Config{}
+	cfg.Billing.InflightReservation = config.InflightReservationConfig{Enabled: true, FailClosedOnUnpriced: true}
+	billing := service.NewBillingCacheService(cache, nil, nil, nil, nil, nil, cfg, nil)
+	t.Cleanup(billing.Stop)
+	key := &service.APIKey{User: &service.User{ID: 18}, Group: &service.Group{SubscriptionType: service.SubscriptionTypeCarpool}}
+	est := &countingEstimator{cost: 1, priced: true}
+
+	for _, model := range []string{"first", "second"} {
+		c := newInflightTestGinContext()
+		done, err := reserveInflightBalance(c, billing, est, key, nil, tokenInflightEstimate(model, nil))
+		require.NoError(t, err)
+		t.Cleanup(done) // Keep both requests in flight until the test ends.
+	}
+	require.Zero(t, cache.count())
+	require.Zero(t, est.calls, "wallet pricing must not gate carpool admission")
+
+	est.priced = false
+	_, done, err := reserveInflightBalanceCtx(context.Background(), billing, est, key, nil, tokenInflightEstimate("unpriced", nil))
+	require.NoError(t, err)
+	done()
+	require.Zero(t, est.calls)
+}
+
 // handlerInflightCache 内存版余额缓存 + 在途预留（语义同 Redis Lua）。
 type handlerInflightCache struct {
 	service.BillingCache

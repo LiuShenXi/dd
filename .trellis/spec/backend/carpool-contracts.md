@@ -15,6 +15,7 @@ Reset ledger rows use `reset_batch_id`. Scope membership advisory locks use an i
 ## 3. Contracts
 
 - Admission freezes the database-authoritative microsecond timestamp and user/key/group/term/cycle identity after relevant lock waits. Each ingress request/WS turn gets a fresh identity; same-turn failover retains it.
+- The authenticated key's effective carpool group uses cycle admission and settlement. Concurrent carpool requests from a member with an empty ordinary wallet must reach cycle admission without estimating or reserving wallet funds.
 - The known receipt is durable before debit. Usage dedup, original-cycle debit, ledger and settled state share one transaction. Unknown usage never becomes a fabricated zero-cost receipt.
 - Recovery scans and each receipt Apply/promotion have bounded contexts independent of maintenance and of previous receipts. Parent cancellation stops work. Stale receipt selection skips locked rows; permanent/retry-exhausted promotion preserves known cost and payload.
 - Reset execution refreshes database time after locks and verifies the actual execution minute, term/cycle coverage and exact cooldown before commit. Qualification, completion and announcement publication are distinct states.
