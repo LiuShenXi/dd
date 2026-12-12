@@ -171,6 +171,9 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 		if abortIfAPIKeyGroupNotAllowed(c, apiKey) {
 			return
 		}
+		if abortIfAGYCLIRequired(c, apiKey.Group, false) {
+			return
+		}
 		if abortIfSubscriptionQuotaUnsupported(c, apiKey, cfg, false, apiKeyService.SubscriptionQuotaGatewayBilling()) {
 			return
 		}

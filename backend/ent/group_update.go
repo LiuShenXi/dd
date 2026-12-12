@@ -1266,6 +1266,20 @@ func (_u *GroupUpdate) AddProfitSafetyBuffer(v float64) *GroupUpdate {
 	return _u
 }
 
+// SetAgyCliOnly sets the "agy_cli_only" field.
+func (_u *GroupUpdate) SetAgyCliOnly(v bool) *GroupUpdate {
+	_u.mutation.SetAgyCliOnly(v)
+	return _u
+}
+
+// SetNillableAgyCliOnly sets the "agy_cli_only" field if the given value is not nil.
+func (_u *GroupUpdate) SetNillableAgyCliOnly(v *bool) *GroupUpdate {
+	if v != nil {
+		_u.SetAgyCliOnly(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdate) AddAPIKeyIDs(ids ...int64) *GroupUpdate {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -1981,6 +1995,9 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedProfitSafetyBuffer(); ok {
 		_spec.AddField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AgyCliOnly(); ok {
+		_spec.SetField(group.FieldAgyCliOnly, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{
@@ -3525,6 +3542,20 @@ func (_u *GroupUpdateOne) AddProfitSafetyBuffer(v float64) *GroupUpdateOne {
 	return _u
 }
 
+// SetAgyCliOnly sets the "agy_cli_only" field.
+func (_u *GroupUpdateOne) SetAgyCliOnly(v bool) *GroupUpdateOne {
+	_u.mutation.SetAgyCliOnly(v)
+	return _u
+}
+
+// SetNillableAgyCliOnly sets the "agy_cli_only" field if the given value is not nil.
+func (_u *GroupUpdateOne) SetNillableAgyCliOnly(v *bool) *GroupUpdateOne {
+	if v != nil {
+		_u.SetAgyCliOnly(*v)
+	}
+	return _u
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_u *GroupUpdateOne) AddAPIKeyIDs(ids ...int64) *GroupUpdateOne {
 	_u.mutation.AddAPIKeyIDs(ids...)
@@ -4270,6 +4301,9 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.AddedProfitSafetyBuffer(); ok {
 		_spec.AddField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AgyCliOnly(); ok {
+		_spec.SetField(group.FieldAgyCliOnly, field.TypeBool, value)
 	}
 	if _u.mutation.APIKeysCleared() {
 		edge := &sqlgraph.EdgeSpec{

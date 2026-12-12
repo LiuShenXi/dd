@@ -142,8 +142,9 @@ type Group struct {
 	AudioTtsPricePerMillionChars *float64 `json:"audio_tts_price_per_million_chars"`
 	AudioSttPricePerHour         *float64 `json:"audio_stt_price_per_hour"`
 
-	// Claude Code 客户端限制
+	// 客户端限制
 	ClaudeCodeOnly  bool   `json:"claude_code_only"`
+	AGYCLIOnly      bool   `json:"agy_cli_only"`
 	FallbackGroupID *int64 `json:"fallback_group_id"`
 	// 无效请求兜底分组
 	FallbackGroupIDOnInvalidRequest *int64 `json:"fallback_group_id_on_invalid_request"`

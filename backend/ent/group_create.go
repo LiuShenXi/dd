@@ -954,6 +954,20 @@ func (_c *GroupCreate) SetNillableProfitSafetyBuffer(v *float64) *GroupCreate {
 	return _c
 }
 
+// SetAgyCliOnly sets the "agy_cli_only" field.
+func (_c *GroupCreate) SetAgyCliOnly(v bool) *GroupCreate {
+	_c.mutation.SetAgyCliOnly(v)
+	return _c
+}
+
+// SetNillableAgyCliOnly sets the "agy_cli_only" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableAgyCliOnly(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetAgyCliOnly(*v)
+	}
+	return _c
+}
+
 // AddAPIKeyIDs adds the "api_keys" edge to the APIKey entity by IDs.
 func (_c *GroupCreate) AddAPIKeyIDs(ids ...int64) *GroupCreate {
 	_c.mutation.AddAPIKeyIDs(ids...)
@@ -1275,6 +1289,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultProfitSafetyBuffer
 		_c.mutation.SetProfitSafetyBuffer(v)
 	}
+	if _, ok := _c.mutation.AgyCliOnly(); !ok {
+		v := group.DefaultAgyCliOnly
+		_c.mutation.SetAgyCliOnly(v)
+	}
 	return nil
 }
 
@@ -1498,6 +1516,9 @@ func (_c *GroupCreate) check() error {
 	}
 	if _, ok := _c.mutation.ProfitSafetyBuffer(); !ok {
 		return &ValidationError{Name: "profit_safety_buffer", err: errors.New(`ent: missing required field "Group.profit_safety_buffer"`)}
+	}
+	if _, ok := _c.mutation.AgyCliOnly(); !ok {
+		return &ValidationError{Name: "agy_cli_only", err: errors.New(`ent: missing required field "Group.agy_cli_only"`)}
 	}
 	return nil
 }
@@ -1805,6 +1826,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ProfitSafetyBuffer(); ok {
 		_spec.SetField(group.FieldProfitSafetyBuffer, field.TypeFloat64, value)
 		_node.ProfitSafetyBuffer = value
+	}
+	if value, ok := _c.mutation.AgyCliOnly(); ok {
+		_spec.SetField(group.FieldAgyCliOnly, field.TypeBool, value)
+		_node.AgyCliOnly = value
 	}
 	if nodes := _c.mutation.APIKeysIDs(); len(nodes) > 0 {
 		edge := &sqlgraph.EdgeSpec{
@@ -3063,6 +3088,18 @@ func (u *GroupUpsert) UpdateProfitSafetyBuffer() *GroupUpsert {
 // AddProfitSafetyBuffer adds v to the "profit_safety_buffer" field.
 func (u *GroupUpsert) AddProfitSafetyBuffer(v float64) *GroupUpsert {
 	u.Add(group.FieldProfitSafetyBuffer, v)
+	return u
+}
+
+// SetAgyCliOnly sets the "agy_cli_only" field.
+func (u *GroupUpsert) SetAgyCliOnly(v bool) *GroupUpsert {
+	u.Set(group.FieldAgyCliOnly, v)
+	return u
+}
+
+// UpdateAgyCliOnly sets the "agy_cli_only" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateAgyCliOnly() *GroupUpsert {
+	u.SetExcluded(group.FieldAgyCliOnly)
 	return u
 }
 
@@ -4399,6 +4436,20 @@ func (u *GroupUpsertOne) AddProfitSafetyBuffer(v float64) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateProfitSafetyBuffer() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateProfitSafetyBuffer()
+	})
+}
+
+// SetAgyCliOnly sets the "agy_cli_only" field.
+func (u *GroupUpsertOne) SetAgyCliOnly(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetAgyCliOnly(v)
+	})
+}
+
+// UpdateAgyCliOnly sets the "agy_cli_only" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateAgyCliOnly() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateAgyCliOnly()
 	})
 }
 
@@ -5901,6 +5952,20 @@ func (u *GroupUpsertBulk) AddProfitSafetyBuffer(v float64) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateProfitSafetyBuffer() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateProfitSafetyBuffer()
+	})
+}
+
+// SetAgyCliOnly sets the "agy_cli_only" field.
+func (u *GroupUpsertBulk) SetAgyCliOnly(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetAgyCliOnly(v)
+	})
+}
+
+// UpdateAgyCliOnly sets the "agy_cli_only" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateAgyCliOnly() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateAgyCliOnly()
 	})
 }
 

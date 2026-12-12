@@ -156,6 +156,8 @@ const (
 	FieldProfitMinMargin = "profit_min_margin"
 	// FieldProfitSafetyBuffer holds the string denoting the profit_safety_buffer field in the database.
 	FieldProfitSafetyBuffer = "profit_safety_buffer"
+	// FieldAgyCliOnly holds the string denoting the agy_cli_only field in the database.
+	FieldAgyCliOnly = "agy_cli_only"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
 	EdgeAPIKeys = "api_keys"
 	// EdgeRedeemCodes holds the string denoting the redeem_codes edge name in mutations.
@@ -301,6 +303,7 @@ var Columns = []string{
 	FieldProfitControlEnabled,
 	FieldProfitMinMargin,
 	FieldProfitSafetyBuffer,
+	FieldAgyCliOnly,
 }
 
 var (
@@ -456,6 +459,8 @@ var (
 	DefaultProfitMinMargin float64
 	// DefaultProfitSafetyBuffer holds the default value on creation for the "profit_safety_buffer" field.
 	DefaultProfitSafetyBuffer float64
+	// DefaultAgyCliOnly holds the default value on creation for the "agy_cli_only" field.
+	DefaultAgyCliOnly bool
 )
 
 // OrderOption defines the ordering options for the Group queries.
@@ -769,6 +774,11 @@ func ByProfitMinMargin(opts ...sql.OrderTermOption) OrderOption {
 // ByProfitSafetyBuffer orders the results by the profit_safety_buffer field.
 func ByProfitSafetyBuffer(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldProfitSafetyBuffer, opts...).ToFunc()
+}
+
+// ByAgyCliOnly orders the results by the agy_cli_only field.
+func ByAgyCliOnly(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAgyCliOnly, opts...).ToFunc()
 }
 
 // ByAPIKeysCount orders the results by api_keys count.

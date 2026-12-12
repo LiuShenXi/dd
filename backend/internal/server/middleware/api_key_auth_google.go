@@ -137,6 +137,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 			return
 		}
 
+		if abortIfAGYCLIRequired(c, apiKey.Group, true) {
+			return
+		}
 		if abortIfSubscriptionQuotaUnsupported(c, apiKey, cfg, true, apiKeyService.SubscriptionQuotaGatewayBilling()) {
 			return
 		}

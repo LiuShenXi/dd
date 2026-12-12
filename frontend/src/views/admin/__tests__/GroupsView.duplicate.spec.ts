@@ -176,10 +176,11 @@ function mountView() {
   })
 }
 
-describe('GroupsView duplicate action', () => {
+describe('GroupsView admin group actions', () => {
   beforeEach(() => {
     authState.isSimpleMode = false
     localStorage.clear()
+    vi.mocked(adminAPI.groups.create).mockReset()
     vi.spyOn(console, 'error').mockImplementation(() => {})
     for (const fn of [
       listGroups,
@@ -216,6 +217,93 @@ describe('GroupsView duplicate action', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  describe('Gemini client restriction', () => {
+    const agySwitch = '[role="switch"][aria-label="admin.groups.agyCli.title"]'
+
+    async function selectPlatform(wrapper: ReturnType<typeof mountView>, platform: string) {
+      const form = wrapper.get('#create-group-form')
+      form.getComponent({ name: 'Select' }).vm.$emit('update:modelValue', platform)
+      await flushPromises()
+    }
+
+    it('defaults off, clears on platform changes, and resets after creating a group', async () => {
+      const wrapper = mountView()
+      await flushPromises()
+      const create = wrapper.get('[data-tour="groups-create-btn"]')
+      await create.trigger('click')
+      expect(wrapper.find(agySwitch).exists()).toBe(false)
+      await selectPlatform(wrapper, 'gemini')
+      expect(wrapper.get(agySwitch).attributes('aria-checked')).toBe('false')
+      expect(wrapper.text()).toContain('admin.groups.agyCli.hint')
+      await wrapper.get(agySwitch).trigger('click')
+      await selectPlatform(wrapper, 'antigravity')
+      expect(wrapper.find(agySwitch).exists()).toBe(false)
+      await selectPlatform(wrapper, 'gemini')
+      expect(wrapper.get(agySwitch).attributes('aria-checked')).toBe('false')
+      await wrapper.get(agySwitch).trigger('click')
+      await wrapper.get('[data-tour="group-form-name"]').setValue('Gemini')
+      await wrapper.get('#create-group-form').trigger('submit')
+      await flushPromises()
+      expect(adminAPI.groups.create).toHaveBeenCalledWith(expect.objectContaining({
+        platform: 'gemini', agy_cli_only: true
+      }))
+      await create.trigger('click')
+      await selectPlatform(wrapper, 'gemini')
+      expect(wrapper.get(agySwitch).attributes('aria-checked')).toBe('false')
+      wrapper.unmount()
+    })
+
+    it.each([true, false, undefined])('loads and toggles the stored Gemini setting %s', async (stored) => {
+      const group = { ...sourceGroup, platform: 'gemini', agy_cli_only: stored }
+      listGroups.mockResolvedValue({ items: [group], total: 1, page: 1, page_size: 20, pages: 1 })
+      const wrapper = mountView()
+      await flushPromises()
+      await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.get(agySwitch).attributes('aria-checked')).toBe(String(stored ?? false))
+      await wrapper.get(agySwitch).trigger('click')
+      await wrapper.get('#edit-group-form').trigger('submit')
+      await flushPromises()
+      expect(updateGroup).toHaveBeenCalledWith(group.id, expect.objectContaining({ agy_cli_only: !stored }))
+      wrapper.unmount()
+    })
+
+    it('preserves the setting from the refreshed duplicate when saving without changes', async () => {
+      const original = { ...sourceGroup, platform: 'gemini', agy_cli_only: true }
+      const copy = { ...original, id: 43, name: 'Gemini (Copy)', status: 'inactive' }
+      listGroups
+        .mockResolvedValueOnce({ items: [original], total: 1, page: 1, page_size: 20, pages: 1 })
+        .mockResolvedValue({ items: [copy, original], total: 2, page: 1, page_size: 20, pages: 1 })
+      duplicateGroup.mockResolvedValue(copy)
+      const wrapper = mountView()
+      await flushPromises()
+      await wrapper.get('[data-testid="group-duplicate"]').trigger('click')
+      await flushPromises()
+      await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.get(agySwitch).attributes('aria-checked')).toBe('true')
+      await wrapper.get('#edit-group-form').trigger('submit')
+      await flushPromises()
+      expect(updateGroup).toHaveBeenCalledWith(copy.id, expect.objectContaining({ agy_cli_only: true }))
+      wrapper.unmount()
+    })
+
+    it('omits a stale Gemini restriction when editing an OpenAI group', async () => {
+      const group = { ...sourceGroup, agy_cli_only: true }
+      listGroups.mockResolvedValue({ items: [group], total: 1, page: 1, page_size: 20, pages: 1 })
+      const wrapper = mountView()
+      await flushPromises()
+      await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+      await flushPromises()
+      expect(wrapper.find(agySwitch).exists()).toBe(false)
+      await wrapper.get('#edit-group-form').trigger('submit')
+      await flushPromises()
+      expect(updateGroup).toHaveBeenCalledTimes(1)
+      expect(updateGroup.mock.calls[0][1].agy_cli_only).toBeUndefined()
+      wrapper.unmount()
+    })
   })
 
   it('duplicates the selected group, reports success, and refreshes the list', async () => {

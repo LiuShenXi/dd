@@ -326,6 +326,10 @@ func (Group) Fields() []ent.Field {
 			SchemaType(map[string]string{dialect.Postgres: "decimal(10,4)"}).
 			Default(0).
 			Comment("安全缓冲，小数；与 margin 相加后从下游倍率中扣除，默认 0"),
+
+		field.Bool("agy_cli_only").
+			Default(false).
+			Comment("Restrict Gemini groups to AGY CLI clients"),
 	}
 }
 

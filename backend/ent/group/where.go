@@ -360,6 +360,11 @@ func ProfitSafetyBuffer(v float64) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldProfitSafetyBuffer, v))
 }
 
+// AgyCliOnly applies equality check predicate on the "agy_cli_only" field. It's identical to AgyCliOnlyEQ.
+func AgyCliOnly(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldAgyCliOnly, v))
+}
+
 // CreatedAtEQ applies the EQ predicate on the "created_at" field.
 func CreatedAtEQ(v time.Time) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldCreatedAt, v))
@@ -2748,6 +2753,16 @@ func ProfitSafetyBufferLT(v float64) predicate.Group {
 // ProfitSafetyBufferLTE applies the LTE predicate on the "profit_safety_buffer" field.
 func ProfitSafetyBufferLTE(v float64) predicate.Group {
 	return predicate.Group(sql.FieldLTE(FieldProfitSafetyBuffer, v))
+}
+
+// AgyCliOnlyEQ applies the EQ predicate on the "agy_cli_only" field.
+func AgyCliOnlyEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldEQ(FieldAgyCliOnly, v))
+}
+
+// AgyCliOnlyNEQ applies the NEQ predicate on the "agy_cli_only" field.
+func AgyCliOnlyNEQ(v bool) predicate.Group {
+	return predicate.Group(sql.FieldNEQ(FieldAgyCliOnly, v))
 }
 
 // HasAPIKeys applies the HasEdge predicate on the "api_keys" edge.

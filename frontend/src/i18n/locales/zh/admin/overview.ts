@@ -1234,6 +1234,10 @@ export default {
           detector: '内置识别'
         }
       },
+      agyCli: {
+        title: '仅允许 Google Antigravity CLI (agy)',
+        hint: '开启后，拒绝不符合 agy 系统提示词特征的请求，并提示用户改用 agy。此限制仅用于减少误用，无法验证客户端身份。'
+      },
       claudeCode: {
         title: 'Claude Code 客户端限制',
         tooltip:

@@ -1237,6 +1237,10 @@ export default {
           detector: 'Detector'
         }
       },
+      agyCli: {
+        title: 'Allow only Google Antigravity CLI (agy)',
+        hint: 'Requests without a recognized agy system prompt are rejected with a message to use agy. This lightweight check cannot verify client identity.'
+      },
       claudeCode: {
         title: 'Claude Code Client Restriction',
         tooltip: 'When enabled, this group only allows official Claude Code clients. Non-Claude Code requests will be rejected or fallback to the specified group.',
