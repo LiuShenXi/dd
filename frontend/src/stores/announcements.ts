@@ -1,10 +1,11 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, onScopeDispose } from 'vue'
 import { announcementsAPI } from '@/api'
 import type { UserAnnouncement } from '@/types'
 
 const THROTTLE_MS = 20 * 60 * 1000 // 20 minutes
 const CARPOOL_MEMBER_POLL_MS = 45 * 1000
+const MAX_TIMEOUT_MS = 2_147_483_647
 
 export const useAnnouncementStore = defineStore('announcements', () => {
   // State
@@ -24,6 +25,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
   let listRequestSequence = 0
   let versionRequestSequence = 0
   let popupDelayTimer: ReturnType<typeof setTimeout> | null = null
+  let expiryTimer: ReturnType<typeof setTimeout> | null = null
 
   // Getters
   const unreadCount = computed(() =>
@@ -46,9 +48,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
       loading.value = true
       const all = await announcementsAPI.list(false)
       if (requestGeneration !== generation || requestSequence !== listRequestSequence) return false
-      announcements.value = all.slice(0, 20)
-      lastUnreadCount = unreadCount.value
-      enqueueNewPopups()
+      applyVisibleList(all)
       return true
     } catch (err: any) {
       // Revert throttle timestamp on failure so retry is allowed
@@ -69,7 +69,7 @@ export const useAnnouncementStore = defineStore('announcements', () => {
       if (requestGeneration !== generation || requestSequence !== versionRequestSequence) return
       const changed = lastVersion !== null && lastVersion !== status.version
       const unreadChanged = lastUnreadCount !== null && lastUnreadCount !== status.unread_count
-      const needsInitialList = lastVersion === null && announcements.value.length === 0
+      const needsInitialList = lastVersion === null && lastUnreadCount === null
       if (changed || unreadChanged || needsInitialList) {
         const refreshed = await fetchAnnouncements(true)
         if (!refreshed || requestGeneration !== generation || requestSequence !== versionRequestSequence) return
@@ -81,20 +81,42 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     }
   }
 
-  function enqueueNewPopups() {
-    const newPopups = announcements.value.filter(
-      (a) => a.notify_mode === 'popup' && !a.read_at && !shownPopupIds.has(a.id)
-    )
-    if (newPopups.length === 0) return
+  function applyVisibleList(all: UserAnnouncement[]) {
+    const now = Date.now()
+    let nextExpiry = Infinity
+    const visible = all.filter((item) => {
+      if (!item.ends_at) return true
+      const end = Date.parse(item.ends_at)
+      if (!Number.isFinite(end)) return true
+      if (end <= now) return false
+      nextExpiry = Math.min(nextExpiry, end)
+      return true
+    })
+    announcements.value = visible.slice(0, 20)
+    lastUnreadCount = visible.filter((item) => !item.read_at).length
 
-    for (const p of newPopups) {
-      if (!popupQueue.value.some((q) => q.id === p.id)) {
-        popupQueue.value.push(p)
-      }
-    }
+    // Existing popups can move past the bell's 20-item window on refresh.
+    const eligible = new Map(visible
+      .filter((item) => item.notify_mode === 'popup' && !item.read_at)
+      .map((item) => [item.id, item]))
+    if (currentPopup.value) currentPopup.value = eligible.get(currentPopup.value.id) ?? null
+    const pending = new Set([...popupQueue.value, ...announcements.value].map((item) => item.id))
+    popupQueue.value = [...pending].flatMap((id) => {
+      const item = eligible.get(id)
+      return item && !shownPopupIds.has(id) ? [item] : []
+    })
+    if (!currentPopup.value && popupDelayTimer === null) showNextPopup()
 
-    if (!currentPopup.value) {
-      showNextPopup()
+    if (expiryTimer !== null) clearTimeout(expiryTimer)
+    expiryTimer = null
+    if (Number.isFinite(nextExpiry)) {
+      // Recheck long deadlines in chunks without requesting another list.
+      const timer = setTimeout(() => {
+        if (expiryTimer !== timer) return
+        expiryTimer = null
+        applyVisibleList(visible)
+      }, Math.min(nextExpiry - now, MAX_TIMEOUT_MS))
+      expiryTimer = timer
     }
   }
 
@@ -191,6 +213,8 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     currentPopup.value = null
     if (popupDelayTimer) clearTimeout(popupDelayTimer)
     popupDelayTimer = null
+    if (expiryTimer !== null) clearTimeout(expiryTimer)
+    expiryTimer = null
     listRequestSequence += 1
     versionRequestSequence += 1
     loading.value = false
@@ -210,6 +234,8 @@ export const useAnnouncementStore = defineStore('announcements', () => {
     generation += 1
     clearSession()
   }
+
+  onScopeDispose(reset)
 
   return {
     // State

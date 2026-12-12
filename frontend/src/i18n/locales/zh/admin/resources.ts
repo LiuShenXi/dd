@@ -396,6 +396,7 @@ export default {
       statusLabels: {
         draft: '草稿',
         active: '展示中',
+        expired: '已过期',
         archived: '已归档'
       },
       notifyModeLabels: {

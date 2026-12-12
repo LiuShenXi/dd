@@ -399,6 +399,7 @@ export default {
       statusLabels: {
         draft: 'Draft',
         active: 'Active',
+        expired: 'Expired',
         archived: 'Archived'
       },
       notifyModeLabels: {

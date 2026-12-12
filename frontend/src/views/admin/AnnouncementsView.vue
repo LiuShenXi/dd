@@ -61,8 +61,15 @@
             </div>
           </template>
 
-          <template #cell-status="{ value }">
+          <template #cell-status="{ row, value }">
             <span
+              v-if="value === 'active' && row.ends_at && Date.parse(row.ends_at) <= now.getTime()"
+              class="badge badge-gray"
+            >
+              {{ t('admin.announcements.statusLabels.expired') }}
+            </span>
+            <span
+              v-else
               :class="[
                 'badge',
                 value === 'active'
@@ -258,6 +265,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useNow } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
@@ -281,6 +289,7 @@ import AnnouncementReadStatusDialog from '@/components/admin/announcements/Annou
 import AnnouncementPopup from '@/components/common/AnnouncementPopup.vue'
 
 const { t } = useI18n()
+const now = useNow({ interval: 15_000 })
 const appStore = useAppStore()
 
 const announcements = ref<Announcement[]>([])

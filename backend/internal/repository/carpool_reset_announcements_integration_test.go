@@ -96,6 +96,8 @@ func TestCarpoolResetAnnouncements_PublishCorrectOriginalAndTargetCurrentOrFutur
 	require.NotEqual(t, originalContent, correctedOriginalContent)
 	require.Contains(t, correctedOriginalContent, corrected.ScheduledAt.In(time.FixedZone("CST", 8*60*60)).Format("2006-01-02 15:04:05"))
 	require.Equal(t, 1, correctedOriginalRevision)
+	requireResetAnnouncementWindow(t, batch.ID, "qualification", slotAt.Add(-time.Hour))
+	requireResetAnnouncementWindow(t, batch.ID, "correction", slotAt.Add(2*time.Hour))
 	require.Equal(t, 1, resetRowCount(t, `SELECT COUNT(*) FROM announcements WHERE source_type='carpool_reset' AND source_id=$1 AND source_event_kind='correction' AND source_revision=1`, batch.ID))
 	require.Equal(t, 1, resetRowCount(t, `SELECT COUNT(*) FROM carpool_reset_announcement_outbox WHERE batch_id=$1 AND event_kind='correction' AND schedule_revision=1 AND status='published' AND original_announcement_id=$2`, batch.ID, originalID))
 }
@@ -121,6 +123,9 @@ func TestCarpoolResetAnnouncements_StaleRevisionIsSuppressed(t *testing.T) {
 	require.Equal(t, 1, published)
 	require.Equal(t, 1, resetRowCount(t, `SELECT COUNT(*) FROM carpool_reset_announcement_outbox WHERE batch_id=$1 AND event_kind='qualification' AND schedule_revision=0 AND status='failed' AND last_error='superseded'`, batch.ID))
 	require.Zero(t, resetRowCount(t, `SELECT COUNT(*) FROM announcements WHERE source_type='carpool_reset' AND source_id=$1 AND source_revision=0`, batch.ID))
+	// The replacement qualification and correction are both new publications.
+	requireResetAnnouncementWindow(t, batch.ID, "qualification", slotAt.Add(2*time.Hour))
+	requireResetAnnouncementWindow(t, batch.ID, "correction", slotAt.Add(2*time.Hour))
 	require.Equal(t, 1, resetRowCount(t, `SELECT COUNT(*) FROM announcements WHERE source_type='carpool_reset' AND source_id=$1 AND source_event_kind='qualification' AND source_revision=1`, batch.ID))
 	require.Equal(t, 1, resetRowCount(t, `SELECT COUNT(*) FROM announcements WHERE source_type='carpool_reset' AND source_id=$1 AND source_event_kind='correction' AND source_revision=1`, batch.ID))
 }
@@ -277,6 +282,36 @@ func TestCarpoolResetAnnouncements_RecalculatesRelativeDateAtDelayedPublication(
 	require.Contains(t, publishedContent, "今天晚上十点")
 	require.NotContains(t, publishedContent, "明天晚上十点")
 	require.Contains(t, publishedContent, targetSlot.In(time.FixedZone("CST", 8*60*60)).Format("2006-01-02 15:04:05"))
+	id := requireResetAnnouncementWindow(t, batch.ID, "qualification", publicationAt)
+
+	announcements := NewAnnouncementRepository(integrationEntClient)
+	manual := &service.Announcement{Title: "manual", Content: "no deadline", Status: service.AnnouncementStatusActive, NotifyMode: service.AnnouncementNotifyModeSilent}
+	require.NoError(t, announcements.Create(ctx, manual))
+	t.Cleanup(func() { _ = announcements.Delete(ctx, manual.ID) })
+	active := func(at time.Time) []int64 {
+		rows, err := announcements.ListActive(ctx, at)
+		require.NoError(t, err)
+		ids := make([]int64, 0, len(rows))
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		return ids
+	}
+	deadline := publicationAt.Add(72 * time.Hour)
+	require.Contains(t, active(deadline.Add(-time.Microsecond)), id)
+	require.NotContains(t, active(deadline), id)
+	require.Contains(t, active(deadline), manual.ID)
+
+	// Replaying an outbox entry must not bring the expired announcement back.
+	_, err = integrationDB.ExecContext(ctx, `UPDATE carpool_reset_announcement_outbox
+		SET status='failed' WHERE batch_id=$1 AND event_kind='qualification'`, batch.ID)
+	require.NoError(t, err)
+	repo.clockSQL = resetClockSQL(deadline.Add(time.Hour))
+	makeOnlyResetOutboxesDue(t, batch.ID)
+	published, err = repo.PublishResetAnnouncements(ctx, 20)
+	require.NoError(t, err)
+	require.Equal(t, 1, published)
+	require.Equal(t, id, requireResetAnnouncementWindow(t, batch.ID, "qualification", publicationAt))
 }
 
 func TestCarpoolResetAnnouncements_CompletedBatchSuppressesObsoletePromises(t *testing.T) {
@@ -327,6 +362,20 @@ func TestCarpoolResetAnnouncements_CompletedBatchSuppressesObsoletePromises(t *t
 		SELECT COUNT(*) FROM announcements
 		WHERE source_type='carpool_reset' AND source_id=$1 AND source_event_kind='completed'
 	`, batch.ID))
+	requireResetAnnouncementWindow(t, batch.ID, "completed", rescheduledExecutionAt)
+}
+
+func requireResetAnnouncementWindow(t *testing.T, batchID int64, kind string, published time.Time) int64 {
+	t.Helper()
+	var id int64
+	var startsAt, endsAt time.Time
+	require.NoError(t, integrationDB.QueryRowContext(context.Background(), `
+		SELECT id, starts_at, ends_at FROM announcements
+		WHERE source_type='carpool_reset' AND source_id=$1 AND source_event_kind=$2
+	`, batchID, kind).Scan(&id, &startsAt, &endsAt))
+	require.True(t, startsAt.Equal(published))
+	require.Equal(t, 72*time.Hour, endsAt.Sub(startsAt))
+	return id
 }
 
 func makeOnlyResetOutboxesDue(t *testing.T, batchIDs ...int64) {

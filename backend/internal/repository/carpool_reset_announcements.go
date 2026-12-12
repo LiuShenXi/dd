@@ -11,6 +11,8 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
+const resetAnnouncementLifetime = 3 * 24 * time.Hour
+
 func enqueueResetAnnouncementTx(ctx context.Context, tx *sql.Tx, batch *domain.CarpoolResetBatch, eventKind string, now time.Time) error {
 	if batch == nil {
 		return errors.New("reset batch is required")
@@ -152,7 +154,24 @@ func (r *CarpoolResetRepository) publishResetAnnouncement(ctx context.Context, o
 	if err != nil {
 		return false, err
 	}
-	var announcementID int64
+	// Use the database publication time, not the time the event was queued.
+	// A retry or a correction must not reopen or extend an existing announcement.
+	const insertSQL = `INSERT INTO announcements (
+		title, content, status, notify_mode, targeting, starts_at, ends_at,
+		source_type, source_id, source_event_kind, source_revision, created_at, updated_at
+	) VALUES ($1, $2, 'active', 'popup', $3::jsonb, $4, $5, 'carpool_reset', $6, $7, $8, $4, $4)
+	ON CONFLICT (source_type, source_id, source_event_kind, source_revision)
+	WHERE source_type IS NOT NULL AND source_id IS NOT NULL AND source_event_kind IS NOT NULL
+	DO UPDATE SET updated_at = EXCLUDED.updated_at`
+	query := insertSQL
+	if eventKind == "correction" {
+		query += ", title = EXCLUDED.title, content = EXCLUDED.content"
+	}
+	insert := func(kind, heading, body string) *sql.Row {
+		return tx.QueryRowContext(ctx, query+" RETURNING id",
+			heading, body, string(targeting), now, now.Add(resetAnnouncementLifetime), batchID, kind, revision)
+	}
+
 	if eventKind == "correction" {
 		qualificationTitle, qualificationContent, copyErr := resetAnnouncementCopy(&batch, "qualification", now)
 		if copyErr != nil {
@@ -165,22 +184,19 @@ func (r *CarpoolResetRepository) publishResetAnnouncement(ctx context.Context, o
 				return false, err
 			}
 		} else if errors.Is(originalErr, sql.ErrNoRows) {
-			if err = tx.QueryRowContext(ctx, `INSERT INTO announcements(title,content,status,notify_mode,targeting,starts_at,source_type,source_id,source_event_kind,source_revision,created_at,updated_at) VALUES($1,$2,'active','popup',$3::jsonb,$4,'carpool_reset',$5,'qualification',$6,$4,$4) ON CONFLICT(source_type,source_id,source_event_kind,source_revision) WHERE source_type IS NOT NULL AND source_id IS NOT NULL AND source_event_kind IS NOT NULL DO UPDATE SET title=EXCLUDED.title,content=EXCLUDED.content,updated_at=EXCLUDED.updated_at RETURNING id`, qualificationTitle, qualificationContent, string(targeting), now, batchID, revision).Scan(&originalID); err != nil {
+			if err = insert("qualification", qualificationTitle, qualificationContent).Scan(&originalID); err != nil {
 				return false, err
 			}
 		} else {
 			return false, originalErr
 		}
-		if err = tx.QueryRowContext(ctx, `INSERT INTO announcements(title,content,status,notify_mode,targeting,starts_at,source_type,source_id,source_event_kind,source_revision,created_at,updated_at) VALUES($1,$2,'active','popup',$3::jsonb,$4,'carpool_reset',$5,'correction',$6,$4,$4) ON CONFLICT(source_type,source_id,source_event_kind,source_revision) WHERE source_type IS NOT NULL AND source_id IS NOT NULL AND source_event_kind IS NOT NULL DO UPDATE SET title=EXCLUDED.title,content=EXCLUDED.content,updated_at=EXCLUDED.updated_at RETURNING id`, title, content, string(targeting), now, batchID, revision).Scan(&announcementID); err != nil {
-			return false, err
-		}
 		if _, err = tx.ExecContext(ctx, `UPDATE carpool_reset_announcement_outbox SET original_announcement_id=$1 WHERE id=$2`, originalID, outboxID); err != nil {
 			return false, err
 		}
-	} else {
-		if err = tx.QueryRowContext(ctx, `INSERT INTO announcements(title,content,status,notify_mode,targeting,starts_at,source_type,source_id,source_event_kind,source_revision,created_at,updated_at) VALUES($1,$2,'active','popup',$3::jsonb,$4,'carpool_reset',$5,$6,$7,$4,$4) ON CONFLICT(source_type,source_id,source_event_kind,source_revision) WHERE source_type IS NOT NULL AND source_id IS NOT NULL AND source_event_kind IS NOT NULL DO UPDATE SET updated_at=EXCLUDED.updated_at RETURNING id`, title, content, string(targeting), now, batchID, eventKind, revision).Scan(&announcementID); err != nil {
-			return false, err
-		}
+	}
+	var announcementID int64
+	if err = insert(eventKind, title, content).Scan(&announcementID); err != nil {
+		return false, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE carpool_reset_announcement_outbox SET status='published',announcement_id=$1,attempts=attempts+1,last_error=NULL,published_at=$2,updated_at=$2 WHERE id=$3`, announcementID, now, outboxID); err != nil {
 		return false, err
