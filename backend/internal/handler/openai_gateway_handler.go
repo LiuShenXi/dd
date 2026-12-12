@@ -5357,7 +5357,6 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarkedWithContext(billingCtx c
 				RequestPayloadHash: requestPayloadHash,
 				APIKeyService:      apiKeySvc,
 				QuotaPlatform:      service.QuotaPlatform(requestCtx, apiKey),
-				PricingAt:          service.OpenAIPricingAtFromContext(requestCtx),
 				NativeCompactionV2: nativeCompactionV2,
 				ChannelUsageFields: channelFields,
 			})
