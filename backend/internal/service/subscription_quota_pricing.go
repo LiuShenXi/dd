@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 )
@@ -273,8 +274,8 @@ func (s *GatewayService) PrepareSubscriptionQuotaPricing(ctx context.Context, in
 	}
 	if in.ChannelFields.BillingModelSource == BillingModelSourceResponse {
 		models := append([]string{resolvedModel, in.RequestedModel, in.UpstreamModel}, s.billingService.ListSupportedModels()...)
-		if s.billingService.pricingService != nil {
-			models = append(models, s.billingService.pricingService.ListModelNamesByProvider("anthropic")...)
+		if platform, ok := domain.LookupPlatform(domain.PlatformAnthropic); ok && s.billingService.pricingService != nil {
+			models = append(models, s.billingService.pricingService.ListModelNamesForPlatform(platform)...)
 		}
 		for _, entry := range group.ModelPricing {
 			models = append(models, entry.Models...)
