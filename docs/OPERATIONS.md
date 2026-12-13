@@ -1,5 +1,7 @@
 # Sub2API 2026-09-10 生产环境运维历史记录
 
+> **新购家宽或静态 ISP 代理**请按[四端接入手册](operations/static-isp-onboarding.md)配置 CPA、海上列车、Windows Clash 和 MBP Clash。默认只新增可选节点，保留原绑定与出口。操作前重新核对现场，以下历史快照仅供参考。
+
 > **2026-09-19 01:42 更新：** Codex 票据功能已按用户要求开启，采集使用现有 `US-static-car8` 代理；二号车 Astra/Sol 的 292 位票据已获取且管理端 ready。未重启应用。验证范围与已知限制见 [票据配置记录](CODEX_TICKET_20260919.md)。
 
 > **2026-09-19 更新：当前生产在搬瓦工 `bwh` 的 `/home/linuxuser/apps/sub2api`，活动容器为 `sub2api-blue`，版本 `0.2.6-carpool-20260919`，镜像 `sub2api:carpool-compatible-0.2.6-a8370c552`。** 01:19:55（北京时间）完成公网与业务就绪核验，原 green 已停止并保留。详见 [生产发布记录](RELEASE_0_2_6_20260919.md)。下文服务器、槽位、路由均为 9 月 10 日历史快照，不能直接作为当前操作目标；操作前必须再次读取实时状态。
