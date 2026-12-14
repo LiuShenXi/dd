@@ -8,7 +8,8 @@ import type { CarpoolDetails } from '@/types/carpool'
 const api = vi.hoisted(() => ({ getBoosts: vi.fn(), claimBoost: vi.fn(), getDetails: vi.fn() }))
 vi.mock('@/api/carpool', () => ({ carpoolAPI: api }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess: vi.fn(), showError: vi.fn() }) }))
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+const translate = vi.hoisted(() => vi.fn((key: string) => key))
+vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: translate }) }))
 
 const unavailable = {
   eligible: false,
@@ -83,6 +84,53 @@ describe('UserDashboardStats carpool boost', () => {
     expect(wrapper.get('[data-testid="carpool-boost-layout"]').classes()).toContain('flex-wrap')
     expect(wrapper.get('[data-testid="carpool-boost-copy"]').classes()).toEqual(expect.arrayContaining(['min-w-[7rem]', 'flex-1']))
     expect(wrapper.get('[data-testid="carpool-boost-action"]').classes()).toEqual(expect.arrayContaining(['ml-auto', 'shrink-0']))
+    wrapper.unmount()
+  })
+
+  it('shows only the latest grant in Beijing time, independent of the remaining and total counts', async () => {
+    const grant = { count: 2, granted_at: '2026-12-14T02:35:11Z' }
+    api.getBoosts.mockResolvedValue({ ...unavailable, total: 7, remaining: 3, latest_grant: grant })
+    const wrapper = mountStats()
+    await flushPromises()
+    const badge = wrapper.get('[data-testid="carpool-latest-grant"]')
+    expect(badge.text()).toBe('+2 · 12/14 10:35')
+    expect(badge.attributes('datetime')).toBe(grant.granted_at)
+    expect(badge.attributes('aria-label')).toBe('carpool.boost.latestGrant')
+    expect(badge.attributes('title')).toBe('carpool.boost.latestGrant')
+    expect(translate).toHaveBeenCalledWith('carpool.boost.latestGrant', { count: 2, time: '12/14 10:35' })
+    expect(wrapper.get('[data-testid="carpool-boost-copy"]').text()).toContain('carpool.boost.amount+2 · 12/14 10:35')
+    expect(wrapper.get('[data-testid="carpool-boost-action"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('updates the grant on a refresh and clears it when the next response has no grant', async () => {
+    const status = { ...unavailable, eligible: true, remaining: 2, unavailable_reason: null }
+    api.getBoosts.mockResolvedValueOnce(status)
+      .mockResolvedValueOnce({ ...status, latest_grant: { count: 1, granted_at: '2026-12-31T16:08:21Z' } })
+      .mockResolvedValueOnce({ ...status, latest_grant: null })
+    const wrapper = mountStats()
+    await flushPromises()
+    const selector = '[data-testid="carpool-latest-grant"]'
+    expect(wrapper.find(selector).exists()).toBe(false)
+    await useCarpoolStore().fetchBoosts()
+    await flushPromises()
+    expect(wrapper.get(selector).text()).toBe('+1 · 01/01 00:08')
+    expect(wrapper.get('[data-testid="carpool-boost-action"]').attributes('disabled')).toBeUndefined()
+    await useCarpoolStore().fetchBoosts()
+    await flushPromises()
+    expect(wrapper.find(selector).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it.each([
+    { count: 0, granted_at: '2026-12-14T02:35:11Z' },
+    { count: 2, granted_at: 'not-a-date' },
+  ])('omits malformed grant data without hiding the boost status', async (grant) => {
+    api.getBoosts.mockResolvedValue({ ...unavailable, latest_grant: grant })
+    const wrapper = mountStats()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="carpool-latest-grant"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('carpool.boost.remaining')
     wrapper.unmount()
   })
 

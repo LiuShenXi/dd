@@ -115,6 +115,74 @@ func TestCarpoolGrantBoosts_OnlyCreditsOnClaimAndDoesNotRenew(t *testing.T) {
 	require.ErrorIs(t, err, service.ErrCarpoolUnavailable)
 }
 
+func TestCarpoolGrantBoosts_LatestGrantForMember(t *testing.T) {
+	ctx := t.Context()
+	repo, term := openCarpoolBoostGrantTerm(t)
+	svc := service.NewCarpoolService(repo)
+	status, err := svc.BoostStatus(ctx, term.UserID)
+	require.NoError(t, err)
+	require.Nil(t, status.LatestGrant)
+	body, err := json.Marshal(status)
+	require.NoError(t, err)
+	require.NotContains(t, string(body), "latest_grant")
+
+	input := service.CarpoolGrantBoostsInput{Count: 1, Reason: "private admin note", ExpectedTotal: &status.Total}
+	first, err := svc.GrantBoosts(ctx, term.ID, term.CreatedBy, input, uuid.NewString())
+	require.NoError(t, err)
+	claimKey := uuid.NewString()
+	claimed, err := svc.ClaimBoost(ctx, term.UserID, claimKey)
+	require.NoError(t, err)
+	require.NotNil(t, claimed.LatestGrant)
+	require.Equal(t, 1, claimed.LatestGrant.Count)
+
+	input.Count, input.ExpectedTotal = 2, &first.Total
+	key := uuid.NewString()
+	second, err := svc.GrantBoosts(ctx, term.ID, term.CreatedBy, input, key)
+	require.NoError(t, err)
+	var grantedAt time.Time
+	require.NoError(t, integrationDB.QueryRowContext(ctx, `
+		SELECT created_at FROM carpool_operations WHERE kind='grant_boosts' AND resource_type='term'
+		AND resource_id=$1 AND key_hash=$2
+	`, term.ID, operationKeyHash(key)).Scan(&grantedAt))
+
+	var updatedAt time.Time
+	require.NoError(t, integrationDB.QueryRowContext(ctx, `SELECT updated_at FROM carpool_terms WHERE id=$1`, term.ID).Scan(&updatedAt))
+	require.True(t, grantedAt.Equal(updatedAt))
+
+	replay, err := svc.ClaimBoost(ctx, term.UserID, claimKey)
+	require.NoError(t, err)
+	requireLifecycleJSONEqual(t, claimed, replay)
+	status, err = svc.BoostStatus(ctx, term.UserID)
+	require.NoError(t, err)
+	require.Equal(t, second.Total, status.Total)
+	require.NotNil(t, status.LatestGrant)
+	require.Equal(t, 2, status.LatestGrant.Count)
+	require.True(t, status.LatestGrant.GrantedAt.Equal(grantedAt))
+	body, err = json.Marshal(status)
+	require.NoError(t, err)
+	require.NotContains(t, string(body), input.Reason)
+	var payload map[string]any
+	require.NoError(t, json.Unmarshal(body, &payload))
+	require.Equal(t, map[string]any{
+		"count": float64(2), "granted_at": grantedAt.Format(time.RFC3339Nano),
+	}, payload["latest_grant"])
+
+	for range status.Remaining {
+		claim, err := svc.ClaimBoost(ctx, term.UserID, uuid.NewString())
+		require.NoError(t, err)
+		require.Equal(t, status.LatestGrant, claim.LatestGrant)
+	}
+	exhausted, err := svc.BoostStatus(ctx, term.UserID)
+	require.NoError(t, err)
+	require.False(t, exhausted.Eligible)
+	require.Equal(t, status.LatestGrant, exhausted.LatestGrant)
+
+	_, other := openCarpoolBoostGrantTerm(t)
+	otherStatus, err := svc.BoostStatus(ctx, other.UserID)
+	require.NoError(t, err)
+	require.Nil(t, otherStatus.LatestGrant)
+}
+
 func TestCarpoolGrantBoosts_ConcurrentRequests(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

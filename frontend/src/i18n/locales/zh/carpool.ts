@@ -61,6 +61,7 @@ export default {
       claiming: '领取中...',
       remaining: '剩余 {remaining}/{total} 次',
       amount: '本周期增加 ${amount}',
+      latestGrant: '最近补发 {count} 张加油卡，补发时间为北京时间 {time}',
       claimed: '加油领取成功',
       failed: '加油领取失败',
       retry: '重新查询加油状态',

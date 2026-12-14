@@ -66,6 +66,7 @@ export interface CarpoolBoostStatus {
   remaining: number
   total: number
   amount_usd: DecimalString
+  latest_grant?: { count: number; granted_at: string } | null
   help_text: string
   unavailable_reason: string | null
 }

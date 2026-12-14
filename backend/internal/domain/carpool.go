@@ -432,13 +432,20 @@ type CarpoolBoostGrant struct {
 	Reason        string          `json:"reason"`
 }
 
+// CarpoolBoostGrantSummary is the member-visible portion of a manual grant.
+type CarpoolBoostGrantSummary struct {
+	Count     int       `json:"count"`
+	GrantedAt time.Time `json:"granted_at"`
+}
+
 type CarpoolBoostStatus struct {
-	Eligible          bool            `json:"eligible"`
-	Remaining         int             `json:"remaining"`
-	Total             int             `json:"total"`
-	AmountUSD         decimal.Decimal `json:"amount_usd"`
-	HelpText          string          `json:"help_text"`
-	UnavailableReason *string         `json:"unavailable_reason"`
+	LatestGrant       *CarpoolBoostGrantSummary `json:"latest_grant,omitempty"`
+	Eligible          bool                      `json:"eligible"`
+	Remaining         int                       `json:"remaining"`
+	Total             int                       `json:"total"`
+	AmountUSD         decimal.Decimal           `json:"amount_usd"`
+	HelpText          string                    `json:"help_text"`
+	UnavailableReason *string                   `json:"unavailable_reason"`
 }
 
 type CarpoolBoostResult = CarpoolBoostStatus

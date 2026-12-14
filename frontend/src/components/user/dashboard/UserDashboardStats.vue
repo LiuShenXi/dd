@@ -28,9 +28,17 @@
                 </template>
               </HelpTooltip>
             </div>
-            <p v-if="carpoolStore.boosts" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+            <p v-if="carpoolStore.boosts" class="mt-0.5 text-xs text-gray-500 dark:text-gray-400" :class="{ 'flex flex-wrap items-center gap-x-1 gap-y-0.5': latestGrant }">
               {{ t('carpool.boost.remaining', { remaining: carpoolStore.boosts.remaining, total: carpoolStore.boosts.total }) }}
               <span class="whitespace-nowrap">· {{ t('carpool.boost.amount', { amount: formatCarpoolAmount(carpoolStore.boosts.amount_usd) }) }}</span>
+              <time
+                v-if="latestGrant"
+                data-testid="carpool-latest-grant"
+                class="whitespace-nowrap rounded-md bg-primary-50 px-1.5 text-[11px] font-semibold leading-5 tabular-nums text-primary-700 dark:bg-primary-900/40 dark:text-primary-300"
+                :datetime="latestGrant.grantedAt"
+                :title="latestGrant.label"
+                :aria-label="latestGrant.label"
+              >+{{ latestGrant.count }} · {{ latestGrant.time }}</time>
             </p>
             <button v-else-if="boostLoadError" type="button" class="mt-1 text-xs font-medium text-red-600 hover:underline dark:text-red-400" @click="loadBoosts">
               {{ t('carpool.boost.retry') }}
@@ -299,6 +307,18 @@ const boostHelpText = computed(() => t('carpool.boost.help', {
   total: carpoolStore.boosts?.total ?? 0,
   amount: formatCarpoolAmount(carpoolStore.boosts?.amount_usd),
 }))
+const latestGrant = computed(() => {
+  const grant = carpoolStore.boosts?.latest_grant
+  if (!grant || !Number.isInteger(grant.count) || grant.count <= 0) return null
+  const at = Date.parse(grant.granted_at)
+  if (!Number.isFinite(at)) return null
+  const time = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(at)
+  const label = t('carpool.boost.latestGrant', { count: grant.count, time })
+  return { count: grant.count, grantedAt: grant.granted_at, time, label }
+})
 const usingCarpoolQuota = computed(() => carpoolStore.billingMode === 'carpool')
 const displayedAvailableAmount = computed(() => usingCarpoolQuota.value ? parseCarpoolAmount(carpoolStore.availableQuotaUsd) : carpoolStore.billingMode === 'standard' ? props.balance : null)
 const fundingLabel = computed(() => usingCarpoolQuota.value ? t('carpool.availableQuota') : t('dashboard.balance'))

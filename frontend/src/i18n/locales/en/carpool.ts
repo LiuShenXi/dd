@@ -61,6 +61,7 @@ export default {
       claiming: 'Claiming...',
       remaining: '{remaining}/{total} left',
       amount: '+${amount} this cycle',
+      latestGrant: 'Last grant of {count} boost at {time} (Beijing time) | Last grant of {count} boosts at {time} (Beijing time)',
       claimed: 'Boost claimed',
       failed: 'Failed to claim boost',
       retry: 'Retry boost status',

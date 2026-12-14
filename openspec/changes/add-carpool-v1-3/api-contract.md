@@ -118,6 +118,7 @@ User identity comes only from the authenticated subject. These endpoints accept 
   "remaining": 3,
   "total": 3,
   "amount_usd": "55.00000000",
+  "latest_grant": { "count": 1, "granted_at": "2026-12-14T02:35:00Z" },
   "help_text": "This 28-day term includes 3 boosts. Boost quota expires with the current cycle.",
   "unavailable_reason": null
 }
@@ -133,10 +134,13 @@ Request body is `{}`. Successful data:
   "remaining": 2,
   "total": 3,
   "amount_usd": "55.00000000",
+  "latest_grant": { "count": 1, "granted_at": "2026-12-14T02:35:00Z" },
   "help_text": "This 28-day term includes 3 boosts. Boost quota expires with the current cycle.",
   "unavailable_reason": null
 }
 ```
+
+Both endpoints include `latest_grant` only when the selected term has a recorded manual grant. It contains the most recent grant's count and operation timestamp. Claims preserve this information even when all boosts are used. The dashboard displays the time in Asia/Shanghai. Admin notes and actor details stay private.
 
 The response omits term/cycle IDs and expiry. A successful replay returns the original result even across boundaries. The amount and duration come from the frozen term. The total includes the snapshot count and any later manual grants for that term. Successful claims refresh details quota without changing the ordinary wallet.
 
