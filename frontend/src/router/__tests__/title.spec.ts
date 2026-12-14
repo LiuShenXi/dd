@@ -21,8 +21,8 @@ describe('resolveDocumentTitle', () => {
   })
 
   it('站点名为空时，回退默认站点名', () => {
-    expect(resolveDocumentTitle('Dashboard', '')).toBe('Dashboard - 水上列车')
-    expect(resolveDocumentTitle(undefined, '   ')).toBe('水上列车')
+    expect(resolveDocumentTitle('Dashboard', '')).toBe('Dashboard - Sea Train')
+    expect(resolveDocumentTitle(undefined, '   ')).toBe('Sea Train')
   })
 
   it('站点名变更时仅影响后续路由标题计算', () => {

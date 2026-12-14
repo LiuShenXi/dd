@@ -1,5 +1,7 @@
 export default {
   common: {
+    siteName: '海上列车',
+    siteSubtitle: 'AI 订阅转 API 平台',
     loading: '加载中...',
     submitting: '提交中...',
     justNow: '刚刚',

@@ -1,5 +1,22 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { updateFavicon } from '@/utils/branding'
+import { resolveSiteName, resolveSiteSubtitle, updateFavicon } from '@/utils/branding'
+
+describe('localized branding', () => {
+  it('translates the built-in Chinese brand for English users', () => {
+    expect(resolveSiteName('海上列车', 'en')).toBe('Sea Train')
+    expect(resolveSiteName('水上列车', 'en')).toBe('Sea Train')
+  })
+
+  it('keeps custom branding unchanged', () => {
+    expect(resolveSiteName('My Gateway', 'en')).toBe('My Gateway')
+    expect(resolveSiteSubtitle('My API service', 'zh')).toBe('My API service')
+  })
+
+  it('localizes built-in subtitle defaults', () => {
+    expect(resolveSiteSubtitle('Subscription to API Conversion Platform', 'zh')).toBe('AI 订阅转 API 平台')
+    expect(resolveSiteSubtitle('', 'en')).toBe('Subscription to API Conversion Platform')
+  })
+})
 
 describe('updateFavicon', () => {
   beforeEach(() => {

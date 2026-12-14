@@ -1,5 +1,7 @@
 export default {
   common: {
+    siteName: 'Sea Train',
+    siteSubtitle: 'Subscription to API Conversion Platform',
     loading: 'Loading...',
     submitting: 'Submitting...',
     justNow: 'just now',

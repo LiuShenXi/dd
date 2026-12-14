@@ -1,5 +1,5 @@
 import { i18n } from '@/i18n'
-import { DEFAULT_SITE_NAME } from '@/utils/branding'
+import { resolveSiteName } from '@/utils/branding'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
 import type { CustomMenuItem } from '@/types'
 import type { SiteBillingMode } from '@/utils/siteBillingMode'
@@ -9,7 +9,11 @@ import type { SiteBillingMode } from '@/utils/siteBillingMode'
  * 优先使用 titleKey 通过 i18n 翻译，fallback 到静态 routeTitle。
  */
 export function resolveDocumentTitle(routeTitle: unknown, siteName?: string, titleKey?: string): string {
-  const normalizedSiteName = typeof siteName === 'string' && siteName.trim() ? siteName.trim() : DEFAULT_SITE_NAME
+  const normalizedSiteName = resolveSiteName(
+    siteName,
+    String(i18n.global.locale?.value || 'en'),
+    i18n.global.te?.('common.siteName') ? i18n.global.t('common.siteName') : '',
+  )
 
   if (typeof titleKey === 'string' && titleKey.trim()) {
     const translated = i18n.global.t(titleKey)
