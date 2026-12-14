@@ -54,6 +54,11 @@ func IDLTE(id int64) predicate.CarpoolPlan {
 	return predicate.CarpoolPlan(sql.FieldLTE(FieldID, id))
 }
 
+// ScopeID applies equality check predicate on the "scope_id" field. It's identical to ScopeIDEQ.
+func ScopeID(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldEQ(FieldScopeID, v))
+}
+
 // Code applies equality check predicate on the "code" field. It's identical to CodeEQ.
 func Code(v string) predicate.CarpoolPlan {
 	return predicate.CarpoolPlan(sql.FieldEQ(FieldCode, v))
@@ -112,6 +117,46 @@ func CreatedAt(v time.Time) predicate.CarpoolPlan {
 // UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
 func UpdatedAt(v time.Time) predicate.CarpoolPlan {
 	return predicate.CarpoolPlan(sql.FieldEQ(FieldUpdatedAt, v))
+}
+
+// ScopeIDEQ applies the EQ predicate on the "scope_id" field.
+func ScopeIDEQ(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldEQ(FieldScopeID, v))
+}
+
+// ScopeIDNEQ applies the NEQ predicate on the "scope_id" field.
+func ScopeIDNEQ(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldNEQ(FieldScopeID, v))
+}
+
+// ScopeIDIn applies the In predicate on the "scope_id" field.
+func ScopeIDIn(vs ...int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldIn(FieldScopeID, vs...))
+}
+
+// ScopeIDNotIn applies the NotIn predicate on the "scope_id" field.
+func ScopeIDNotIn(vs ...int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldNotIn(FieldScopeID, vs...))
+}
+
+// ScopeIDGT applies the GT predicate on the "scope_id" field.
+func ScopeIDGT(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldGT(FieldScopeID, v))
+}
+
+// ScopeIDGTE applies the GTE predicate on the "scope_id" field.
+func ScopeIDGTE(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldGTE(FieldScopeID, v))
+}
+
+// ScopeIDLT applies the LT predicate on the "scope_id" field.
+func ScopeIDLT(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldLT(FieldScopeID, v))
+}
+
+// ScopeIDLTE applies the LTE predicate on the "scope_id" field.
+func ScopeIDLTE(v int64) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldLTE(FieldScopeID, v))
 }
 
 // CodeEQ applies the EQ predicate on the "code" field.

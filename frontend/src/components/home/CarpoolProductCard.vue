@@ -14,7 +14,10 @@
           class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white shadow-lg"
           :class="theme.icon"
         >
-          {{ t(`home.products.${product.i18nKey}.mark`) }}
+          <svg v-if="product.accent === 'gemini'" aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 fill-current">
+            <path d="M12 0C13.2 7.3 16.7 10.8 24 12c-7.3 1.2-10.8 4.7-12 12C10.8 16.7 7.3 13.2 0 12 7.3 10.8 10.8 7.3 12 0Z" />
+          </svg>
+          <span v-else>{{ t(`home.products.${product.i18nKey}.mark`) }}</span>
         </div>
         <div>
           <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
@@ -126,6 +129,14 @@ const THEMES = {
     text: 'text-primary-600 dark:text-primary-400',
     button:
       'bg-primary-600 text-white hover:bg-primary-700 focus-visible:ring-primary-500 dark:bg-primary-500 dark:hover:bg-primary-600'
+  },
+  gemini: {
+    card: 'border-blue-200/80 hover:shadow-xl hover:shadow-blue-500/10 dark:border-blue-500/30',
+    strip: 'bg-gradient-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570]',
+    icon: 'bg-gradient-to-br from-[#4285f4] via-[#6467e2] to-[#b76bba] shadow-blue-500/25',
+    badge: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-200',
+    text: 'text-blue-700 dark:text-blue-300',
+    button: 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:brightness-110 focus-visible:ring-blue-500'
   },
   orange: {
     card: 'border-orange-200/70 hover:shadow-xl hover:shadow-orange-500/10 dark:border-orange-500/20',

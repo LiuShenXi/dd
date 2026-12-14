@@ -67,6 +67,16 @@ describe('buildCarpoolProducts', () => {
     expect(buildCarpoolProducts(null).every((p) => p.priceCny === null)).toBe(true)
   })
 
+  it('places the independent Gemini pilot just before Claude Monthly', () => {
+    const data = payload()
+    const gemini = { ...data.gpt_carpool, status: 'pilot' as const, tiers: [{ ...data.gpt_carpool.tiers[1], price_cny: '355' }] }
+    const products = buildCarpoolProducts({ ...data, gemini_carpool: gemini })
+    expect(products.map(p => p.id)).toEqual(['gpt-carpool', 'claude-weekly', 'gemini-carpool', 'claude-monthly'])
+    expect(products[0].priceCny).toBe(330)
+    expect(products[2]).toMatchObject({ priceCny: 355, status: 'pilot', accent: 'gemini' })
+    expect(buildCarpoolProducts({ ...data, gemini_carpool: { ...gemini, enabled: false } })).toHaveLength(3)
+  })
+
   it('prefers admin-configured rules over defaults', () => {
     const gpt = buildCarpoolProducts(payload({ gpt_carpool: { ...payload().gpt_carpool, rules: ['自定义规则'] } }))[0]
     expect(carpoolProductRules(gpt, t)).toEqual(['自定义规则'])

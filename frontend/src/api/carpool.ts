@@ -6,14 +6,14 @@ export async function getDetails(): Promise<CarpoolDetails> {
   return data
 }
 
-export async function getBoosts(): Promise<CarpoolBoostStatus> {
-  const { data } = await apiClient.get<CarpoolBoostStatus>('/user/carpool/boosts')
+export async function getBoosts(gemini = false): Promise<CarpoolBoostStatus> {
+  const { data } = await apiClient.get<CarpoolBoostStatus>(gemini ? '/user/carpool/boosts?scope_id=2' : '/user/carpool/boosts')
   return data
 }
 
-export async function claimBoost(idempotencyKey: string): Promise<CarpoolBoostStatus> {
+export async function claimBoost(idempotencyKey: string, gemini = false): Promise<CarpoolBoostStatus> {
   const { data } = await apiClient.post<CarpoolBoostStatus>(
-    '/user/carpool/boosts',
+    gemini ? '/user/carpool/boosts?scope_id=2' : '/user/carpool/boosts',
     {},
     { headers: { 'Idempotency-Key': idempotencyKey } }
   )

@@ -1,7 +1,7 @@
 export default {
   productConfig: {
     title: '车次配置',
-    description: '配置 GPT 拼车与 Claude 周卡的价格、额度和首页展示',
+    description: '配置 GPT 拼车、Gemini 拼车与 Claude 周卡的价格、额度和首页展示',
     realConfigNotice: '这里改的是真实套餐：价格、额度、倍率保存后，新开通和续费会员、首页卡片、拼车管理都会读取新值；已开通的会员保留开通时的快照，不受影响。',
     loadFailed: '加载车次配置失败',
     showOnHome: '首页展示',

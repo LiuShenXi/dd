@@ -4,7 +4,7 @@ const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
 
 vi.mock('@/api/client', () => ({ apiClient: { get, post } }))
 
-import { carpoolAdminAPI } from '@/api/admin/carpool'
+import { carpoolAdminAPI, geminiCarpoolAdminAPI } from '@/api/admin/carpool'
 
 describe('carpool admin API', () => {
   beforeEach(() => {
@@ -12,6 +12,16 @@ describe('carpool admin API', () => {
     post.mockReset()
     get.mockResolvedValue({ data: { items: [], total: 0, page: 1, page_size: 20 } })
     post.mockResolvedValue({ data: {} })
+  })
+
+  it('scopes Gemini catalogs, lists and official resets to Gemini', async () => {
+    await geminiCarpoolAdminAPI.listPlans()
+    await geminiCarpoolAdminAPI.listTerms({ page: 1 })
+    await geminiCarpoolAdminAPI.executeOfficialReset('gemini-reset')
+    expect(get).toHaveBeenCalledWith('/admin/carpool/plans?scope_id=2')
+    expect(get).toHaveBeenCalledWith('/admin/carpool/terms?scope_id=2', { params: { page: 1 } })
+    expect(post).toHaveBeenCalledWith('/admin/carpool/reset-batches/official?scope_id=2',
+      { scope_id: 2, confirmed: true }, { headers: { 'Idempotency-Key': 'gemini-reset' } })
   })
 
   it('uses field-specific list filters without rewriting them', async () => {

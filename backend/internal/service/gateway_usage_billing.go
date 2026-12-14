@@ -884,6 +884,12 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	if err := requireCarpoolBillingSnapshot(ctx, apiKey); err != nil {
 		return err
 	}
+	if _, carpool := CarpoolBillingSnapshotFromContext(ctx); carpool &&
+		result.Usage.InputTokens == 0 && result.Usage.OutputTokens == 0 &&
+		result.Usage.CacheReadInputTokens == 0 && result.Usage.CacheCreationInputTokens == 0 &&
+		result.ImageCount == 0 && result.CacheStorageTokenHours == 0 && result.SearchCount == 0 && result.AudioUsage == nil {
+		return ErrCarpoolUsageUnknown
+	}
 	// 配额平台在入口即回退到选中账号平台，保证渠道定价作用域与末尾配额扣减同源。
 	quotaPlatform := input.QuotaPlatform
 	if quotaPlatform == "" {
@@ -960,6 +966,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
 	if snapshot, ok := CarpoolBillingSnapshotFromContext(ctx); ok {
+		usageLog.RequestID = snapshot.RequestID
 		usageLog.CarpoolTermID = &snapshot.TermID
 		usageLog.CarpoolCycleID = &snapshot.CycleID
 		admittedAt := snapshot.AdmittedAt

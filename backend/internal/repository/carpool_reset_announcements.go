@@ -26,6 +26,15 @@ func enqueueResetAnnouncementTx(ctx context.Context, tx *sql.Tx, batch *domain.C
 }
 
 func resetAnnouncementCopy(batch *domain.CarpoolResetBatch, eventKind string, now time.Time) (string, string, error) {
+	title, content, err := resetAnnouncementText(batch, eventKind, now)
+	if err == nil && batch.ScopeID == domain.CarpoolGeminiScopeID {
+		title = "Gemini · " + title
+		content = "仅适用于 Gemini 拼车，GPT 拼车额度不受影响。\n\n" + content
+	}
+	return title, content, err
+}
+
+func resetAnnouncementText(batch *domain.CarpoolResetBatch, eventKind string, now time.Time) (string, string, error) {
 	location, err := time.LoadLocation("Asia/Shanghai")
 	if err != nil {
 		location = time.FixedZone("CST", 8*60*60)

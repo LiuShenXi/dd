@@ -13,6 +13,8 @@ const (
 	Label = "carpool_plan"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
+	// FieldScopeID holds the string denoting the scope_id field in the database.
+	FieldScopeID = "scope_id"
 	// FieldCode holds the string denoting the code field in the database.
 	FieldCode = "code"
 	// FieldName holds the string denoting the name field in the database.
@@ -44,6 +46,7 @@ const (
 // Columns holds all SQL columns for carpoolplan fields.
 var Columns = []string{
 	FieldID,
+	FieldScopeID,
 	FieldCode,
 	FieldName,
 	FieldListPriceCny,
@@ -69,6 +72,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultScopeID holds the default value on creation for the "scope_id" field.
+	DefaultScopeID int64
 	// CodeValidator is a validator for the "code" field. It is called by the builders before save.
 	CodeValidator func(string) error
 	// NameValidator is a validator for the "name" field. It is called by the builders before save.
@@ -103,6 +108,11 @@ type OrderOption func(*sql.Selector)
 // ByID orders the results by the id field.
 func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
+}
+
+// ByScopeID orders the results by the scope_id field.
+func ByScopeID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldScopeID, opts...).ToFunc()
 }
 
 // ByCode orders the results by the code field.

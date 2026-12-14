@@ -1,6 +1,6 @@
 export default {
   carpool: {
-    title: 'Carpool management',
+    title: 'GPT Carpool Management',
     description: 'Operate carpool terms, independent USD quota, CNY receipts, and qualified resets',
     loadFailed: 'Failed to load carpool data',
     saveFailed: 'Failed to save carpool changes',

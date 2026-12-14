@@ -570,6 +570,19 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/gemini-carpool',
+    name: 'AdminGeminiCarpool',
+    props: { key: 'gemini', gemini: true },
+    component: () => import('@/views/admin/CarpoolView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Gemini Carpool Management',
+      titleKey: 'nav.geminiCarpoolManagement',
+      descriptionKey: 'admin.carpool.description'
+    }
+  },
+  {
     path: '/admin/product-config',
     name: 'AdminProductConfig',
     component: () => import('@/views/admin/ProductConfigView.vue'),

@@ -99,6 +99,21 @@ export default {
           tokens: 'Billed via Kiro, so usable tokens vary by usage pattern'
         }
       },
+      gemini: {
+        mark: '✦',
+        name: 'Gemini Carpool',
+        tagline: 'Shared Gemini access with a weekly quota',
+        priceUnit: 'from / 28 days',
+        highlight: 'Up to ${quota} quota per week',
+        highlightPending: 'Loading prices',
+        rules: {
+          term: '{days}-day membership, first week of quota on activation',
+          refill: 'Quota refills every {cycle} days',
+          boost: '{boosts} boosts per term, each adds {percent}% of the weekly quota',
+          independent: 'Your GPT and Gemini quotas are separate',
+          noCarry: 'Unused quota does not carry over'
+        }
+      },
       claudeMonthly: {
         mark: 'C',
         name: 'Claude Monthly',

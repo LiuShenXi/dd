@@ -238,6 +238,11 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 			return
 		}
 
+		if !h.admitGeminiCarpool(c, apiKey, true) {
+			accountReleaseFunc()
+			return
+		}
+		defer h.finishGeminiCarpool(c)
 		upstream, err := svc.CreateUpstream(c.Request.Context(), account, req, mappedModel, publicID, ttl)
 		accountReleaseFunc()
 		if err != nil {
@@ -452,6 +457,10 @@ func (h *GatewayHandler) GeminiCachedContentsPatch(c *gin.Context) {
 		if !h.checkGeminiCachedContentBilling(c, reqLog, apiKey, subscription) {
 			return
 		}
+		if !h.admitGeminiCarpool(c, apiKey, true) {
+			return
+		}
+		defer h.finishGeminiCarpool(c)
 		chargeDone, err := h.reserveGeminiCachedContentCharge(c, apiKey, subscription, h.gatewayService.QuoteUsageCost(c.Request.Context(), usage))
 		if err != nil {
 			reqLog.Info("gemini.cached_content.storage_charge_rejected", zap.Error(err))
@@ -696,8 +705,9 @@ func (h *GatewayHandler) submitGeminiCachedContentUsage(
 	clientIP := ip.GetClientIP(c)
 	requestPayloadHash := service.HashUsageRequestPayload(payload)
 	quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+	receipt := geminiCarpoolReceipt(c)
 	h.submitMandatoryUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
-		if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
+		usageErr := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
 			Result:             result,
 			APIKey:             apiKey,
 			User:               apiKey.User,
@@ -712,7 +722,9 @@ func (h *GatewayHandler) submitGeminiCachedContentUsage(
 			APIKeyService:      h.apiKeyService,
 			QuotaPlatform:      quotaPlatform,
 			ChannelUsageFields: usageFields,
-		}); err != nil {
+		})
+		receipt.recordResult(usageErr)
+		if err := usageErr; err != nil {
 			logger.L().With(
 				zap.String("component", "handler.gemini_v1beta.cached_contents"),
 				zap.Int64("api_key_id", apiKey.ID),

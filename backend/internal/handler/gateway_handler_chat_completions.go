@@ -469,6 +469,14 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			return
 		}
 		defer protectedGroupForwardEnded(protectedRequest)
+		if !h.admitGeminiCarpool(c, apiKey, false) {
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
+			return
+		}
+		defer h.finishGeminiCarpool(c)
+
 		// 池请求的 attempt 局部 ctx 携带选中平台（不写回 c.Request）：forward 内的
 		// 渠道定价作用域与计费 QuotaPlatform 跟随实际平台，对齐 Messages 池 attempt 语义。
 		attemptCtx := c.Request.Context()
@@ -554,6 +562,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			stampForwardRequestedReasoningEffort(result, service.RequestedReasoningEffortFromContext(c.Request.Context()))
 			channelUsageFields := clientRequestedUsageFields(c, billingChannelMapping, reqModel, result.UpstreamModel)
 			forceCacheBilling := termState != nil && service.IsForceCacheBilling(c.Request.Context())
+			receipt := geminiCarpoolReceipt(c)
 			h.submitProtectedGroupUsageRecordTask(c.Request.Context(), protectedRequest, result, account.ID, pricingAt, func(ctx context.Context) {
 				usageErr := h.gatewayService.RecordProtectedGroupUsage(ctx, &service.RecordUsageInput{
 					Result:                    result,
@@ -574,6 +583,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 					SessionID:                 sessionID,
 					ChannelUsageFields:        channelUsageFields,
 				}, protectedRequest)
+				receipt.recordResult(usageErr)
 				finishProtectedGroupUsage(protectedRequest, usageErr)
 				if err := usageErr; err != nil {
 					reqLog.Error("gateway.cc.record_usage_failed",

@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog :show="show" :title="t('admin.carpool.userDialog.title', { user: user?.email ?? '' })" width="wide" @close="emit('close')">
+  <BaseDialog :show="show" :title="(props.gemini ? 'Gemini · ' : 'GPT · ') + t('admin.carpool.userDialog.title', { user: user?.email ?? '' })" width="wide" @close="emit('close')">
     <div v-if="loading" class="flex min-h-48 items-center justify-center"><LoadingSpinner /></div>
     <div v-else-if="loadError" class="py-10 text-center">
       <p class="text-sm text-red-600 dark:text-red-400">{{ t('admin.carpool.loadFailed') }}</p>
@@ -25,7 +25,7 @@
         <div class="mt-4 flex flex-wrap gap-2">
           <button v-if="relevantTerm.status === 'active'" type="button" class="btn btn-secondary" @click="startRenew">{{ t('admin.carpool.actions.renew') }}</button>
           <button v-if="relevantTerm.status === 'expired' || relevantTerm.status === 'terminated'" type="button" class="btn btn-secondary" @click="startOpen">{{ t('admin.carpool.actions.open') }}</button>
-          <button type="button" class="btn btn-secondary" @click="router.push('/admin/carpool'); emit('close')">{{ t('admin.carpool.actions.openManagement') }}</button>
+          <button type="button" class="btn btn-secondary" @click="router.push(props.gemini ? '/admin/gemini-carpool' : '/admin/carpool'); emit('close')">{{ t('admin.carpool.actions.openManagement') }}</button>
         </div>
       </section>
 
@@ -138,7 +138,8 @@ import { adminNextNaturalResetAt, formatCarpoolAmount, previewNextNaturalResetAt
 import type { AdminUser, Group } from '@/types'
 import type { CarpoolAdminTerm, CarpoolOpeningMode, CarpoolPaymentInput, CarpoolPlan, CarpoolPreview, CarpoolPreviewRequest, CarpoolTakeoverInput } from '@/types/carpool'
 
-const props = defineProps<{ show: boolean; user: AdminUser | null }>()
+const props = defineProps<{ show: boolean; user: AdminUser | null; gemini?: boolean }>()
+const poolAPI = props.gemini ? adminAPI.geminiCarpool : adminAPI.carpool
 const emit = defineEmits<{ (event: 'close'): void; (event: 'success'): void }>()
 const { t } = useI18n()
 const router = useRouter()
@@ -180,7 +181,7 @@ const planOptions = computed(() => {
 })
 const groupOptions = computed(() => groups.value.filter((group) => (
   group.subscription_type === 'carpool' || group.subscription_type === 'standard'
-) && group.platform === 'openai' && group.status === 'active').map((group) => ({ value: group.id, label: group.name })))
+) && group.platform === (props.gemini ? 'gemini' : 'openai') && group.status === 'active').map((group) => ({ value: group.id, label: group.name })))
 const selectedPlan = computed(() => selectedPlanId.value === 0
   ? enabledPlans.value.find((plan) => plan.code === relevantTerm.value?.plan_snapshot.code) ?? null
   : plans.value.find((plan) => plan.plan_id === selectedPlanId.value) ?? null)
@@ -243,7 +244,7 @@ async function load() {
   resetForm()
   loading.value = true; loadError.value = false
   try {
-    const [planData, groupData, termData] = await Promise.all([adminAPI.carpool.listPlans(), adminAPI.groups.getAll(), adminAPI.carpool.listTerms({ page: 1, page_size: 20, user_id: userId })])
+    const [planData, groupData, termData] = await Promise.all([poolAPI.listPlans(), adminAPI.groups.getAll(), poolAPI.listTerms({ page: 1, page_size: 20, user_id: userId })])
     if (requestGeneration !== loadGeneration || !props.show || props.user?.id !== userId) return
     plans.value = planData; groups.value = groupData; terms.value = termData.items.sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at)); resetForm()
   } catch (error) { if (requestGeneration === loadGeneration) { loadError.value = true; console.error('Failed to load user carpool:', error) } } finally { if (requestGeneration === loadGeneration) loading.value = false }
@@ -261,7 +262,7 @@ async function requestPreview() {
   const fingerprint = JSON.stringify(request)
   previewing.value = true; submitError.value = ''
   try {
-    const result = await adminAPI.carpool.previewTerm(userId, request)
+    const result = await poolAPI.previewTerm(userId, request)
     const current = buildPreviewRequest()
     if (requestGeneration !== previewGeneration || !props.show || props.user?.id !== userId || !current || JSON.stringify(current) !== fingerprint) return
     preview.value = result
@@ -286,9 +287,9 @@ async function submit() {
   submitting.value = true; submitError.value = ''
   try {
     if (renewalTermId && renewalRequest) {
-      await adminAPI.carpool.renewTerm(renewalTermId, renewalRequest, requestKey)
+      await poolAPI.renewTerm(renewalTermId, renewalRequest, requestKey)
     } else {
-      await adminAPI.carpool.openTerm(userId, openingRequest!, requestKey)
+      await poolAPI.openTerm(userId, openingRequest!, requestKey)
     }
     if (requestGeneration !== submitGeneration || !props.show || props.user?.id !== userId) return
     emit('success'); await load()

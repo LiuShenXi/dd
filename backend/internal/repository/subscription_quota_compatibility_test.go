@@ -26,7 +26,7 @@ func TestSubscriptionQuotaCarpoolProjectionAllowsOnlyExplicitTermGroup(t *testin
 			db, mock, err := sqlmock.New()
 			require.NoError(t, err)
 			defer db.Close()
-			mock.ExpectQuery(`SELECT group_id FROM carpool_billing_bindings`).WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"group_id"}).AddRow(2))
+			mock.ExpectQuery(`SELECT group_id,scope_id FROM carpool_billing_bindings`).WithArgs(int64(7)).WillReturnRows(sqlmock.NewRows([]string{"group_id", "scope_id"}).AddRow(2, 1))
 			groupID := int64(6)
 			group := &service.Group{ID: groupID, Platform: test.platform, SubscriptionType: test.kind, SubscriptionQuotaMode: test.mode}
 			key := &service.APIKey{UserID: 7, GroupID: &groupID, Group: group}

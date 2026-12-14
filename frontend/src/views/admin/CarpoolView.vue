@@ -1,17 +1,17 @@
 <template>
   <AppLayout>
-    <div class="space-y-5">
+    <div class="space-y-5" :class="{ 'gemini-carpool': gemini }">
       <div class="flex flex-wrap items-start justify-between gap-3">
-        <div><h1 class="text-xl font-semibold text-gray-900 dark:text-white">{{ t('admin.carpool.title') }}</h1><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.carpool.description') }}</p></div>
+        <div><h1 class="text-xl font-semibold text-gray-900 dark:text-white"><span v-if="gemini" class="text-blue-500" aria-hidden="true">✦ </span>{{ t(gemini ? 'nav.geminiCarpoolManagement' : 'admin.carpool.title') }}</h1><p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('admin.carpool.description') }}</p></div>
         <div class="flex gap-2">
           <button type="button" class="btn btn-secondary" @click="loadActive"><Icon name="refresh" size="sm" />{{ t('carpool.refresh') }}</button>
-          <button type="button" class="btn btn-primary" @click="router.push('/admin/users')"><Icon name="plus" size="sm" />{{ t('admin.carpool.actions.open') }}</button>
+          <button type="button" class="btn btn-primary" @click="router.push(gemini ? '/admin/users?carpool=gemini' : '/admin/users')"><Icon name="plus" size="sm" />{{ t('admin.carpool.actions.open') }}</button>
         </div>
       </div>
 
       <div class="overflow-x-auto border-b border-gray-200 dark:border-dark-700">
         <div class="flex min-w-max gap-5" role="tablist">
-          <button v-for="tab in tabs" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" class="border-b-2 px-1 py-3 text-sm font-medium" :class="activeTab === tab.key ? 'border-primary-500 text-primary-700 dark:text-primary-300' : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'" @click="switchTab(tab.key)">{{ tab.label }}</button>
+          <button v-for="tab in tabs" :key="tab.key" type="button" role="tab" :aria-selected="activeTab === tab.key" class="border-b-2 px-1 py-3 text-sm font-medium" :class="activeTab === tab.key ? (gemini ? 'border-blue-500 text-blue-700 dark:text-blue-300' : 'border-primary-500 text-primary-700 dark:text-primary-300') : 'border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200'" @click="switchTab(tab.key)">{{ tab.label }}</button>
         </div>
       </div>
 
@@ -52,10 +52,10 @@
       </div>
 
       <div v-else-if="activeTab === 'resets'" class="space-y-6">
-        <div class="flex flex-wrap gap-2"><button data-testid="official-reset-open" class="btn btn-danger" @click="openOfficialReset"><Icon name="refresh" size="sm" />{{ t('admin.carpool.reset.official.action') }}</button><button class="btn btn-primary" @click="openResetRegister"><Icon name="plus" size="sm" />{{ t('admin.carpool.reset.register') }}</button><button class="btn btn-secondary" :disabled="scanning" @click="scanObservations"><Icon name="refresh" size="sm" />{{ t('admin.carpool.reset.scan') }}</button></div>
+        <div class="flex flex-wrap gap-2"><button data-testid="official-reset-open" class="btn btn-danger" @click="openOfficialReset"><Icon name="refresh" size="sm" />{{ t('admin.carpool.reset.official.action') }}</button><button class="btn btn-primary" @click="openResetRegister"><Icon name="plus" size="sm" />{{ t('admin.carpool.reset.register') }}</button><button v-if="!gemini" class="btn btn-secondary" :disabled="scanning" @click="scanObservations"><Icon name="refresh" size="sm" />{{ t('admin.carpool.reset.scan') }}</button></div>
         <p v-if="scanResult" class="text-sm text-emerald-700 dark:text-emerald-300">{{ t('admin.carpool.reset.scanResult', { scanned: scanResult.scanned, complete: scanResult.complete, incomplete: scanResult.incomplete, candidates: scanResult.new_candidates }) }}</p>
         <div class="overflow-x-auto"><table class="min-w-[1040px] w-full text-left text-sm"><thead class="table-head"><tr><th>ID</th><th>{{ t('admin.carpool.reset.source') }}</th><th>{{ t('admin.carpool.columns.status') }}</th><th>{{ t('admin.carpool.columns.time') }}</th><th>{{ t('admin.carpool.reset.revision') }}</th><th>{{ t('admin.carpool.reset.targetCount') }}</th><th>{{ t('admin.carpool.reset.grantedUsd') }}</th><th>{{ t('admin.carpool.columns.reason') }}</th><th>{{ t('admin.carpool.columns.action') }}</th></tr></thead><tbody class="table-body"><tr v-for="batch in resetBatches" :key="batch.id"><td>#{{ batch.id }}</td><td>{{ t(`admin.carpool.reset.triggerKind.${batch.trigger_kind || 'card'}`) }}</td><td><span class="status-pill">{{ resetStatus(batch.status) }}</span></td><td class="whitespace-nowrap text-xs">{{ batch.effective_at || batch.scheduled_at ? dateSeconds(batch.effective_at || batch.scheduled_at!) : '-' }}</td><td>{{ batch.schedule_revision }}</td><td>{{ batch.target_count ?? '-' }}</td><td class="font-mono">${{ money(batch.granted_usd) }}</td><td>{{ resetDelayReason(batch.delay_reason) }}</td><td><div class="flex gap-1"><button v-if="batch.status === 'needs_review' || batch.status === 'scheduled'" class="table-action" @click="openSchedule(batch)">{{ t('admin.carpool.reset.schedule') }}</button><button v-if="batch.status === 'scheduled' || batch.status === 'running'" class="table-action" @click="executeBatch(batch)">{{ t('admin.carpool.reset.execute') }}</button></div></td></tr></tbody></table></div>
-        <section class="border-t border-gray-200 pt-5 dark:border-dark-700"><h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.carpool.reset.observations') }}</h2><div class="mt-3 overflow-x-auto"><table class="min-w-[760px] w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.reset.identityHash') }}</th><th>{{ t('admin.carpool.reset.baseline') }}</th><th>{{ t('admin.carpool.reset.health') }}</th><th>{{ t('admin.carpool.reset.knownCredits') }}</th><th>{{ t('admin.carpool.reset.unassigned') }}</th><th>{{ t('admin.carpool.columns.time') }}</th></tr></thead><tbody class="table-body"><tr v-for="observation in resetObservations" :key="observation.upstream_identity_hash"><td class="font-mono text-xs">{{ observation.upstream_identity_hash }}</td><td>{{ observation.baseline_complete ? t('common.yes') : t('common.no') }}</td><td>{{ observationHealth(observation.health_status) }}</td><td>{{ observation.known_credit_count }}</td><td>{{ observation.unassigned_credit_count }}</td><td>{{ observation.last_complete_at ? dateSeconds(observation.last_complete_at) : '-' }}</td></tr></tbody></table></div></section>
+        <section v-if="!gemini" class="border-t border-gray-200 pt-5 dark:border-dark-700"><h2 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.carpool.reset.observations') }}</h2><div class="mt-3 overflow-x-auto"><table class="min-w-[760px] w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.reset.identityHash') }}</th><th>{{ t('admin.carpool.reset.baseline') }}</th><th>{{ t('admin.carpool.reset.health') }}</th><th>{{ t('admin.carpool.reset.knownCredits') }}</th><th>{{ t('admin.carpool.reset.unassigned') }}</th><th>{{ t('admin.carpool.columns.time') }}</th></tr></thead><tbody class="table-body"><tr v-for="observation in resetObservations" :key="observation.upstream_identity_hash"><td class="font-mono text-xs">{{ observation.upstream_identity_hash }}</td><td>{{ observation.baseline_complete ? t('common.yes') : t('common.no') }}</td><td>{{ observationHealth(observation.health_status) }}</td><td>{{ observation.known_credit_count }}</td><td>{{ observation.unassigned_credit_count }}</td><td>{{ observation.last_complete_at ? dateSeconds(observation.last_complete_at) : '-' }}</td></tr></tbody></table></div></section>
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -71,7 +71,7 @@
     <BaseDialog :show="!!adjustmentTarget" :title="t('admin.carpool.adjustment.title')" @close="closeAdjustment"><form class="space-y-4" @submit.prevent="submitAdjustment"><div><label class="input-label">{{ t('admin.carpool.columns.bucket') }}</label><Select v-model="adjustmentForm.bucket" :options="bucketOptions" :disabled="adjustmentForm.reverses_ledger_id !== null" /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.delta') }}</label><input v-model="adjustmentForm.delta_usd" type="number" step="0.00000001" class="input" required :readonly="adjustmentForm.reverses_ledger_id !== null" /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.reason') }}</label><textarea v-model.trim="adjustmentForm.reason" class="input min-h-20" required /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.reversal') }}</label><input v-model.number="adjustmentForm.reverses_ledger_id" type="number" min="1" class="input" readonly /></div><label class="flex items-center gap-2 text-sm"><input v-model="adjustmentConfirmed" type="checkbox" />{{ t('admin.carpool.adjustment.confirm') }}</label><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting || !adjustmentConfirmed">{{ t('common.save') }}</button></div></form></BaseDialog>
     <BaseDialog :show="!!reconcileTarget" :title="t('admin.carpool.exceptions.reconcile')" @close="closeReconcile"><form class="space-y-4" @submit.prevent="submitReconcile"><div><label class="input-label">{{ t('admin.carpool.exceptions.resolution') }}</label><Select v-model="reconcileForm.resolution" :options="reconcileOptions" /></div><div v-if="reconcileForm.resolution === 'actual_cost'"><label class="input-label">{{ t('admin.carpool.exceptions.actualCost') }}</label><input v-model="reconcileForm.actual_cost_usd" type="number" min="0.00000001" step="0.00000001" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.columns.reason') }}</label><textarea v-model.trim="reconcileForm.reason" class="input min-h-20" required /></div><label class="flex items-center gap-2 text-sm"><input v-model="reconcileForm.confirmed" type="checkbox" />{{ t('admin.carpool.exceptions.confirm') }}</label><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting || !reconcileForm.confirmed">{{ t('admin.carpool.exceptions.reconcile') }}</button></div></form></BaseDialog>
     <BaseDialog :show="showResetRegister" :title="t('admin.carpool.reset.register')" @close="closeResetRegister"><form class="space-y-4" @submit.prevent="submitResetRegister"><p class="text-sm text-amber-700 dark:text-amber-300">{{ t('admin.carpool.reset.noImmediate') }}</p><div><label class="input-label">{{ t('admin.carpool.reset.eventReference') }}</label><input v-model.trim="resetRegisterForm.source_event_key" class="input" required /><p class="input-hint">{{ t('admin.carpool.reset.eventHint') }}</p></div><div><label class="input-label">{{ t('admin.carpool.reset.reason') }}</label><textarea v-model.trim="resetRegisterForm.reason" class="input min-h-20" required /></div><label class="flex items-center gap-2 text-sm"><input v-model="resetRegisterForm.confirmed" type="checkbox" />{{ t('admin.carpool.reset.confirmed') }}</label><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting || !resetRegisterForm.confirmed">{{ t('admin.carpool.reset.registerAction') }}</button></div></form></BaseDialog>
-    <BaseDialog :show="showOfficialReset" :title="t('admin.carpool.reset.official.title')" @close="closeOfficialReset"><form data-testid="official-reset-form" class="space-y-4" @submit.prevent="submitOfficialReset"><p class="text-sm text-gray-700 dark:text-gray-200">{{ t('admin.carpool.reset.official.description') }}</p><p class="text-sm font-medium text-amber-700 dark:text-amber-300">{{ t('admin.carpool.reset.official.expiry') }}</p><p v-if="officialResetError" class="text-sm text-red-600">{{ officialResetError }}</p><div class="flex justify-end gap-2"><button type="button" class="btn btn-secondary" :disabled="officialResetSubmitting" @click="closeOfficialReset">{{ t('common.cancel') }}</button><button data-testid="official-reset-confirm" class="btn btn-danger" :disabled="officialResetSubmitting">{{ t('admin.carpool.reset.official.confirm') }}</button></div></form></BaseDialog>
+    <BaseDialog :show="showOfficialReset" :title="`${productName} · ${t('admin.carpool.reset.official.title')}`" @close="closeOfficialReset"><form data-testid="official-reset-form" class="space-y-4" @submit.prevent="submitOfficialReset"><p class="text-sm text-gray-700 dark:text-gray-200">{{ productName }} · {{ t('admin.carpool.reset.official.description') }}</p><p class="text-sm font-medium text-amber-700 dark:text-amber-300">{{ t('admin.carpool.reset.official.expiry') }}</p><p v-if="officialResetError" class="text-sm text-red-600">{{ officialResetError }}</p><div class="flex justify-end gap-2"><button type="button" class="btn btn-secondary" :disabled="officialResetSubmitting" @click="closeOfficialReset">{{ t('common.cancel') }}</button><button data-testid="official-reset-confirm" class="btn btn-danger" :disabled="officialResetSubmitting">{{ t('admin.carpool.reset.official.confirm') }}</button></div></form></BaseDialog>
     <BaseDialog :show="!!scheduleTarget" :title="t('admin.carpool.reset.schedule')" @close="closeSchedule"><form class="space-y-4" @submit.prevent="submitSchedule"><div><label class="input-label">{{ t('admin.carpool.reset.reason') }}</label><textarea v-model.trim="scheduleReason" class="input min-h-20" required /></div><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting">{{ t('admin.carpool.reset.schedule') }}</button></div></form></BaseDialog>
     <BaseDialog :show="!!planVersionTarget" :title="t('admin.carpool.actions.editPlan')" @close="closePlanVersion"><form class="grid gap-4 sm:grid-cols-2" @submit.prevent="submitPlanVersion"><div><label class="input-label">{{ t('admin.carpool.plans.name') }}</label><input v-model.trim="planForm.name" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.priceCny') }}</label><input v-model="planForm.list_price_cny" type="number" step="0.01" min="0" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.weeklyUsd') }}</label><input v-model="planForm.weekly_quota_usd" type="number" step="0.00000001" min="0" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.ratio') }}</label><input v-model="planForm.boost_ratio" type="number" step="0.00000001" class="input" disabled /></div><div><label class="input-label">{{ t('admin.carpool.plans.count') }}</label><input v-model.number="planForm.boost_count" type="number" min="2" max="3" step="1" class="input" required /></div><label class="flex items-center gap-2 self-end pb-2 text-sm"><input v-model="planForm.enabled" type="checkbox" />{{ t('admin.carpool.plans.enabled') }}</label><p v-if="modalError" class="text-sm text-red-600 sm:col-span-2">{{ modalError }}</p><div class="flex justify-end sm:col-span-2"><button class="btn btn-primary" :disabled="submitting">{{ t('common.save') }}</button></div></form></BaseDialog>
   </AppLayout>
@@ -92,6 +92,11 @@ import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import { adminNextNaturalResetAt, formatCarpoolAmount } from '@/utils/carpool'
 import type { CarpoolAdminCycle, CarpoolAdminTerm, CarpoolBillingException, CarpoolBucket, CarpoolLedgerEntry, CarpoolPaymentKind, CarpoolPaymentRecord, CarpoolPlan, CarpoolResetBatch, CarpoolResetObservation, CarpoolResetScanResult } from '@/types/carpool'
+
+const { gemini = false } = defineProps<{ gemini?: boolean }>()
+const poolAPI = gemini ? adminAPI.geminiCarpool : adminAPI.carpool
+const scopeID = gemini ? 2 as const : 1 as const
+const productName = gemini ? 'Gemini' : 'GPT'
 
 type Tab = 'terms' | 'cycles' | 'ledger' | 'exceptions' | 'resets' | 'plans'
 const { t } = useI18n(); const router = useRouter(); const appStore = useAppStore()
@@ -135,27 +140,27 @@ async function loadActive() {
   const requestedPagination = requestedTab === 'plans' ? null : { page: paginations[requestedTab].page, page_size: paginations[requestedTab].page_size }
   loading.value = true; loadError.value = false
   try {
-    const planData = plans.value.length === 0 || requestedTab === 'plans' ? await adminAPI.carpool.listPlans() : null
+    const planData = plans.value.length === 0 || requestedTab === 'plans' ? await poolAPI.listPlans() : null
     let data: unknown = null
-    if (requestedTab === 'terms') data = await adminAPI.carpool.listTerms({ ...requestedPagination!, user_id: requestedUserID, status: requestedStatus })
-    if (requestedTab === 'cycles') data = await adminAPI.carpool.listCycles({ ...requestedPagination!, user_id: requestedUserID, state: requestedStatus })
-    if (requestedTab === 'ledger') data = await adminAPI.carpool.listLedger({ ...requestedPagination!, user_id: requestedUserID })
-    if (requestedTab === 'exceptions') data = await adminAPI.carpool.listBillingExceptions({ ...requestedPagination!, user_id: requestedUserID, status: requestedStatus })
-    if (requestedTab === 'resets') data = await Promise.all([adminAPI.carpool.listResetBatches({ ...requestedPagination!, scope_id: 1 }), adminAPI.carpool.listResetObservations({ page: 1, page_size: 50 })])
+    if (requestedTab === 'terms') data = await poolAPI.listTerms({ ...requestedPagination!, user_id: requestedUserID, status: requestedStatus })
+    if (requestedTab === 'cycles') data = await poolAPI.listCycles({ ...requestedPagination!, user_id: requestedUserID, state: requestedStatus })
+    if (requestedTab === 'ledger') data = await poolAPI.listLedger({ ...requestedPagination!, user_id: requestedUserID })
+    if (requestedTab === 'exceptions') data = await poolAPI.listBillingExceptions({ ...requestedPagination!, user_id: requestedUserID, status: requestedStatus })
+    if (requestedTab === 'resets') data = await Promise.all([poolAPI.listResetBatches({ ...requestedPagination!, scope_id: scopeID }), gemini ? { items: [] } : poolAPI.listResetObservations({ page: 1, page_size: 50 })])
     if (requestGeneration !== activeLoadGeneration || activeTab.value !== requestedTab) return
     if (planData) plans.value = planData
-    if (requestedTab === 'terms') { const result = data as Awaited<ReturnType<typeof adminAPI.carpool.listTerms>>; terms.value = result.items; paginations.terms.total = result.total }
-    if (requestedTab === 'cycles') { const result = data as Awaited<ReturnType<typeof adminAPI.carpool.listCycles>>; cycles.value = result.items; paginations.cycles.total = result.total }
-    if (requestedTab === 'ledger') { const result = data as Awaited<ReturnType<typeof adminAPI.carpool.listLedger>>; ledger.value = result.items; paginations.ledger.total = result.total }
-    if (requestedTab === 'exceptions') { const result = data as Awaited<ReturnType<typeof adminAPI.carpool.listBillingExceptions>>; billingExceptions.value = result.items; paginations.exceptions.total = result.total }
-    if (requestedTab === 'resets') { const [batchData, observationData] = data as [Awaited<ReturnType<typeof adminAPI.carpool.listResetBatches>>, Awaited<ReturnType<typeof adminAPI.carpool.listResetObservations>>]; resetBatches.value = batchData.items; paginations.resets.total = batchData.total; resetObservations.value = observationData.items }
+    if (requestedTab === 'terms') { const result = data as Awaited<ReturnType<typeof poolAPI.listTerms>>; terms.value = result.items; paginations.terms.total = result.total }
+    if (requestedTab === 'cycles') { const result = data as Awaited<ReturnType<typeof poolAPI.listCycles>>; cycles.value = result.items; paginations.cycles.total = result.total }
+    if (requestedTab === 'ledger') { const result = data as Awaited<ReturnType<typeof poolAPI.listLedger>>; ledger.value = result.items; paginations.ledger.total = result.total }
+    if (requestedTab === 'exceptions') { const result = data as Awaited<ReturnType<typeof poolAPI.listBillingExceptions>>; billingExceptions.value = result.items; paginations.exceptions.total = result.total }
+    if (requestedTab === 'resets') { const [batchData, observationData] = data as [Awaited<ReturnType<typeof poolAPI.listResetBatches>>, Awaited<ReturnType<typeof poolAPI.listResetObservations>>]; resetBatches.value = batchData.items; paginations.resets.total = batchData.total; resetObservations.value = observationData.items }
   } catch (error) { if (requestGeneration === activeLoadGeneration) { loadError.value = true; console.error('Failed to load carpool admin data:', error) } } finally { if (requestGeneration === activeLoadGeneration) loading.value = false }
 }
 function switchTab(tab: Tab) { activeTab.value = tab; void loadActive() }
 function applyFilters() { if (activeTab.value !== 'plans') paginations[activeTab.value].page = 1; void loadActive() }
 function clearFilters() { filters.user_id = null; filters.status = ''; applyFilters() }
 function changePage(page: number) { if (activeTab.value === 'plans') return; paginations[activeTab.value].page = page; void loadActive() }
-async function toggleTerm(term: CarpoolAdminTerm) { if (expandedTerms.has(term.id)) { expandedTerms.delete(term.id); return } expandedTerms.add(term.id); if (termCycles[term.id]) return; if (term.cycles?.length) { termCycles[term.id] = term.cycles; return } cycleLoading.add(term.id); try { termCycles[term.id] = (await adminAPI.carpool.listCycles({ page: 1, page_size: 10, term_id: term.id })).items } finally { cycleLoading.delete(term.id) } }
+async function toggleTerm(term: CarpoolAdminTerm) { if (expandedTerms.has(term.id)) { expandedTerms.delete(term.id); return } expandedTerms.add(term.id); if (termCycles[term.id]) return; if (term.cycles?.length) { termCycles[term.id] = term.cycles; return } cycleLoading.add(term.id); try { termCycles[term.id] = (await poolAPI.listCycles({ page: 1, page_size: 10, term_id: term.id })).items } finally { cycleLoading.delete(term.id) } }
 
 const renewTarget = ref<CarpoolAdminTerm | null>(null); const renewForm = reactive<{ plan_id: number | null; notes: string }>({ plan_id: null, notes: '' }); let renewKey = ''; let renewRequestFingerprint = ''
 const renewPlanOptions = computed(() => {
@@ -181,7 +186,7 @@ async function submitRenew() {
   renewRequestFingerprint = fingerprint
   const requestKey = renewKey
   submitting.value = true
-  try { await adminAPI.carpool.renewTerm(target.id, request, requestKey); if (requestGeneration === modalGeneration && renewTarget.value?.id === target.id) { closeRenew(); appStore.showSuccess(t('admin.carpool.actions.renew')); await loadActive() } }
+  try { await poolAPI.renewTerm(target.id, request, requestKey); if (requestGeneration === modalGeneration && renewTarget.value?.id === target.id) { closeRenew(); appStore.showSuccess(t('admin.carpool.actions.renew')); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && renewTarget.value?.id === target.id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
@@ -192,13 +197,13 @@ async function submitTerminate() {
   if (!target || !reason) return
   const requestGeneration = modalGeneration; const requestKey = terminateKey
   submitting.value = true
-  try { await adminAPI.carpool.terminateTerm(target.id, reason, requestKey); if (requestGeneration === modalGeneration && terminateTarget.value?.id === target.id) { closeTerminate(); await loadActive() } }
+  try { await poolAPI.terminateTerm(target.id, reason, requestKey); if (requestGeneration === modalGeneration && terminateTarget.value?.id === target.id) { closeTerminate(); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && terminateTarget.value?.id === target.id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
-async function openPayment(term: CarpoolAdminTerm) { beginModalAction(); const requestGeneration = paymentGeneration; paymentTarget.value = term; paymentKey = key(); payments.value = []; Object.assign(paymentForm, { payment_kind: 'payment', amount_cny: '', paid_at: '', channel: 'manual', external_order_no: '', notes: '' }); try { const items = (await adminAPI.carpool.listPayments(term.id, { page: 1, page_size: 50 })).items; if (requestGeneration === paymentGeneration && paymentTarget.value?.id === term.id) payments.value = items } catch (error) { if (requestGeneration === paymentGeneration && paymentTarget.value?.id === term.id) modalError.value = errorMessage(error) } }
+async function openPayment(term: CarpoolAdminTerm) { beginModalAction(); const requestGeneration = paymentGeneration; paymentTarget.value = term; paymentKey = key(); payments.value = []; Object.assign(paymentForm, { payment_kind: 'payment', amount_cny: '', paid_at: '', channel: 'manual', external_order_no: '', notes: '' }); try { const items = (await poolAPI.listPayments(term.id, { page: 1, page_size: 50 })).items; if (requestGeneration === paymentGeneration && paymentTarget.value?.id === term.id) payments.value = items } catch (error) { if (requestGeneration === paymentGeneration && paymentTarget.value?.id === term.id) modalError.value = errorMessage(error) } }
 function closePayment() { invalidateModalAction(); paymentTarget.value = null; payments.value = []; Object.assign(paymentForm, { payment_kind: 'payment', amount_cny: '', paid_at: '', channel: 'manual', external_order_no: '', notes: '' }) }
-async function submitPayment() { const target = paymentTarget.value; if (!target) return; const requestGeneration = paymentGeneration; const requestKey = paymentKey; const request = { amount_cny: String(paymentForm.amount_cny), payment_kind: paymentForm.payment_kind, paid_at: shanghai(paymentForm.paid_at), channel: paymentForm.channel, external_order_no: paymentForm.external_order_no || null, notes: paymentForm.notes || null }; submitting.value = true; modalError.value = ''; try { await adminAPI.carpool.addPayment(target.id, request, requestKey); if (requestGeneration === paymentGeneration && paymentTarget.value?.id === target.id) { closePayment(); appStore.showSuccess(t('admin.carpool.payment.saved')); await loadActive() } } catch (error) { if (requestGeneration === paymentGeneration && paymentTarget.value?.id === target.id) modalError.value = errorMessage(error) } finally { if (requestGeneration === paymentGeneration) submitting.value = false } }
+async function submitPayment() { const target = paymentTarget.value; if (!target) return; const requestGeneration = paymentGeneration; const requestKey = paymentKey; const request = { amount_cny: String(paymentForm.amount_cny), payment_kind: paymentForm.payment_kind, paid_at: shanghai(paymentForm.paid_at), channel: paymentForm.channel, external_order_no: paymentForm.external_order_no || null, notes: paymentForm.notes || null }; submitting.value = true; modalError.value = ''; try { await poolAPI.addPayment(target.id, request, requestKey); if (requestGeneration === paymentGeneration && paymentTarget.value?.id === target.id) { closePayment(); appStore.showSuccess(t('admin.carpool.payment.saved')); await loadActive() } } catch (error) { if (requestGeneration === paymentGeneration && paymentTarget.value?.id === target.id) modalError.value = errorMessage(error) } finally { if (requestGeneration === paymentGeneration) submitting.value = false } }
 function openAdjustment(cycle: CarpoolAdminCycle) { beginModalAction(); adjustmentTarget.value = cycle; Object.assign(adjustmentForm, { bucket: 'manual', delta_usd: '', reason: '', reverses_ledger_id: null }); adjustmentConfirmed.value = false; adjustmentKey = key() }
 function openReversal(entry: CarpoolLedgerEntry) { beginModalAction(); adjustmentTarget.value = { id: entry.cycle_id }; Object.assign(adjustmentForm, { bucket: entry.bucket, delta_usd: negateDecimal(entry.delta_usd), reason: '', reverses_ledger_id: entry.id }); adjustmentConfirmed.value = false; adjustmentKey = key() }
 function closeAdjustment() { invalidateModalAction(); adjustmentTarget.value = null }
@@ -207,7 +212,7 @@ async function submitAdjustment() {
   if (!target || !adjustmentConfirmed.value) return
   const requestGeneration = modalGeneration; const requestKey = adjustmentKey; const request = { bucket: adjustmentForm.bucket, delta_usd: String(adjustmentForm.delta_usd), reason: adjustmentForm.reason, reverses_ledger_id: adjustmentForm.reverses_ledger_id }
   submitting.value = true
-  try { await adminAPI.carpool.adjustCycle(target.id, request, requestKey); if (requestGeneration === modalGeneration && adjustmentTarget.value?.id === target.id) { closeAdjustment(); appStore.showSuccess(t('admin.carpool.adjustment.saved')); await loadActive() } }
+  try { await poolAPI.adjustCycle(target.id, request, requestKey); if (requestGeneration === modalGeneration && adjustmentTarget.value?.id === target.id) { closeAdjustment(); appStore.showSuccess(t('admin.carpool.adjustment.saved')); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && adjustmentTarget.value?.id === target.id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
@@ -220,7 +225,7 @@ async function submitReconcile() {
   if (!target || !reconcileForm.confirmed) return
   const requestGeneration = modalGeneration; const requestKey = reconcileKey; const request = { confirmed: true as const, resolution: reconcileForm.resolution, actual_cost_usd: reconcileForm.resolution === 'actual_cost' ? String(reconcileForm.actual_cost_usd) : null, reason: reconcileForm.reason }
   submitting.value = true
-  try { await adminAPI.carpool.reconcileBillingException(target.id, request, requestKey); if (requestGeneration === modalGeneration && reconcileTarget.value?.id === target.id) { closeReconcile(); appStore.showSuccess(t('admin.carpool.exceptions.saved')); await loadActive() } }
+  try { await poolAPI.reconcileBillingException(target.id, request, requestKey); if (requestGeneration === modalGeneration && reconcileTarget.value?.id === target.id) { closeReconcile(); appStore.showSuccess(t('admin.carpool.exceptions.saved')); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && reconcileTarget.value?.id === target.id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
@@ -233,7 +238,7 @@ async function submitOfficialReset() {
   if (!showOfficialReset.value || officialResetSubmitting.value) return
   officialResetSubmitting.value = true; officialResetError.value = ''
   try {
-    const batch = await adminAPI.carpool.executeOfficialReset(officialResetKey)
+    const batch = await poolAPI.executeOfficialReset(officialResetKey)
     officialResetKey = ''
     showOfficialReset.value = false
     appStore.showSuccess(t('admin.carpool.reset.official.success', { count: batch.target_count ?? 0 }))
@@ -248,9 +253,9 @@ function openResetRegister() { beginModalAction(); showResetRegister.value = tru
 function closeResetRegister() { invalidateModalAction(); showResetRegister.value = false }
 async function submitResetRegister() {
   if (!resetRegisterForm.confirmed) return
-  const requestGeneration = modalGeneration; const requestKey = resetRegisterKey; const request = { scope_id: 1 as const, confirmed: true as const, source_event_key: resetRegisterForm.source_event_key, reason: resetRegisterForm.reason }
+  const requestGeneration = modalGeneration; const requestKey = resetRegisterKey; const request = { scope_id: scopeID, confirmed: true as const, source_event_key: resetRegisterForm.source_event_key, reason: resetRegisterForm.reason }
   submitting.value = true
-  try { await adminAPI.carpool.registerResetQualification(request, requestKey); if (requestGeneration === modalGeneration && showResetRegister.value) { closeResetRegister(); await loadActive() } }
+  try { await poolAPI.registerResetQualification(request, requestKey); if (requestGeneration === modalGeneration && showResetRegister.value) { closeResetRegister(); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && showResetRegister.value) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
@@ -261,12 +266,12 @@ async function submitSchedule() {
   if (!target) return
   const requestGeneration = modalGeneration; const requestKey = scheduleKey; const reason = scheduleReason.value
   submitting.value = true
-  try { await adminAPI.carpool.scheduleResetBatch(target.id, reason, requestKey); if (requestGeneration === modalGeneration && scheduleTarget.value?.id === target.id) { closeSchedule(); await loadActive() } }
+  try { await poolAPI.scheduleResetBatch(target.id, reason, requestKey); if (requestGeneration === modalGeneration && scheduleTarget.value?.id === target.id) { closeSchedule(); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && scheduleTarget.value?.id === target.id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
-async function executeBatch(batch: CarpoolResetBatch) { const requestKey = executeKeys.get(batch.id) ?? key(); executeKeys.set(batch.id, requestKey); try { await adminAPI.carpool.executeResetBatch(batch.id, requestKey); executeKeys.delete(batch.id); await loadActive() } catch (error) { appStore.showError(errorMessage(error)) } }
-async function scanObservations() { scanning.value = true; try { scanResult.value = await adminAPI.carpool.scanResetObservations(scanKey); scanKey = key(); await loadActive() } catch (error) { appStore.showError(errorMessage(error)) } finally { scanning.value = false } }
+async function executeBatch(batch: CarpoolResetBatch) { const requestKey = executeKeys.get(batch.id) ?? key(); executeKeys.set(batch.id, requestKey); try { await poolAPI.executeResetBatch(batch.id, requestKey); executeKeys.delete(batch.id); await loadActive() } catch (error) { appStore.showError(errorMessage(error)) } }
+async function scanObservations() { scanning.value = true; try { scanResult.value = await poolAPI.scanResetObservations(scanKey); scanKey = key(); await loadActive() } catch (error) { appStore.showError(errorMessage(error)) } finally { scanning.value = false } }
 
 const planVersionTarget = ref<CarpoolPlan | null>(null); const planForm = reactive({ name: '', list_price_cny: '', weekly_quota_usd: '', boost_ratio: '0.10000000', boost_count: 2, enabled: true }); let planKey = ''
 function openPlanVersion(plan: CarpoolPlan) { beginModalAction(); planVersionTarget.value = plan; Object.assign(planForm, { name: plan.name, list_price_cny: plan.list_price_cny, weekly_quota_usd: plan.weekly_quota_usd, boost_ratio: '0.10000000', boost_count: plan.boost_count, enabled: plan.enabled }); planKey = key() }
@@ -276,7 +281,7 @@ async function submitPlanVersion() {
   if (!target) return
   const requestGeneration = modalGeneration; const requestKey = planKey; const request = { ...planForm, list_price_cny: String(planForm.list_price_cny), weekly_quota_usd: String(planForm.weekly_quota_usd), boost_ratio: String(planForm.boost_ratio) }
   submitting.value = true
-  try { await adminAPI.carpool.createPlanVersion(target.plan_id, request, requestKey); if (requestGeneration === modalGeneration && planVersionTarget.value?.plan_id === target.plan_id) { closePlanVersion(); appStore.showSuccess(t('admin.carpool.plans.saved')); await loadActive() } }
+  try { await poolAPI.createPlanVersion(target.plan_id, request, requestKey); if (requestGeneration === modalGeneration && planVersionTarget.value?.plan_id === target.plan_id) { closePlanVersion(); appStore.showSuccess(t('admin.carpool.plans.saved')); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && planVersionTarget.value?.plan_id === target.plan_id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
@@ -291,4 +296,10 @@ void loadActive()
 .table-body td { @apply px-3 py-3 text-gray-700 dark:text-gray-200; }
 .status-pill { @apply inline-flex whitespace-nowrap rounded-full bg-gray-100 px-2 py-1 text-xs font-medium text-gray-700 dark:bg-dark-700 dark:text-gray-200; }
 .table-action { @apply whitespace-nowrap rounded px-2 py-1 text-xs font-medium text-primary-700 hover:bg-primary-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:text-primary-300 dark:hover:bg-primary-900/20; }
+</style>
+
+<style scoped>
+.gemini-carpool .btn-primary {
+  @apply bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:brightness-110;
+}
 </style>

@@ -82,7 +82,7 @@
             data-testid="header-carpool-badge"
             class="rounded bg-primary-100 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700 dark:bg-primary-900/40 dark:text-primary-200"
           >
-            {{ t('carpool.quotaBadge') }}<template v-if="carpoolStore.detailsError"> · {{ t('carpool.quotaStaleShort') }}</template>
+            {{ carpoolStore.usingGemini ? 'Gemini ' : carpoolStore.hasBoth ? 'GPT ' : '' }}{{ t('carpool.quotaBadge') }}<template v-if="carpoolStore.detailsError"> · {{ t('carpool.quotaStaleShort') }}</template>
           </span>
           <span
             v-if="usingOrdinaryBalance && frozenBalance > 0"

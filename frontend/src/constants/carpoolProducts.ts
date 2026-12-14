@@ -2,7 +2,7 @@
 // 这里只保留卡片的静态外观和默认规则文案；接口不可用时卡片显示「待定」。
 import type { HomeProducts, HomeProductStatus } from '@/api/homeProducts'
 
-export type CarpoolProductId = 'gpt-carpool' | 'claude-weekly' | 'claude-monthly'
+export type CarpoolProductId = 'gpt-carpool' | 'gemini-carpool' | 'claude-weekly' | 'claude-monthly'
 
 export type CarpoolProductStatus = HomeProductStatus
 
@@ -17,9 +17,9 @@ export interface CarpoolProductTier {
 export interface CarpoolProduct {
   id: CarpoolProductId
   // home.products.<i18nKey>.*
-  i18nKey: 'gpt' | 'claudeWeekly' | 'claudeMonthly'
+  i18nKey: 'gpt' | 'gemini' | 'claudeWeekly' | 'claudeMonthly'
   status: CarpoolProductStatus
-  accent: 'teal' | 'orange' | 'violet'
+  accent: 'teal' | 'gemini' | 'orange' | 'violet'
   // 起售价，null 表示价格待定
   priceCny: number | null
   tiers?: CarpoolProductTier[]
@@ -60,6 +60,15 @@ const BASE_PRODUCTS: CarpoolProduct[] = [
     paramRuleKeys: ['quota', 'rate']
   },
   {
+    id: 'gemini-carpool',
+    i18nKey: 'gemini',
+    status: 'pilot',
+    accent: 'gemini',
+    priceCny: null,
+    ruleKeys: ['term', 'refill', 'boost', 'independent', 'noCarry'],
+    paramRuleKeys: ['term', 'refill', 'boost']
+  },
+  {
     id: 'claude-monthly',
     i18nKey: 'claudeMonthly',
     status: 'soon',
@@ -82,13 +91,14 @@ function plain(n: number): number {
 
 /** 将接口数据合并进卡片定义；data 为 null（加载中或失败）时返回待定卡片。 */
 export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[] {
-  const [gptBase, weeklyBase, monthly] = BASE_PRODUCTS
+  const [gptBase, weeklyBase, geminiBase, monthly] = BASE_PRODUCTS
   if (!data) return BASE_PRODUCTS.map((p) => ({ ...p }))
 
   const products: CarpoolProduct[] = []
 
-  if (data.gpt_carpool.enabled) {
-    const tiers: CarpoolProductTier[] = data.gpt_carpool.tiers
+  function addCarpool(base: CarpoolProduct, card?: HomeProducts['gpt_carpool']) {
+    if (!card?.enabled) return
+    const tiers: CarpoolProductTier[] = card.tiers
       .map((tier) => ({
         key: tier.code,
         seats: tier.seats,
@@ -97,15 +107,15 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
         weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0)
       }))
       .sort((a, b) => a.priceCny - b.priceCny)
-    const first = data.gpt_carpool.tiers[0]
+    const first = card.tiers[0]
     const maxQuota = tiers.reduce((max, tier) => Math.max(max, tier.weeklyQuotaUsd), 0)
     products.push({
-      ...gptBase,
-      status: data.gpt_carpool.status,
+      ...base,
+      status: card.status,
       priceCny: tiers.length ? tiers[0].priceCny : null,
       tiers,
       highlight: tiers.length ? { quota: maxQuota } : undefined,
-      customRules: data.gpt_carpool.rules,
+      customRules: card.rules,
       ruleParams: first
         ? {
             days: first.duration_days,
@@ -117,6 +127,7 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
     })
   }
 
+  addCarpool(gptBase, data.gpt_carpool)
   if (data.claude_weekly.enabled) {
     const w = data.claude_weekly
     const quota = num(w.quota_usd)
@@ -132,6 +143,7 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
     })
   }
 
+  addCarpool(geminiBase, data.gemini_carpool)
   products.push({ ...monthly })
   return products
 }

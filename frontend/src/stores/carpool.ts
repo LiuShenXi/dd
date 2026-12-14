@@ -10,12 +10,18 @@ function createRequestKey(): string {
 
 export const useCarpoolStore = defineStore('carpool', () => {
   const details = ref<CarpoolDetails | null>(null)
+  const selected = ref<'gpt' | 'gemini' | null>(null)
+  const hasGPT = computed(() => !!(details.value?.term || details.value?.billing_mode === 'carpool'))
+  const hasBoth = computed(() => !!details.value?.gemini && hasGPT.value)
+  const usingGemini = computed(() => !!details.value?.gemini && (!hasGPT.value || selected.value === 'gemini'
+    || (!selected.value && !details.value.quota && !!details.value.gemini.quota)))
+  const current = computed(() => usingGemini.value ? details.value?.gemini ?? null : details.value)
   const boosts = ref<CarpoolBoostStatus | null>(null)
   const detailsLoading = ref(false)
   const detailsError = ref(false)
   const boostsLoading = ref(false)
   const claiming = ref(false)
-  let claimKey: string | null = null
+  const claimKeys = new Map<boolean, string>()
   let identity: number | null = null
   let generation = 0
   let detailsRequestSequence = 0
@@ -23,8 +29,21 @@ export const useCarpoolStore = defineStore('carpool', () => {
   let latestDetailsError: unknown = null
   let detailsRefreshTimer: ReturnType<typeof setInterval> | null = null
 
-  const billingMode = computed(() => details.value?.billing_mode ?? (details.value ? (details.value.term || details.value.quota ? 'carpool' : 'standard') : null))
-  const availableQuotaUsd = computed(() => billingMode.value === 'carpool' ? details.value?.quota?.available_usd ?? '0' : null)
+  const billingMode = computed(() => current.value?.billing_mode ?? (current.value ? (current.value.term || current.value.quota ? 'carpool' : 'standard') : null))
+  const availableQuotaUsd = computed(() => billingMode.value === 'carpool' ? current.value?.quota?.available_usd ?? '0' : null)
+
+  function selectPool(pool: 'gpt' | 'gemini') {
+    if (claiming.value || !hasBoth.value) return
+    const previous = usingGemini.value
+    selected.value = pool
+    if (usingGemini.value !== previous) invalidateBoosts()
+  }
+
+  function invalidateBoosts() {
+    boostsRequestSequence++
+    boosts.value = null
+    boostsLoading.value = false
+  }
 
   function isCurrentDetails(result: CarpoolDetails): boolean {
     return details.value !== null && toRaw(details.value) === result
@@ -44,7 +63,8 @@ export const useCarpoolStore = defineStore('carpool', () => {
     detailsError.value = false
     boostsLoading.value = false
     claiming.value = false
-    claimKey = null
+    selected.value = null
+    claimKeys.clear()
     latestDetailsError = null
   }
 
@@ -56,7 +76,9 @@ export const useCarpoolStore = defineStore('carpool', () => {
     try {
       const result = await carpoolAPI.getDetails()
       if (requestGeneration === generation && requestSequence === detailsRequestSequence) {
+        const previous = usingGemini.value
         details.value = result
+        if (previous !== usingGemini.value) invalidateBoosts()
         detailsError.value = false
         latestDetailsError = null
       }
@@ -77,7 +99,7 @@ export const useCarpoolStore = defineStore('carpool', () => {
     const requestSequence = ++boostsRequestSequence
     boostsLoading.value = true
     try {
-      const result = await carpoolAPI.getBoosts()
+      const result = await (usingGemini.value ? carpoolAPI.getBoosts(true) : carpoolAPI.getBoosts())
       if (requestGeneration === generation && requestSequence === boostsRequestSequence) boosts.value = result
       return result
     } finally {
@@ -88,13 +110,15 @@ export const useCarpoolStore = defineStore('carpool', () => {
   async function claimBoost(): Promise<CarpoolBoostStatus> {
     if (claiming.value) throw new Error('CARPOOL_BOOST_IN_PROGRESS')
     claiming.value = true
-    claimKey ||= createRequestKey()
+    const gemini = usingGemini.value
+    const claimKey = claimKeys.get(gemini) ?? createRequestKey()
+    claimKeys.set(gemini, claimKey)
     const requestGeneration = generation
     try {
-      const result = await carpoolAPI.claimBoost(claimKey)
+      const result = await (gemini ? carpoolAPI.claimBoost(claimKey, true) : carpoolAPI.claimBoost(claimKey))
       if (requestGeneration === generation) {
-        boosts.value = result
-        claimKey = null
+        if (gemini === usingGemini.value) boosts.value = result
+        claimKeys.delete(gemini)
       }
       return result
     } finally {
@@ -130,12 +154,17 @@ export const useCarpoolStore = defineStore('carpool', () => {
     detailsError.value = false
     boostsLoading.value = false
     claiming.value = false
-    claimKey = null
+    selected.value = null
+    claimKeys.clear()
     latestDetailsError = null
   }
 
   return {
     details,
+    current,
+    hasBoth,
+    usingGemini,
+    selectPool,
     boosts,
     availableQuotaUsd,
     billingMode,

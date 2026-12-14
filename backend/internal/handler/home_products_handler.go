@@ -65,9 +65,10 @@ type homeClaudeWeekly struct {
 }
 
 type homeProductsResponse struct {
-	GPTCarpool   homeGPTCarpool   `json:"gpt_carpool"`
-	ClaudeWeekly homeClaudeWeekly `json:"claude_weekly"`
-	Contact      string           `json:"contact"`
+	GeminiCarpool homeGPTCarpool   `json:"gemini_carpool"`
+	GPTCarpool    homeGPTCarpool   `json:"gpt_carpool"`
+	ClaudeWeekly  homeClaudeWeekly `json:"claude_weekly"`
+	Contact       string           `json:"contact"`
 }
 
 // GetHomeProducts 返回首页车次卡片数据。
@@ -83,6 +84,19 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 		return
 	}
 
+	gemini, err := h.carpoolService.Plans(domain.WithCarpoolScope(ctx, domain.CarpoolGeminiScopeID))
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, homeProductsResponse{
+		GPTCarpool:    homeCarpoolCard(settings.GPTCarpool, plans),
+		GeminiCarpool: homeCarpoolCard(settings.GeminiCarpool, gemini),
+		ClaudeWeekly:  h.claudeWeekly(ctx, settings.ClaudeWeekly),
+		Contact:       settings.Contact,
+	})
+}
+
+func homeCarpoolCard(cfg service.HomeProductGPTCarpool, plans []domain.CarpoolPlan) homeGPTCarpool {
 	tiers := make([]homeCarpoolTier, 0, len(plans))
 	for _, plan := range plans {
 		if !plan.Enabled {
@@ -101,16 +115,7 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 		})
 	}
 
-	response.Success(c, homeProductsResponse{
-		GPTCarpool: homeGPTCarpool{
-			Enabled: settings.GPTCarpool.Enabled,
-			Status:  settings.GPTCarpool.Status,
-			Rules:   settings.GPTCarpool.Rules,
-			Tiers:   tiers,
-		},
-		ClaudeWeekly: h.claudeWeekly(ctx, settings.ClaudeWeekly),
-		Contact:      settings.Contact,
-	})
+	return homeGPTCarpool{Enabled: cfg.Enabled, Status: cfg.Status, Rules: cfg.Rules, Tiers: tiers}
 }
 
 // claudeWeekly 读取关联的 Claude 周卡套餐；套餐缺失或不是 term 周卡时只返回展示配置。

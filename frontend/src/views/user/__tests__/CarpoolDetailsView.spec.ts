@@ -110,6 +110,42 @@ describe('CarpoolDetailsView', () => {
     vi.unstubAllGlobals()
   })
 
+  it('switches the entire projection and boost target without combining quotas', async () => {
+    const gemini = {
+      ...activeDetails, quota: { available_usd: '313.00' },
+      usage: { ...activeDetails.usage, total_used_usd: '187' }
+    }
+    api.getDetails.mockResolvedValue({ ...activeDetails, gemini })
+    const wrapper = mountDetailsView()
+    await flushPromises()
+    const store = useCarpoolStore()
+    expect(wrapper.get('[data-testid="pool-gpt"]').text()).toContain('838.00')
+    expect(wrapper.get('[data-testid="pool-gemini"]').text()).toContain('313.00')
+    await wrapper.get('[data-testid="pool-gemini"]').trigger('click')
+    expect(wrapper.text()).toContain('$187.00')
+    expect(wrapper.text()).not.toContain('$12.00')
+    expect(store.availableQuotaUsd).toBe('313.00')
+    api.getBoosts.mockResolvedValue(boostStatus)
+    api.claimBoost.mockResolvedValue(boostStatus)
+    await store.fetchBoosts()
+    expect(api.getBoosts).toHaveBeenCalledWith(true)
+    await store.claimBoost()
+    expect(api.claimBoost).toHaveBeenCalledWith(expect.any(String), true)
+    await wrapper.get('[data-testid="pool-gpt"]').trigger('click')
+    expect(store.boosts).toBeNull()
+    expect(wrapper.text()).toContain('$12.00')
+    expect(store.availableQuotaUsd).toBe('838.00000000')
+  })
+
+  it('selects Gemini by default for a Gemini-only member', async () => {
+    api.getDetails.mockResolvedValue({ ...pendingDetails, term: null, billing_mode: 'standard', gemini: activeDetails })
+    const wrapper = mountDetailsView()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pool-gpt"]').exists()).toBe(false)
+    expect(useCarpoolStore().usingGemini).toBe(true)
+    expect(wrapper.get('[data-testid="carpool-available-quota"]').text()).toContain('838.00')
+  })
+
   it('renders a future rolling term with unavailable quota instead of a false zero', () => {
     const store = useCarpoolStore()
     store.details = pendingDetails

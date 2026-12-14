@@ -6,12 +6,13 @@ import type { CarpoolPlan } from '@/types/carpool'
 enableAutoUnmount(afterEach)
 
 const carpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
+const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
 const homeProducts = vi.hoisted(() => ({ getHomeProductsSettings: vi.fn(), updateHomeProductsSettings: vi.fn() }))
 const toast = vi.hoisted(() => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
-vi.mock('@/api/admin', () => ({ default: { carpool, groups } }))
+vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, groups } }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: payment }))
 vi.mock('@/api/homeProducts', () => homeProducts)
 vi.mock('@/stores/app', () => ({ useAppStore: () => toast }))
@@ -53,6 +54,7 @@ beforeEach(() => {
     contact: ''
   })
   carpool.listPlans.mockResolvedValue([fourSeat])
+  geminiCarpool.listPlans.mockResolvedValue([{ ...fourSeat, plan_id: 50 }])
   groups.getAll.mockResolvedValue([termGroup])
   payment.getPlans.mockResolvedValue({ data: [termPlan] })
 })
@@ -78,6 +80,21 @@ describe('ProductConfigView', () => {
       expect.any(String)
     )
     expect(row.text()).toContain('v6')
+  })
+
+  it('updates the Gemini plan without touching the matching GPT tier', async () => {
+    geminiCarpool.createPlanVersion.mockResolvedValue({ ...fourSeat, plan_id: 51, version: 6, list_price_cny: '355' })
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const row = wrapper.get('[data-testid="pc-tier-gemini-four_seat"]')
+    await row.get('input').setValue('355')
+    await row.get('button').trigger('click')
+    await wrapper.get('.do-confirm').trigger('click')
+    await flushPromises()
+    expect(geminiCarpool.createPlanVersion).toHaveBeenCalledWith(50, expect.objectContaining({ list_price_cny: '355' }), expect.any(String))
+    expect(carpool.createPlanVersion).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="pc-tier-gemini-four_seat"]').text()).toContain('v6')
+    expect(wrapper.get('[data-testid="pc-tier-four_seat"]').text()).toContain('v5')
   })
 
   it('writes Claude price/quota to the subscription plan and rate to the group', async () => {

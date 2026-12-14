@@ -251,28 +251,30 @@ func (r *apiKeyRepository) GetByKeyForAuth(ctx context.Context, key string) (*se
 }
 
 func (r *apiKeyRepository) projectCarpoolBilling(ctx context.Context, key *service.APIKey) (*service.APIKey, error) {
-	rows, err := r.sql.QueryContext(ctx, `SELECT group_id FROM carpool_billing_bindings WHERE user_id=$1`, key.UserID)
+	rows, err := r.sql.QueryContext(ctx, `SELECT group_id,scope_id FROM carpool_billing_bindings WHERE user_id=$1`, key.UserID)
 	if err != nil {
 		return nil, fmt.Errorf("load carpool billing binding: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
+	bound, matched := false, false
+	for rows.Next() {
+		var groupID, scopeID int64
+		if err := rows.Scan(&groupID, &scopeID); err != nil {
 			return nil, fmt.Errorf("read carpool billing binding: %w", err)
 		}
-		return key, nil
+		bound = true
+		if key.GroupID != nil && *key.GroupID == groupID && key.Group != nil && key.Group.ID == groupID &&
+			key.Group.Platform == domain.CarpoolPlatform(scopeID) && key.Group.SubscriptionType == service.SubscriptionTypeStandard {
+			matched = true
+		}
 	}
-	var groupID int64
-	if err := rows.Scan(&groupID); err != nil {
+	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("read carpool billing binding: %w", err)
 	}
-	if key.GroupID != nil && key.Group != nil && *key.GroupID == key.Group.ID && key.Group.IsTermQuota() {
-		// Mode recognition must survive missing, expired or cancelled Claude
-		// rights. The quota admission owns availability; GPT binding stays intact.
+	if !bound || (key.GroupID != nil && key.Group != nil && *key.GroupID == key.Group.ID && key.Group.IsTermQuota()) {
 		return key, nil
 	}
-	if key.GroupID == nil || *key.GroupID != groupID || key.Group == nil || key.Group.ID != groupID ||
-		key.Group.Platform != service.PlatformOpenAI || key.Group.SubscriptionType != service.SubscriptionTypeStandard {
+	if !matched {
 		return nil, service.ErrCarpoolInvalidRelationship
 	}
 	// A persistent per-user binding selects billing only; shared routing and

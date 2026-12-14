@@ -85,13 +85,13 @@ func recordOperationTx(ctx context.Context, tx *sql.Tx, operation domain.Carpool
 }
 
 func (r *CarpoolRepository) GetTerm(ctx context.Context, termID int64) (*domain.CarpoolTerm, error) {
-	return scanCarpoolTerm(r.db.QueryRowContext(ctx, termSelect+` WHERE id=$1`, termID))
+	return scanCarpoolTerm(r.db.QueryRowContext(ctx, termSelect+` WHERE id=$1 AND scope_id=$2`, termID, domain.CarpoolScope(ctx)))
 }
 
 const termSelect = `SELECT id,user_id,scope_id,group_id,plan_id,plan_snapshot::text,starts_at,expires_at,status,boost_used,history_complete,statistics_since,created_by,notes,created_at FROM carpool_terms`
 
 func getTermTx(ctx context.Context, tx *sql.Tx, termID int64) (*domain.CarpoolTerm, error) {
-	return scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1`, termID))
+	return scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1 AND scope_id=$2`, termID, domain.CarpoolScope(ctx)))
 }
 
 func scanCarpoolTerm(row carpoolRowScanner) (*domain.CarpoolTerm, error) {
@@ -157,12 +157,12 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 		}
 		return &cached, nil
 	}
-	old, err := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE id=$1 FOR UPDATE`, oldID))
+	old, err := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR UPDATE`, oldID, domain.CarpoolScope(ctx)))
 	if err != nil {
 		return nil, err
 	}
 	var latestID int64
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 ORDER BY version DESC,id DESC LIMIT 1 FOR UPDATE`, old.Code).Scan(&latestID); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1 FOR UPDATE`, old.Code, domain.CarpoolScope(ctx)).Scan(&latestID); err != nil {
 		return nil, err
 	}
 	if latestID != old.ID {
@@ -184,7 +184,7 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 	if _, err = tx.ExecContext(ctx, `UPDATE carpool_plans SET enabled=FALSE,updated_at=NOW() WHERE id=$1`, oldID); err != nil {
 		return nil, err
 	}
-	err = tx.QueryRowContext(ctx, `INSERT INTO carpool_plans(code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version) VALUES($1,$2,$3,$4,28,7,$5,$6,$7,$8) RETURNING id`, next.Code, next.Name, next.ListPriceCNY.StringFixed(2), next.WeeklyQuotaUSD.StringFixed(8), next.BoostRatio.StringFixed(8), next.BoostCount, next.Enabled, next.Version).Scan(&next.ID)
+	err = tx.QueryRowContext(ctx, `INSERT INTO carpool_plans(code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version,scope_id) VALUES($1,$2,$3,$4,28,7,$5,$6,$7,$8,$9) RETURNING id`, next.Code, next.Name, next.ListPriceCNY.StringFixed(2), next.WeeklyQuotaUSD.StringFixed(8), next.BoostRatio.StringFixed(8), next.BoostCount, next.Enabled, next.Version, domain.CarpoolScope(ctx)).Scan(&next.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -355,6 +355,9 @@ func listTermPaymentsTx(ctx context.Context, tx *sql.Tx, termID int64) ([]domain
 
 func (r *CarpoolRepository) ListPayments(ctx context.Context, termID int64, page, pageSize int) ([]domain.CarpoolPayment, int64, error) {
 	normalizePage(&page, &pageSize)
+	if _, err := r.GetTerm(ctx, termID); err != nil {
+		return nil, 0, err
+	}
 	var total int64
 	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM carpool_payments WHERE term_id=$1`, termID).Scan(&total); err != nil {
 		return nil, 0, err
@@ -417,7 +420,7 @@ func (r *CarpoolRepository) claimBoostOnce(ctx context.Context, userID int64, ke
 		if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&selectAt); err != nil {
 			return nil, err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status IN ('pending','active') ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 THEN 0 WHEN starts_at > $3 THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolGlobalScopeID, selectAt).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
+		err = tx.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status IN ('pending','active') ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 THEN 0 WHEN starts_at > $3 THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolScope(ctx), selectAt).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, service.ErrCarpoolUnavailable
 		}
@@ -503,7 +506,7 @@ func (r *CarpoolRepository) GetBoostStatus(ctx context.Context, userID int64) (*
 	var snapshotJSON, status string
 	var used int
 	var startsAt, expiresAt time.Time
-	err := r.db.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 AND status <> 'terminated' THEN 0 WHEN starts_at > $3 AND status <> 'terminated' THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1`, userID, domain.CarpoolGlobalScopeID, now).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
+	err := r.db.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 AND status <> 'terminated' THEN 0 WHEN starts_at > $3 AND status <> 'terminated' THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1`, userID, domain.CarpoolScope(ctx), now).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return unavailableBoost("no_term"), nil
 	}
@@ -593,7 +596,7 @@ func (r *CarpoolRepository) AdjustCycle(ctx context.Context, cycleID, actorID in
 		return nil, err
 	}
 	var userID int64
-	if err = tx.QueryRowContext(ctx, `SELECT user_id FROM carpool_terms WHERE id=$1 FOR NO KEY UPDATE`, termID).Scan(&userID); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT user_id FROM carpool_terms WHERE id=$1 AND scope_id=$2 FOR NO KEY UPDATE`, termID, domain.CarpoolScope(ctx)).Scan(&userID); err != nil {
 		return nil, err
 	}
 	cycle, err := scanCarpoolCycle(tx.QueryRowContext(ctx, cycleSelect+` WHERE id=$1 AND term_id=$2 FOR UPDATE`, cycleID, termID))

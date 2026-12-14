@@ -22,6 +22,10 @@ func TestCarpoolTwoBoostMigration_PreservesVersionsAndReplays(t *testing.T) {
 	defer func() { _ = tx.Rollback() }()
 	_, err = tx.ExecContext(ctx, `CREATE TEMP TABLE carpool_plans (LIKE public.carpool_plans INCLUDING ALL) ON COMMIT DROP`)
 	require.NoError(t, err)
+	// Migration 240 predates per-product versioning in 257. Recreate its original
+	// unique key on this temporary fixture so its ON CONFLICT target exists.
+	_, err = tx.ExecContext(ctx, `ALTER TABLE carpool_plans ADD UNIQUE(code,version)`)
+	require.NoError(t, err)
 	_, err = tx.ExecContext(ctx, `INSERT INTO carpool_plans
 		(code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version)
 		VALUES ('active','Custom active',345.67,575.125,28,7,0.1,3,TRUE,1),

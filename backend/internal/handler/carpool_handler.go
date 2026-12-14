@@ -3,6 +3,7 @@ package handler
 import (
 	"strings"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -29,6 +30,19 @@ func (h *CarpoolHandler) Details(c *gin.Context) {
 	}
 	result, err := h.service.Details(c.Request.Context(), userID)
 	if response.ErrorFrom(c, err) {
+		return
+	}
+	// Keep the original projection intact for existing clients. Only members
+	// with Gemini history need a second projection on the shared page.
+	if result != nil && result.HasGemini && c.Query("scope_id") == "" {
+		gemini, err := h.service.Details(domain.WithCarpoolScope(c.Request.Context(), domain.CarpoolGeminiScopeID), userID)
+		if response.ErrorFrom(c, err) {
+			return
+		}
+		response.Success(c, struct {
+			*domain.CarpoolUserDetails
+			Gemini *domain.CarpoolUserDetails `json:"gemini"`
+		}{result, gemini})
 		return
 	}
 	response.Success(c, result)

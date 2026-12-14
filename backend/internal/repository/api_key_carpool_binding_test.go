@@ -17,7 +17,7 @@ func TestAPIKeyCarpoolBindingProjectionIsPrivateAndFailsClosed(t *testing.T) {
 	repo := &apiKeyRepository{sql: db}
 	shared := &service.Group{ID: 2, Platform: service.PlatformOpenAI, SubscriptionType: service.SubscriptionTypeStandard, RateMultiplier: 0.8}
 	wrongGroupID := int64(3)
-	query := `SELECT group_id FROM carpool_billing_bindings WHERE user_id=\$1`
+	query := `SELECT group_id,scope_id FROM carpool_billing_bindings WHERE user_id=\$1`
 	for _, tc := range []struct {
 		name        string
 		groupID     *int64
@@ -36,9 +36,9 @@ func TestAPIKeyCarpoolBindingProjectionIsPrivateAndFailsClosed(t *testing.T) {
 			if tc.lookupError != nil {
 				expect.WillReturnError(tc.lookupError)
 			} else {
-				rows := sqlmock.NewRows([]string{"group_id"})
+				rows := sqlmock.NewRows([]string{"group_id", "scope_id"})
 				if tc.bound {
-					rows.AddRow(2)
+					rows.AddRow(2, 1)
 				}
 				expect.WillReturnRows(rows)
 			}

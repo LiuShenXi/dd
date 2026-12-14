@@ -2,6 +2,9 @@
 package routes
 
 import (
+	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -137,8 +140,31 @@ func RegisterAdminRoutes(
 	}
 }
 
+// Existing clients omit scope_id and keep their original GPT behavior.
+func carpoolScope(c *gin.Context) {
+	var id int64
+	switch c.DefaultQuery("scope_id", "1") {
+	case "1":
+		id = domain.CarpoolGlobalScopeID
+	case "2":
+		// These observations are sourced exclusively from OpenAI accounts.
+		if strings.Contains(c.FullPath(), "/reset-observations") {
+			response.BadRequest(c, "Reset observations are only available for GPT")
+			c.Abort()
+			return
+		}
+		id = domain.CarpoolGeminiScopeID
+	default:
+		response.BadRequest(c, "Invalid carpool scope")
+		c.Abort()
+		return
+	}
+	c.Request = c.Request.WithContext(domain.WithCarpoolScope(c.Request.Context(), id))
+	c.Next()
+}
+
 func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	carpool := admin.Group("/carpool")
+	carpool := admin.Group("/carpool", carpoolScope)
 	{
 		carpool.GET("/plans", h.Admin.Carpool.Plans)
 		carpool.POST("/plans/:id/versions", h.Admin.Carpool.CreatePlanVersion)
@@ -160,8 +186,8 @@ func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		carpool.GET("/reset-observations", h.Admin.CarpoolReset.Observations)
 		carpool.POST("/reset-observations/scan", h.Admin.CarpoolReset.ScanObservations)
 	}
-	admin.POST("/users/:id/carpool/preview", h.Admin.Carpool.Preview)
-	admin.POST("/users/:id/carpool/terms", h.Admin.Carpool.Open)
+	admin.POST("/users/:id/carpool/preview", carpoolScope, h.Admin.Carpool.Preview)
+	admin.POST("/users/:id/carpool/terms", carpoolScope, h.Admin.Carpool.Open)
 }
 
 func registerPromptAuditRoutes(admin *gin.RouterGroup, h *handler.Handlers) {

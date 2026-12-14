@@ -236,6 +236,14 @@ func (s *CarpoolService) Stop() {
 	}
 }
 
+func scopedCarpoolFingerprint(ctx context.Context, kind string, actorID int64, target any, payload any) (string, error) {
+	// GPT must still match retries issued before this upgrade.
+	if domain.CarpoolScope(ctx) == domain.CarpoolGeminiScopeID {
+		kind = "gemini:" + kind
+	}
+	return carpoolFingerprint(kind, actorID, target, payload)
+}
+
 func carpoolFingerprint(kind string, actorID int64, target any, payload any) (string, error) {
 	body, err := json.Marshal(struct {
 		Kind    string `json:"kind"`
@@ -344,7 +352,7 @@ func (s *CarpoolService) PreviewRenewal(ctx context.Context, userID, termID, pla
 	if err != nil {
 		return nil, err
 	}
-	if previous.UserID != userID || previous.ScopeID != domain.CarpoolGlobalScopeID {
+	if previous.UserID != userID || previous.ScopeID != domain.CarpoolScope(ctx) {
 		return nil, ErrCarpoolInvalidRelationship
 	}
 	inheritOverrides := planID == 0
@@ -418,11 +426,11 @@ func (s *CarpoolService) Open(ctx context.Context, userID, actorID int64, input 
 		quantized := input.Takeover.Quantized()
 		input.Takeover = &quantized
 	}
-	fp, err := carpoolFingerprint("open_term", actorID, userID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, "open_term", actorID, userID, input)
 	if err != nil {
 		return nil, err
 	}
-	term, cycles, err := s.repo.CreateTerm(ctx, domain.CreateCarpoolTermParams{UserID: userID, ScopeID: domain.CarpoolGlobalScopeID, GroupID: input.GroupID, PlanID: input.PlanID, ActorID: actorID, StartsAt: input.StartsAt, Mode: input.Mode, Takeover: input.Takeover, Notes: input.Notes, Payment: input.Payment, Operation: domain.CarpoolOperation{Kind: "open_term", ActorID: actorID, Key: key, Fingerprint: fp}})
+	term, cycles, err := s.repo.CreateTerm(ctx, domain.CreateCarpoolTermParams{UserID: userID, ScopeID: domain.CarpoolScope(ctx), GroupID: input.GroupID, PlanID: input.PlanID, ActorID: actorID, StartsAt: input.StartsAt, Mode: input.Mode, Takeover: input.Takeover, Notes: input.Notes, Payment: input.Payment, Operation: domain.CarpoolOperation{Kind: "open_term", ActorID: actorID, Key: key, Fingerprint: fp}})
 	if err != nil {
 		return nil, err
 	}
@@ -433,11 +441,11 @@ func (s *CarpoolService) Open(ctx context.Context, userID, actorID int64, input 
 }
 
 func (s *CarpoolService) Renew(ctx context.Context, termID, actorID int64, input CarpoolRenewInput, key string) (*domain.CarpoolAdminTerm, error) {
-	fp, err := carpoolFingerprint("renew_term", actorID, termID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, "renew_term", actorID, termID, input)
 	if err != nil {
 		return nil, err
 	}
-	term, cycles, err := s.repo.CreateTerm(ctx, domain.CreateCarpoolTermParams{ScopeID: domain.CarpoolGlobalScopeID, PlanID: input.PlanID, ActorID: actorID, RenewFromTermID: termID, Mode: "new", Notes: input.Notes, Payment: input.Payment, Operation: domain.CarpoolOperation{Kind: "renew_term", ActorID: actorID, Key: key, Fingerprint: fp}})
+	term, cycles, err := s.repo.CreateTerm(ctx, domain.CreateCarpoolTermParams{ScopeID: domain.CarpoolScope(ctx), PlanID: input.PlanID, ActorID: actorID, RenewFromTermID: termID, Mode: "new", Notes: input.Notes, Payment: input.Payment, Operation: domain.CarpoolOperation{Kind: "renew_term", ActorID: actorID, Key: key, Fingerprint: fp}})
 	if err != nil {
 		return nil, err
 	}
@@ -472,7 +480,7 @@ func adminCycleFrom(userID int64, c domain.CarpoolCycle) domain.CarpoolAdminCycl
 }
 
 func (s *CarpoolService) Terminate(ctx context.Context, termID, actorID int64, input CarpoolTerminateInput, key string) (*domain.CarpoolAdminTerm, error) {
-	fp, err := carpoolFingerprint("terminate_term", actorID, termID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, "terminate_term", actorID, termID, input)
 	if err != nil {
 		return nil, err
 	}
@@ -486,14 +494,14 @@ func (s *CarpoolService) CreatePlanVersion(ctx context.Context, oldID, actorID i
 	input.ListPriceCNY = input.ListPriceCNY.Round(2)
 	input.WeeklyQuotaUSD = input.WeeklyQuotaUSD.Round(8)
 	input.BoostRatio = input.BoostRatio.Round(8)
-	fp, err := carpoolFingerprint("plan_version", actorID, oldID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, "plan_version", actorID, oldID, input)
 	if err != nil {
 		return nil, err
 	}
 	return s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: "plan_version", ActorID: actorID, Key: key, Fingerprint: fp})
 }
 func (s *CarpoolService) RecordPayment(ctx context.Context, termID, actorID int64, input domain.CarpoolPaymentInput, key string) (*domain.CarpoolPayment, error) {
-	fp, err := carpoolFingerprint("payment", actorID, termID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, "payment", actorID, termID, input)
 	if err != nil {
 		return nil, err
 	}
@@ -501,14 +509,14 @@ func (s *CarpoolService) RecordPayment(ctx context.Context, termID, actorID int6
 }
 func (s *CarpoolService) Adjust(ctx context.Context, cycleID, actorID int64, input CarpoolAdjustmentInput, key string) ([]domain.CarpoolLedgerEntry, error) {
 	input.DeltaUSD = input.DeltaUSD.Round(8)
-	fp, err := carpoolFingerprint("adjustment", actorID, cycleID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, "adjustment", actorID, cycleID, input)
 	if err != nil {
 		return nil, err
 	}
 	return s.repo.AdjustCycle(ctx, cycleID, actorID, input.Bucket, input.DeltaUSD, input.Reason, input.ReversesLedgerID, domain.CarpoolOperation{Kind: "adjustment", ActorID: actorID, Key: key, Fingerprint: fp})
 }
 func (s *CarpoolService) ClaimBoost(ctx context.Context, userID int64, key string) (*domain.CarpoolBoostResult, error) {
-	fp, err := carpoolFingerprint("boost", userID, userID, struct{}{})
+	fp, err := scopedCarpoolFingerprint(ctx, "boost", userID, userID, struct{}{})
 	if err != nil {
 		return nil, err
 	}
@@ -595,7 +603,7 @@ func (s *CarpoolService) ReconcileBillingException(ctx context.Context, billingR
 	if input.Resolution == domain.CarpoolBillingResolutionActualCost {
 		normalized.ActualCostUSD = &cost
 	}
-	fp, err := carpoolFingerprint("billing_reconcile", actorID, billingRequestID, normalized)
+	fp, err := scopedCarpoolFingerprint(ctx, "billing_reconcile", actorID, billingRequestID, normalized)
 	if err != nil {
 		return nil, err
 	}

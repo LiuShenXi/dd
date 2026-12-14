@@ -264,12 +264,12 @@ func (_q *CarpoolPlanQuery) Clone() *CarpoolPlanQuery {
 // Example:
 //
 //	var v []struct {
-//		Code string `json:"code,omitempty"`
+//		ScopeID int64 `json:"scope_id,omitempty"`
 //		Count int `json:"count,omitempty"`
 //	}
 //
 //	client.CarpoolPlan.Query().
-//		GroupBy(carpoolplan.FieldCode).
+//		GroupBy(carpoolplan.FieldScopeID).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *CarpoolPlanQuery) GroupBy(field string, fields ...string) *CarpoolPlanGroupBy {
@@ -287,11 +287,11 @@ func (_q *CarpoolPlanQuery) GroupBy(field string, fields ...string) *CarpoolPlan
 // Example:
 //
 //	var v []struct {
-//		Code string `json:"code,omitempty"`
+//		ScopeID int64 `json:"scope_id,omitempty"`
 //	}
 //
 //	client.CarpoolPlan.Query().
-//		Select(carpoolplan.FieldCode).
+//		Select(carpoolplan.FieldScopeID).
 //		Scan(ctx, &v)
 func (_q *CarpoolPlanQuery) Select(fields ...string) *CarpoolPlanSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)

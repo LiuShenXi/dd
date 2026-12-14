@@ -264,8 +264,9 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- Carpool Products -->
+      <div class="mx-auto max-w-[96rem]">
         <section id="plans" aria-labelledby="plans-title" class="mb-16">
           <div class="mb-10 text-center">
             <h2 id="plans-title" class="mb-3 text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">
@@ -276,7 +277,10 @@
             </p>
           </div>
 
-          <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div
+            class="mx-auto grid gap-6 sm:grid-cols-2"
+            :class="carpoolProducts.length === 4 ? 'max-w-3xl xl:max-w-none xl:grid-cols-4' : 'max-w-6xl lg:grid-cols-3'"
+          >
             <CarpoolProductCard
               v-for="product in carpoolProducts"
               :key="product.id"

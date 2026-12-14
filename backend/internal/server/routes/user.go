@@ -127,7 +127,7 @@ func RegisterUserRoutes(
 			announcements.POST("/:id/read", h.Announcement.MarkRead)
 		}
 
-		carpool := authenticated.Group("/user/carpool")
+		carpool := authenticated.Group("/user/carpool", carpoolScope)
 		{
 			carpool.GET("/details", h.Carpool.Details)
 			carpool.GET("/boosts", h.Carpool.BoostStatus)

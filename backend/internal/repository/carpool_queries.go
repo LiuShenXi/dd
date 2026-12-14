@@ -38,14 +38,16 @@ func scanLedgerRows(rows *sql.Rows) ([]domain.CarpoolLedgerEntry, error) {
 func (r *CarpoolRepository) GetUserDetails(ctx context.Context, userID int64) (*domain.CarpoolUserDetails, error) {
 	details := &domain.CarpoolUserDetails{BillingMode: "standard", Timezone: domain.CarpoolTimezone, ResetWindow: domain.CarpoolUserResetWindow{Status: "none"}}
 	var carpoolBilling bool
-	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM carpool_billing_bindings WHERE user_id=$1) OR EXISTS(SELECT 1 FROM carpool_terms WHERE user_id=$1)`, userID).Scan(&carpoolBilling); err != nil {
+	if err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM carpool_billing_bindings WHERE user_id=$1 AND scope_id=$2) OR EXISTS(SELECT 1 FROM carpool_terms WHERE user_id=$1 AND scope_id=$2),
+		EXISTS(SELECT 1 FROM carpool_terms WHERE user_id=$1 AND scope_id=2)
+		OR EXISTS(SELECT 1 FROM carpool_billing_bindings WHERE user_id=$1 AND scope_id=2)`, userID, domain.CarpoolScope(ctx)).Scan(&carpoolBilling, &details.HasGemini); err != nil {
 		return nil, err
 	}
 	if carpoolBilling {
 		details.BillingMode = "carpool"
 	}
 	var used string
-	err := r.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN l.event_type IN ('usage','takeover_historical_usage') AND l.delta_usd < 0 THEN -l.delta_usd WHEN l.reverses_ledger_id IS NOT NULL AND l.delta_usd > 0 AND reversed.event_type IN ('usage','takeover_historical_usage') AND reversed.delta_usd < 0 THEN -l.delta_usd ELSE 0 END),0)::text,COALESCE(BOOL_AND(t.history_complete),TRUE),MIN(t.statistics_since) FROM carpool_terms t LEFT JOIN carpool_ledger l ON l.term_id=t.id LEFT JOIN carpool_ledger reversed ON reversed.id=l.reverses_ledger_id WHERE t.user_id=$1`, userID).Scan(&used, &details.Usage.HistoryComplete, &details.Usage.StatisticsSince)
+	err := r.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(CASE WHEN l.event_type IN ('usage','takeover_historical_usage') AND l.delta_usd < 0 THEN -l.delta_usd WHEN l.reverses_ledger_id IS NOT NULL AND l.delta_usd > 0 AND reversed.event_type IN ('usage','takeover_historical_usage') AND reversed.delta_usd < 0 THEN -l.delta_usd ELSE 0 END),0)::text,COALESCE(BOOL_AND(t.history_complete),TRUE),MIN(t.statistics_since) FROM carpool_terms t LEFT JOIN carpool_ledger l ON l.term_id=t.id LEFT JOIN carpool_ledger reversed ON reversed.id=l.reverses_ledger_id WHERE t.user_id=$1 AND t.scope_id=$2`, userID, domain.CarpoolScope(ctx)).Scan(&used, &details.Usage.HistoryComplete, &details.Usage.StatisticsSince)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +62,7 @@ func (r *CarpoolRepository) GetUserDetails(ctx context.Context, userID int64) (*
 		if err = r.db.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&details.ServerNow); err != nil {
 			return nil, err
 		}
-		term, err = scanCarpoolTerm(r.db.QueryRowContext(ctx, termSelect+` WHERE user_id=$1 ORDER BY CASE WHEN starts_at <= $2 AND expires_at > $2 AND status <> 'terminated' THEN 0 WHEN starts_at > $2 AND status <> 'terminated' THEN 1 ELSE 2 END,CASE WHEN starts_at > $2 AND status <> 'terminated' THEN starts_at END ASC,starts_at DESC LIMIT 1`, userID, details.ServerNow))
+		term, err = scanCarpoolTerm(r.db.QueryRowContext(ctx, termSelect+` WHERE user_id=$1 AND scope_id=$3 ORDER BY CASE WHEN starts_at <= $2 AND expires_at > $2 AND status <> 'terminated' THEN 0 WHEN starts_at > $2 AND status <> 'terminated' THEN 1 ELSE 2 END,CASE WHEN starts_at > $2 AND status <> 'terminated' THEN starts_at END ASC,starts_at DESC LIMIT 1`, userID, details.ServerNow, domain.CarpoolScope(ctx)))
 		if errors.Is(err, service.ErrCarpoolNotFound) {
 			return details, nil
 		}
@@ -257,6 +259,7 @@ func (r *CarpoolRepository) ListAdminTerms(ctx context.Context, filters domain.C
 	}
 	where := []string{"1=1"}
 	args := []any{}
+	appendFilter(&where, &args, "t.scope_id=$%d", domain.CarpoolScope(ctx))
 	if filters.UserID != nil {
 		appendFilter(&where, &args, "t.user_id=$%d", *filters.UserID)
 	}
@@ -384,6 +387,7 @@ func (r *CarpoolRepository) ListAdminCycles(ctx context.Context, filters domain.
 	normalizePage(&filters.Page, &filters.PageSize)
 	where := []string{"1=1"}
 	args := []any{}
+	appendFilter(&where, &args, "t.scope_id=$%d", domain.CarpoolScope(ctx))
 	if filters.UserID != nil {
 		appendFilter(&where, &args, "t.user_id=$%d", *filters.UserID)
 	}
@@ -435,6 +439,7 @@ func (r *CarpoolRepository) ListAdminLedger(ctx context.Context, filters domain.
 	normalizePage(&filters.Page, &filters.PageSize)
 	where := []string{"1=1"}
 	args := []any{}
+	appendFilter(&where, &args, "term_id IN (SELECT id FROM carpool_terms WHERE scope_id=$%d)", domain.CarpoolScope(ctx))
 	if filters.UserID != nil {
 		appendFilter(&where, &args, "user_id=$%d", *filters.UserID)
 	}
@@ -496,6 +501,7 @@ func (r *CarpoolRepository) ListBillingExceptions(ctx context.Context, filters d
 		where = append(where, "b.status <> 'settled'", "(b.status='reconcile_required' OR b.last_error IS NOT NULL)")
 	}
 	args := []any{}
+	appendFilter(&where, &args, "b.term_id IN (SELECT id FROM carpool_terms WHERE scope_id=$%d)", domain.CarpoolScope(ctx))
 	if filters.UserID != nil {
 		appendFilter(&where, &args, "b.user_id=$%d", *filters.UserID)
 	}

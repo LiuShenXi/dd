@@ -24,9 +24,37 @@
       </div>
 
       <template v-else-if="details">
+        <p v-if="store.hasBoth && store.detailsError" class="text-xs text-amber-700 dark:text-amber-300">{{ t('carpool.quotaStale') }}</p>
+        <div v-if="store.hasBoth" role="group" :aria-label="t('carpool.title')" class="grid grid-cols-2 gap-3">
+          <button
+            v-for="pool in pools" :key="pool.id" type="button"
+            :aria-pressed="pool.selected" :disabled="store.claiming" :data-testid="`pool-${pool.id}`"
+            class="rounded-xl border bg-white p-3 text-left sm:p-4 transition-colors focus-visible:outline focus-visible:outline-2 dark:bg-dark-800"
+            :class="pool.selected
+              ? pool.id === 'gemini' ? 'border-blue-500 ring-1 ring-blue-500' : 'border-primary-500 ring-1 ring-primary-500'
+              : 'border-gray-200 hover:border-gray-400 dark:border-dark-600'"
+            @click="store.selectPool(pool.id)"
+          >
+            <span class="flex items-center justify-between gap-1 font-semibold"
+              :class="pool.id === 'gemini' ? 'text-blue-700 dark:text-blue-300' : 'text-primary-700 dark:text-primary-300'">
+              {{ pool.id === 'gemini' ? '✦ ' : '' }}{{ t(`home.products.${pool.id}.name`) }}
+              <Icon v-if="pool.selected" name="check" size="sm" />
+            </span>
+            <span class="mt-2 flex flex-wrap items-baseline gap-x-2 text-xs text-gray-500 dark:text-dark-300">
+              <strong class="font-mono text-xl text-gray-900 dark:text-white">{{ pool.data?.quota ? `$${formatCarpoolAmount(pool.data.quota.available_usd)}` : '—' }}</strong>
+              {{ t('carpool.availableQuota') }}
+            </span>
+            <span v-if="pool.data?.term" class="mt-1 block text-xs text-gray-500 dark:text-dark-300">
+              {{ t('carpool.membershipExpiry') }} · {{ formatDate(pool.data.term.expires_at) }}
+            </span>
+          </button>
+        </div>
+        <p v-else-if="details.term" class="font-semibold" :class="store.usingGemini ? 'text-blue-600 dark:text-blue-300' : 'text-primary-600'">
+          {{ store.usingGemini ? '✦ ' + t('home.products.gemini.name') : t('home.products.gpt.name') }}
+        </p>
         <section
           class="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-gray-200 bg-gray-200 dark:border-dark-700 dark:bg-dark-700"
-          :class="details.quota !== null ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
+          :class="details.quota !== null && !store.hasBoth ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
         >
           <div class="bg-white p-5 dark:bg-dark-800">
             <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('carpool.totalUsed') }}</p>
@@ -39,9 +67,9 @@
             <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('carpool.currentTermResets') }}</p>
             <p class="mt-2 font-mono text-2xl font-semibold text-gray-900 dark:text-white">{{ details.term?.reset_count ?? 0 }}</p>
           </div>
-          <div v-if="details.quota !== null" data-testid="carpool-available-quota" class="bg-white p-5 dark:bg-dark-800">
+          <div v-if="details.quota !== null && !store.hasBoth" data-testid="carpool-available-quota" class="bg-white p-5 dark:bg-dark-800">
             <p class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('carpool.availableQuota') }}</p>
-            <p class="mt-2 font-mono text-2xl font-semibold text-emerald-600 dark:text-emerald-400">${{ formatCarpoolAmount(details.quota.available_usd) }}</p>
+            <p class="mt-2 font-mono text-2xl font-semibold" :class="store.usingGemini ? 'text-blue-600 dark:text-blue-300' : 'text-emerald-600 dark:text-emerald-400'">${{ formatCarpoolAmount(details.quota.available_usd) }}</p>
             <p class="mt-2 text-xs" :class="store.detailsError ? 'text-amber-700 dark:text-amber-300' : 'text-gray-500 dark:text-gray-400'">
               {{ store.detailsError ? t('carpool.quotaStale') : t('carpool.quotaIndependent') }}
             </p>
@@ -80,7 +108,8 @@
               >
                 <div
                   data-testid="carpool-quota-progress-fill"
-                  class="h-full rounded-full bg-emerald-500 transition-[width] duration-300 motion-reduce:transition-none dark:bg-emerald-500"
+                  class="h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none"
+                  :class="store.usingGemini ? 'bg-gradient-to-r from-blue-500 to-indigo-500' : 'bg-emerald-500 dark:bg-emerald-500'"
                   :style="{ width: `${remainingPercent}%` }"
                 />
               </div>
@@ -93,7 +122,7 @@
                 <dt class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ t('carpool.nextNaturalRefill') }}</dt>
                 <dd v-if="nextNaturalReset" class="mt-1 text-gray-900 dark:text-white">
                   <span class="font-medium">{{ formatDate(nextNaturalReset) }}</span>
-                  <span v-if="naturalResetCountdown" class="mt-0.5 block font-mono text-xs tabular-nums text-primary-700 dark:text-primary-300">
+                  <span v-if="naturalResetCountdown" class="mt-0.5 block font-mono text-xs tabular-nums" :class="store.usingGemini ? 'text-blue-700 dark:text-blue-300' : 'text-primary-700 dark:text-primary-300'">
                     {{ t('carpool.refillRemaining', { time: formatCountdown(naturalResetCountdown) }) }}
                   </span>
                 </dd>
@@ -173,7 +202,15 @@ const { t, locale } = useI18n()
 const appStore = useAppStore()
 const store = useCarpoolStore()
 const { nowMs, sync } = useServerClock()
-const details = computed(() => store.details)
+const details = computed(() => store.current)
+const pools = computed(() => [
+  { id: 'gpt' as const, data: store.details, selected: !store.usingGemini },
+  { id: 'gemini' as const, data: store.details?.gemini, selected: store.usingGemini }
+])
+watch(() => store.usingGemini, () => {
+  boundaryRefreshKey = null
+  if (details.value) sync(details.value.server_now)
+})
 let boundaryRefreshKey: string | null = null
 const loadError = ref(false)
 
@@ -276,8 +313,8 @@ async function loadDetails() {
     const result = await store.fetchDetails()
     if (!store.isCurrentDetails(result)) return
     loadError.value = false
-    sync(result.server_now)
-    if (boundaryRefreshKey && !refreshBoundaryKeys(result).includes(boundaryRefreshKey)) boundaryRefreshKey = null
+    sync(details.value?.server_now ?? result.server_now)
+    if (boundaryRefreshKey && !refreshBoundaryKeys(details.value ?? result).includes(boundaryRefreshKey)) boundaryRefreshKey = null
   } catch (error) {
     if (!store.isCurrentDetailsError(error)) return
     loadError.value = true

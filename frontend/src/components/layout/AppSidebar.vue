@@ -801,6 +801,7 @@ const adminNavItems = computed((): NavItem[] => {
     // 「仅充值」站点连管理端的「订阅管理」入口也一并收起（路由本身不拦截）。
     { path: '/admin/subscriptions', label: t('nav.subscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
     { path: '/admin/carpool', label: t('nav.carpoolManagement'), icon: UsersIcon, hideInSimpleMode: true },
+    { path: '/admin/gemini-carpool', label: t('nav.geminiCarpoolManagement'), icon: UsersIcon, hideInSimpleMode: true },
     { path: '/admin/product-config', label: t('nav.productConfig'), icon: PriceTagIcon, hideInSimpleMode: true },
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },

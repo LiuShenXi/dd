@@ -172,3 +172,32 @@ func TestCarpoolWSTurnAdmissionStoreRemapsLogicalTurnAcrossAdapterRetry(t *testi
 	_, remains := store.load(1)
 	require.False(t, remains)
 }
+
+func TestGeminiCarpoolAdmissionAndReceipt(t *testing.T) {
+	billing := &carpoolGatewayBillingStub{returnedAt: time.Now()}
+	cache := &service.BillingCacheService{}
+	cache.SetCarpoolGatewayBilling(billing)
+	h := &GatewayHandler{billingCacheService: cache}
+	key := &service.APIKey{ID: 3, UserID: 7, Group: &service.Group{ID: 10, Platform: service.PlatformGemini, SubscriptionType: service.SubscriptionTypeCarpool}}
+	c := newTestGinContext()
+	c.Request = httptest.NewRequest("POST", "/v1beta/models/gemini:generateContent", nil)
+	require.True(t, h.admitGeminiCarpool(c, key, true))
+	first, ok := service.CarpoolBillingSnapshotFromContext(c.Request.Context())
+	require.True(t, ok)
+	require.True(t, h.admitGeminiCarpool(c, key, true))
+	receipt := geminiCarpoolReceipt(c)
+	h.submitUsageRecordTask(c.Request.Context(), func(ctx context.Context) {
+		got, present := service.CarpoolBillingSnapshotFromContext(ctx)
+		require.True(t, present)
+		require.Equal(t, first, got)
+		receipt.recordResult(nil)
+	})
+	h.finishGeminiCarpool(c)
+	require.Zero(t, billing.marked)
+	c = newTestGinContext()
+	c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+	require.True(t, h.admitGeminiCarpool(c, key, false))
+	h.finishGeminiCarpool(c)
+	h.finishGeminiCarpool(c)
+	require.Equal(t, 1, billing.marked)
+}
