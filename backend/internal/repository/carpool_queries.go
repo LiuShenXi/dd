@@ -282,7 +282,7 @@ func (r *CarpoolRepository) ListAdminTerms(ctx context.Context, filters domain.C
 		return nil, 0, err
 	}
 	args = append(args, filters.PageSize, (filters.Page-1)*filters.PageSize)
-	query := `SELECT t.id,t.user_id,t.scope_id,t.group_id,t.plan_id,t.plan_snapshot::text,t.starts_at,t.expires_at,t.status,t.boost_used,t.history_complete,t.statistics_since,COALESCE(SUM(CASE WHEN p.payment_kind='payment' THEN p.amount_cny ELSE -p.amount_cny END),0)::text,t.created_at,COALESCE((SELECT u.email FROM users u WHERE u.id=t.user_id),'') FROM carpool_terms t LEFT JOIN carpool_payments p ON p.term_id=t.id WHERE ` + predicate + fmt.Sprintf(` GROUP BY t.id ORDER BY t.starts_at DESC,t.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
+	query := `SELECT t.id,t.user_id,t.scope_id,t.group_id,t.plan_id,t.plan_snapshot::text,t.starts_at,t.expires_at,t.status,t.boost_used,t.boost_granted,t.history_complete,t.statistics_since,COALESCE(SUM(CASE WHEN p.payment_kind='payment' THEN p.amount_cny ELSE -p.amount_cny END),0)::text,t.created_at,COALESCE((SELECT u.email FROM users u WHERE u.id=t.user_id),'') FROM carpool_terms t LEFT JOIN carpool_payments p ON p.term_id=t.id WHERE ` + predicate + fmt.Sprintf(` GROUP BY t.id ORDER BY t.starts_at DESC,t.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err
@@ -291,14 +291,16 @@ func (r *CarpoolRepository) ListAdminTerms(ctx context.Context, filters domain.C
 	for rows.Next() {
 		var item domain.CarpoolAdminTerm
 		var snapshot, payment string
-		if err = rows.Scan(&item.ID, &item.UserID, &item.ScopeID, &item.GroupID, &item.PlanID, &snapshot, &item.StartsAt, &item.ExpiresAt, &item.Status, &item.BoostUsed, &item.HistoryComplete, &item.StatisticsSince, &payment, &item.CreatedAt, &item.UserEmail); err != nil {
+		var granted int
+		if err = rows.Scan(&item.ID, &item.UserID, &item.ScopeID, &item.GroupID, &item.PlanID, &snapshot, &item.StartsAt, &item.ExpiresAt, &item.Status, &item.BoostUsed, &granted, &item.HistoryComplete, &item.StatisticsSince, &payment, &item.CreatedAt, &item.UserEmail); err != nil {
 			return nil, 0, err
 		}
 		if err = json.Unmarshal([]byte(snapshot), &item.PlanSnapshot); err != nil {
 			return nil, 0, err
 		}
 		item.PlanSnapshot.NormalizeResetMode()
-		item.BoostRemaining = item.PlanSnapshot.BoostCount - item.BoostUsed
+		item.BoostTotal = item.PlanSnapshot.BoostCount + granted
+		item.BoostRemaining = item.BoostTotal - item.BoostUsed
 		item.PaymentNetCNY, err = decimal.NewFromString(payment)
 		if err != nil {
 			return nil, 0, err

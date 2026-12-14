@@ -95,7 +95,7 @@ For an active covered current cycle, quota is max(0,base+boost+manual), includin
 | --- | --- |
 | New28-day term | Four full7-day cycles, no empty fifth |
 | Legacy30-day snapshot | Original five cycles and rounded partial quota |
-| Four distinct concurrent boost claims | Two credits maximum for default new term; existing three-boost snapshots retain three |
+| Four distinct concurrent boost claims without manual grants | Two credits maximum for default new term, three for a three-boost snapshot |
 | Replayed successful request after expiry | Original response, no extra credit |
 | Disabled latest plan | No automatic enabling/opening |
 | Invalid takeover shape, negative usage or boost-count overflow | Preview and opening both reject |
@@ -118,3 +118,9 @@ Migration fixtures must obey the pre-upgrade schema: do not insert28-day/three-b
 Wrong: loop five times regardless of duration, hardcode preview+30days, or source success time from scheduled_at.
 
 Correct: derive cycles/expiry from immutable snapshot; use latest same-tier forward rules; read committed successful target execution time and immutable cycle target.
+
+## Manual boost grants
+
+Migration 256 adds `carpool_terms.boost_granted` for manual grants. Historical supplements already present in `plan_snapshot.boost_count` count once. Keep the snapshot unchanged. The total for both admin views and member claims is the snapshot count plus manual grants. The ledger enforces the term-specific limit and uniqueness of each claimed slot.
+
+`POST /admin/carpool/terms/:id/boosts` replays a matching operation before checking live state. A new grant locks the term, checks its effective dates using database time and compares `expected_total` with the current total. Record the grant and its audit receipt together. Only a member claim credits the cycle using the term's precomputed `boost_amount_usd`. A renewal starts with zero manual grants. Run `TestCarpoolGrantBoosts` against PostgreSQL and `TestCarpoolGrantBoostsAdminRoute` when changing this path.

@@ -19,7 +19,7 @@
           <div><p class="text-xs text-gray-500">{{ t('admin.carpool.columns.currentCycle') }}</p><p class="mt-1 font-mono text-gray-900 dark:text-white">{{ relevantTerm.current_cycle?.cycle_no ?? '-' }}</p></div>
           <div><p class="text-xs text-gray-500">{{ t('admin.carpool.columns.availableUsd') }}</p><p class="mt-1 font-mono text-gray-900 dark:text-white">${{ money(relevantTerm.current_cycle?.available_usd) }}</p></div>
           <div data-testid="admin-carpool-next-refill"><p class="text-xs text-gray-500">{{ t('admin.carpool.columns.nextGrant') }}</p><p class="mt-1 text-xs font-medium text-gray-900 dark:text-white">{{ relevantNextNaturalReset ? formatDate(relevantNextNaturalReset) : t('admin.carpool.noNaturalRefill') }}</p></div>
-          <div><p class="text-xs text-gray-500">{{ t('admin.carpool.columns.boosts') }}</p><p class="mt-1 font-mono text-gray-900 dark:text-white">{{ relevantTerm.boost_remaining }}/{{ relevantTerm.plan_snapshot.boost_count }}</p></div>
+          <div><p class="text-xs text-gray-500">{{ t('admin.carpool.columns.boosts') }}</p><p class="mt-1 font-mono text-gray-900 dark:text-white">{{ relevantTerm.boost_remaining }}/{{ adminBoostTotal(relevantTerm) }}</p></div>
           <div><p class="text-xs text-gray-500">{{ t('admin.carpool.columns.netPaidCny') }}</p><p class="mt-1 font-mono text-gray-900 dark:text-white">¥{{ money(relevantTerm.payment_net_cny) }}</p></div>
         </div>
         <div class="mt-4 flex flex-wrap gap-2">
@@ -134,7 +134,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
-import { adminNextNaturalResetAt, formatCarpoolAmount, previewNextNaturalResetAt } from '@/utils/carpool'
+import { adminBoostTotal, adminNextNaturalResetAt, formatCarpoolAmount, previewNextNaturalResetAt } from '@/utils/carpool'
 import type { AdminUser, Group } from '@/types'
 import type { CarpoolAdminTerm, CarpoolOpeningMode, CarpoolPaymentInput, CarpoolPlan, CarpoolPreview, CarpoolPreviewRequest, CarpoolTakeoverInput } from '@/types/carpool'
 

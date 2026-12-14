@@ -191,6 +191,7 @@ export interface CarpoolAdminTerm {
   next_natural_reset_at?: string | null
   status: CarpoolTermStatus
   boost_used: number
+  boost_total?: number
   boost_remaining: number
   history_complete: boolean
   statistics_since: string | null
@@ -199,6 +200,23 @@ export interface CarpoolAdminTerm {
   cycles?: CarpoolAdminCycle[]
   payments?: CarpoolPaymentRecord[]
   created_at: string
+}
+
+export interface CarpoolBoostGrantRequest {
+  count: number
+  reason: string
+  expected_total: number
+}
+
+export interface CarpoolBoostGrantResult {
+  term_id: number
+  user_id: number
+  count: number
+  previous_total: number
+  total: number
+  remaining: number
+  amount_usd: DecimalString
+  reason: string
 }
 
 export interface CarpoolPaymentRecord extends CarpoolPaymentInput {

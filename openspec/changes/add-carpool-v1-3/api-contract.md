@@ -138,7 +138,7 @@ Request body is `{}`. Successful data:
 }
 ```
 
-The response omits term/cycle IDs and expiry. A successful replay returns the original result even across boundaries. Amount/count/help derive from the frozen term, including legacy duration/count. Successful claims refresh details quota; never increase users.balance or optimistically add the nominal amount.
+The response omits term/cycle IDs and expiry. A successful replay returns the original result even across boundaries. The amount and duration come from the frozen term. The total includes the snapshot count and any later manual grants for that term. Successful claims refresh details quota without changing the ordinary wallet.
 
 ## Admin write API
 
@@ -198,6 +198,24 @@ Only the latest version of a plan code can be versioned. A disabled latest versi
 ```
 
 Creates a non-overlapping28-day future term at current expiry, without early quota or boost restoration. Omitted plan_id resolves latest same-tier version, not a superseded old ID or guessed other tier. An explicit administrator-selected plan_id may change the next term's tier, retaining the existing upgrade/downgrade contract; it must still be a latest enabled plan. Disabled latest tiers remain unavailable.
+
+### `POST /admin/carpool/terms/:id/boosts`
+
+An administrator can grant 1–100 additional claims on an active term. Send an `Idempotency-Key`, a reason of 1–200 characters after trimming and the `boost_total` displayed for the selected term.
+
+```json
+{"count":3,"reason":"Service credit","expected_total":2}
+```
+
+The server returns HTTP 201 with a receipt in `data`. The server uses the amount calculated from the member's weekly quota and boost ratio when the term was created. The request has no amount field.
+
+```json
+{"term_id":17,"user_id":56,"count":3,"previous_total":2,"total":5,"remaining":5,"amount_usd":"27.5","reason":"Service credit"}
+```
+
+The admin term's `boost_total` equals `plan_snapshot.boost_count + boost_granted`. Its `boost_remaining` equals `boost_total - boost_used`. The grant expires with this term. Only a member claim credits the cycle. Renewals start from the selected plan's own count.
+
+An exact retry returns the original receipt, including after expiry. A changed total under a new key returns HTTP 409 with `CARPOOL_BOOST_TOTAL_CHANGED`. Refresh and review the term before making another grant.
 
 ### `POST /admin/carpool/terms/:id/terminate`
 

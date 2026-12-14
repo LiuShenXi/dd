@@ -5,6 +5,8 @@ import type {
   CarpoolBucket,
   CarpoolBillingException,
   CarpoolBillingReconcileRequest,
+  CarpoolBoostGrantRequest,
+  CarpoolBoostGrantResult,
   CarpoolLedgerEntry,
   CarpoolListParams,
   CarpoolListResponse,
@@ -55,6 +57,13 @@ export async function openTerm(userId: number, input: CarpoolOpenTermRequest, ke
 
 export async function renewTerm(termId: number, input: CarpoolRenewTermRequest, key: string): Promise<CarpoolAdminTerm> {
   const { data } = await apiClient.post<CarpoolAdminTerm>(`/admin/carpool/terms/${termId}/renew`, input, {
+    headers: idempotencyHeaders(key),
+  })
+  return data
+}
+
+export async function grantBoosts(termId: number, input: CarpoolBoostGrantRequest, key: string): Promise<CarpoolBoostGrantResult> {
+  const { data } = await apiClient.post<CarpoolBoostGrantResult>(`/admin/carpool/terms/${termId}/boosts`, input, {
     headers: idempotencyHeaders(key),
   })
   return data
@@ -188,6 +197,7 @@ export const carpoolAdminAPI = {
   previewTerm,
   openTerm,
   renewTerm,
+  grantBoosts,
   terminateTerm,
   listTerms,
   listCycles,

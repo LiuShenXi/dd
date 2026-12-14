@@ -126,6 +126,26 @@ func (h *CarpoolHandler) Renew(c *gin.Context) {
 	}
 	response.Created(c, result)
 }
+func (h *CarpoolHandler) GrantBoosts(c *gin.Context) {
+	termID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	key, ok := operationKey(c)
+	if !ok {
+		return
+	}
+	var req service.CarpoolGrantBoostsInput
+	if !bindJSON(c, &req) {
+		return
+	}
+	result, err := h.service.GrantBoosts(c.Request.Context(), termID, getAdminIDFromContext(c), req, key)
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Created(c, result)
+}
+
 func (h *CarpoolHandler) Terminate(c *gin.Context) {
 	termID, ok := parseID(c, "id")
 	if !ok {

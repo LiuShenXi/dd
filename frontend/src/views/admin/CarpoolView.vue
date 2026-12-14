@@ -30,7 +30,18 @@
           <thead class="border-y border-gray-200 bg-gray-50 text-xs text-gray-500 dark:border-dark-700 dark:bg-dark-800"><tr><th class="px-3 py-3"></th><th class="px-3 py-3">{{ t('admin.carpool.columns.user') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.plan') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.period') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.status') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.currentCycle') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.nextGrant') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.availableUsd') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.boosts') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.netPaidCny') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.action') }}</th></tr></thead>
           <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
             <template v-for="term in terms" :key="term.id">
-              <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3">{{ term.plan_snapshot.name }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">${{ money(term.current_cycle?.available_usd) }}</td><td class="px-3 py-3 font-mono">{{ term.boost_remaining }}/{{ term.plan_snapshot.boost_count }}</td><td class="px-3 py-3 font-mono">¥{{ money(term.payment_net_cny) }}</td><td class="px-3 py-3"><div class="flex flex-wrap gap-1"><button v-if="term.status === 'active' && (term.plan_snapshot.duration_days === 28 || term.plan_snapshot.duration_days === 7) && !term.plan_snapshot.code.startsWith('legacy_')" class="table-action" @click="openRenew(term)">{{ t('admin.carpool.actions.renew') }}</button><button class="table-action" @click="openPayment(term)">{{ t('admin.carpool.actions.payment') }}</button><button v-if="term.status === 'active' || term.status === 'pending'" class="table-action text-red-600 dark:text-red-400" @click="openTerminate(term)">{{ t('admin.carpool.actions.terminate') }}</button></div></td></tr>
+              <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3">{{ term.plan_snapshot.name }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">${{ money(term.current_cycle?.available_usd) }}</td>
+                <td class="px-3 py-3 font-mono">{{ term.boost_remaining }}/{{ adminBoostTotal(term) }}</td>
+                <td class="px-3 py-3 font-mono">¥{{ money(term.payment_net_cny) }}</td>
+                <td class="px-3 py-3">
+                  <div class="flex flex-wrap gap-1">
+                    <button v-if="term.status === 'active' && (term.plan_snapshot.duration_days === 28 || term.plan_snapshot.duration_days === 7) && !term.plan_snapshot.code.startsWith('legacy_')" class="table-action" @click="openRenew(term)">{{ t('admin.carpool.actions.renew') }}</button>
+                    <button v-if="canGrantBoosts(term)" type="button" class="table-action" @click="openBoostGrant(term)">{{ t('admin.carpool.boostGrant.action') }}</button>
+                    <button class="table-action" @click="openPayment(term)">{{ t('admin.carpool.actions.payment') }}</button>
+                    <button v-if="term.status === 'active' || term.status === 'pending'" class="table-action text-red-600 dark:text-red-400" @click="openTerminate(term)">{{ t('admin.carpool.actions.terminate') }}</button>
+                  </div>
+                </td>
+              </tr>
               <tr v-if="expandedTerms.has(term.id)"><td colspan="11" class="bg-gray-50 px-8 py-4 dark:bg-dark-800/50"><p v-if="cycleLoading.has(term.id)" class="text-xs text-gray-500">{{ t('common.loading') }}</p><div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><div v-for="cycle in termCycles[term.id] ?? []" :key="cycle.id" class="rounded border border-gray-200 bg-white p-3 dark:border-dark-700 dark:bg-dark-800"><div class="flex justify-between"><span class="font-medium">{{ t('admin.carpool.columns.cycle') }} {{ cycle.cycle_no }}</span><span class="text-xs text-gray-500">{{ status(cycle.state) }}</span></div><p class="mt-2 font-mono text-sm">${{ money(cycle.available_usd) }}</p><p class="mt-1 text-[11px] text-gray-500">{{ date(cycle.starts_at) }} - {{ date(cycle.ends_at) }}</p></div></div></td></tr>
             </template>
           </tbody>
@@ -66,6 +77,53 @@
     </div>
 
     <BaseDialog :show="!!renewTarget" :title="t('admin.carpool.actions.renew')" @close="closeRenew"><form class="space-y-4" @submit.prevent="submitRenew"><div><label class="input-label">{{ t('admin.carpool.fields.plan') }}</label><Select v-model="renewForm.plan_id" :options="renewPlanOptions" /></div><div><label class="input-label">{{ t('admin.carpool.fields.notes') }}</label><input v-model.trim="renewForm.notes" class="input" /></div><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end gap-2"><button type="button" class="btn btn-secondary" @click="closeRenew">{{ t('common.cancel') }}</button><button class="btn btn-primary" :disabled="submitting || renewForm.plan_id === null">{{ t('admin.carpool.actions.renew') }}</button></div></form></BaseDialog>
+    <BaseDialog
+      :show="!!boostTarget"
+      :title="t('admin.carpool.boostGrant.action')"
+      :show-close-button="!submitting"
+      :close-on-escape="!submitting"
+      @close="!submitting && closeBoostGrant()"
+    >
+      <form v-if="boostTarget" class="space-y-4" @submit.prevent="submitBoostGrant">
+        <div class="space-y-1 rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-dark-800 dark:text-gray-300">
+          <p class="break-all font-medium text-gray-900 dark:text-white">
+            {{ userLabel(boostTarget) }}<span v-if="boostTarget.user_email"> · #{{ boostTarget.user_id }}</span>
+          </p>
+          <p>{{ t('admin.carpool.boostGrant.term', { id: boostTarget.id, plan: boostTarget.plan_snapshot.name }) }}</p>
+          <p class="flex flex-wrap justify-between gap-x-3">
+            <span>{{ t('admin.carpool.boostGrant.expires') }}</span>
+            <span>{{ dateSeconds(boostTarget.expires_at) }}</span>
+          </p>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.carpool.boostGrant.amount') }}</p>
+            <p class="mt-1 font-mono text-gray-900 dark:text-white">${{ boostAmount }}</p>
+          </div>
+          <div>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.carpool.boostGrant.remaining') }}</p>
+            <p class="mt-1 font-mono text-gray-900 dark:text-white" aria-live="polite">
+              {{ boostTarget.boost_remaining }} → <strong class="text-primary-700 dark:text-primary-300">{{ validBoostCount ? boostTarget.boost_remaining + boostForm.count : '–' }}</strong>
+            </p>
+          </div>
+        </div>
+        <label class="block">
+          <span class="input-label">{{ t('admin.carpool.boostGrant.count') }}</span>
+          <input v-model.number="boostForm.count" type="number" class="input" min="1" max="100" step="1" required :disabled="submitting" />
+        </label>
+        <label class="block">
+          <span class="input-label">{{ t('admin.carpool.boostGrant.reason') }}</span>
+          <textarea v-model.trim="boostForm.reason" class="input" rows="2" maxlength="200" required :disabled="submitting" />
+        </label>
+        <p class="text-sm text-gray-500 dark:text-gray-400">{{ t('admin.carpool.boostGrant.hint') }}</p>
+        <p v-if="modalError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ modalError }}</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn btn-secondary" :disabled="submitting" @click="closeBoostGrant">{{ t('common.cancel') }}</button>
+          <button v-if="boostConflict" type="button" class="btn btn-primary" @click="closeBoostGrant(); loadActive()">{{ t('carpool.refresh') }}</button>
+          <button v-else type="submit" class="btn btn-primary" :disabled="submitting || !validBoostGrant">{{ submitting ? t('common.submitting') : t('admin.carpool.boostGrant.confirm') }}</button>
+        </div>
+      </form>
+    </BaseDialog>
     <BaseDialog :show="!!terminateTarget" :title="t('admin.carpool.terminate.title')" @close="closeTerminate"><form class="space-y-4" @submit.prevent="submitTerminate"><div><label class="input-label">{{ t('admin.carpool.terminate.reason') }}</label><textarea v-model.trim="terminateReason" class="input min-h-24" required /></div><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end gap-2"><button type="button" class="btn btn-secondary" @click="closeTerminate">{{ t('common.cancel') }}</button><button class="btn btn-danger" :disabled="submitting">{{ t('admin.carpool.terminate.confirm') }}</button></div></form></BaseDialog>
     <BaseDialog :show="!!paymentTarget" :title="t('admin.carpool.actions.payment')" width="wide" @close="closePayment"><div class="space-y-5"><div v-if="payments.length" class="max-h-48 overflow-auto"><table class="w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.payment.kind') }}</th><th>{{ t('admin.carpool.payment.amountCny') }}</th><th>{{ t('admin.carpool.payment.paidAt') }}</th><th>{{ t('admin.carpool.payment.channel') }}</th></tr></thead><tbody class="table-body"><tr v-for="item in payments" :key="item.id"><td>{{ t(`admin.carpool.payment.${item.payment_kind}`) }}</td><td class="font-mono">¥{{ money(item.amount_cny) }}</td><td>{{ date(item.paid_at) }}</td><td>{{ item.channel }}</td></tr></tbody></table></div><form class="grid gap-4 sm:grid-cols-2" @submit.prevent="submitPayment"><div><label class="input-label">{{ t('admin.carpool.payment.kind') }}</label><Select v-model="paymentForm.payment_kind" :options="paymentKindOptions" /></div><div><label class="input-label">{{ t('admin.carpool.payment.amountCny') }}</label><input v-model="paymentForm.amount_cny" type="number" min="0.01" step="0.01" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.payment.paidAt') }}</label><input v-model="paymentForm.paid_at" type="datetime-local" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.payment.channel') }}</label><input v-model.trim="paymentForm.channel" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.payment.orderNo') }}</label><input v-model.trim="paymentForm.external_order_no" class="input" /></div><div><label class="input-label">{{ t('admin.carpool.payment.notes') }}</label><input v-model.trim="paymentForm.notes" class="input" /></div><p v-if="modalError" class="text-sm text-red-600 sm:col-span-2">{{ modalError }}</p><div class="flex justify-end sm:col-span-2"><button class="btn btn-primary" :disabled="submitting">{{ t('common.save') }}</button></div></form></div></BaseDialog>
     <BaseDialog :show="!!adjustmentTarget" :title="t('admin.carpool.adjustment.title')" @close="closeAdjustment"><form class="space-y-4" @submit.prevent="submitAdjustment"><div><label class="input-label">{{ t('admin.carpool.columns.bucket') }}</label><Select v-model="adjustmentForm.bucket" :options="bucketOptions" :disabled="adjustmentForm.reverses_ledger_id !== null" /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.delta') }}</label><input v-model="adjustmentForm.delta_usd" type="number" step="0.00000001" class="input" required :readonly="adjustmentForm.reverses_ledger_id !== null" /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.reason') }}</label><textarea v-model.trim="adjustmentForm.reason" class="input min-h-20" required /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.reversal') }}</label><input v-model.number="adjustmentForm.reverses_ledger_id" type="number" min="1" class="input" readonly /></div><label class="flex items-center gap-2 text-sm"><input v-model="adjustmentConfirmed" type="checkbox" />{{ t('admin.carpool.adjustment.confirm') }}</label><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting || !adjustmentConfirmed">{{ t('common.save') }}</button></div></form></BaseDialog>
@@ -90,7 +148,7 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
-import { adminNextNaturalResetAt, formatCarpoolAmount } from '@/utils/carpool'
+import { adminBoostTotal, adminNextNaturalResetAt, formatCarpoolAmount, parseCarpoolAmount } from '@/utils/carpool'
 import type { CarpoolAdminCycle, CarpoolAdminTerm, CarpoolBillingException, CarpoolBucket, CarpoolLedgerEntry, CarpoolPaymentKind, CarpoolPaymentRecord, CarpoolPlan, CarpoolResetBatch, CarpoolResetObservation, CarpoolResetScanResult } from '@/types/carpool'
 
 type Tab = 'terms' | 'cycles' | 'ledger' | 'exceptions' | 'resets' | 'plans'
@@ -185,6 +243,60 @@ async function submitRenew() {
   catch (error) { if (requestGeneration === modalGeneration && renewTarget.value?.id === target.id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
+const boostTarget = ref<CarpoolAdminTerm | null>(null)
+const boostAmount = computed(() => parseCarpoolAmount(boostTarget.value?.plan_snapshot.boost_amount_usd)
+  .toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 8 }))
+const boostForm = reactive({ count: 1, reason: '' })
+const boostConflict = ref(false)
+const validBoostCount = computed(() => Number.isInteger(boostForm.count) && boostForm.count >= 1 && boostForm.count <= 100)
+const validBoostGrant = computed(() => validBoostCount.value && boostForm.reason.trim().length > 0 && boostForm.reason.trim().length <= 200)
+let lastBoostRequest: { fingerprint: string; key: string } | null = null
+
+function canGrantBoosts(term: CarpoolAdminTerm) {
+  return term.status === 'active' && parseCarpoolAmount(term.plan_snapshot.boost_amount_usd) > 0
+}
+
+function openBoostGrant(term: CarpoolAdminTerm) {
+  if (!canGrantBoosts(term)) return
+  beginModalAction()
+  boostTarget.value = term
+  boostConflict.value = false
+  boostForm.count = 1
+  boostForm.reason = ''
+}
+
+function closeBoostGrant() {
+  invalidateModalAction()
+  boostTarget.value = null
+}
+
+async function submitBoostGrant() {
+  const target = boostTarget.value
+  if (!target || !canGrantBoosts(target) || submitting.value || boostConflict.value || !validBoostGrant.value) return
+  const generation = modalGeneration
+  const request = { count: boostForm.count, reason: boostForm.reason.trim(), expected_total: adminBoostTotal(target) }
+  const fingerprint = JSON.stringify([target.id, request])
+  if (lastBoostRequest?.fingerprint !== fingerprint) lastBoostRequest = { fingerprint, key: key() }
+  const requestKey = lastBoostRequest.key
+  const isCurrent = () => generation === modalGeneration && boostTarget.value?.id === target.id
+  submitting.value = true
+  modalError.value = ''
+  try {
+    const result = await adminAPI.carpool.grantBoosts(target.id, request, requestKey)
+    if (!isCurrent()) return
+    lastBoostRequest = null
+    closeBoostGrant()
+    appStore.showSuccess(t('admin.carpool.boostGrant.saved', { user: result.user_id, count: result.count }))
+    await loadActive()
+  } catch (error) {
+    if (!isCurrent()) return
+    boostConflict.value = typeof error === 'object' && error !== null && 'reason' in error && error.reason === 'CARPOOL_BOOST_TOTAL_CHANGED'
+    modalError.value = boostConflict.value ? t('admin.carpool.boostGrant.conflict') : errorMessage(error)
+  } finally {
+    if (isCurrent()) submitting.value = false
+  }
+}
+
 function openTerminate(term: CarpoolAdminTerm) { beginModalAction(); terminateTarget.value = term; terminateReason.value = ''; terminateKey = key() }
 function closeTerminate() { invalidateModalAction(); terminateTarget.value = null }
 async function submitTerminate() {

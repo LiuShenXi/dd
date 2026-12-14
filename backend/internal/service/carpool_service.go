@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -449,7 +451,7 @@ func (s *CarpoolService) Renew(ctx context.Context, termID, actorID int64, input
 
 func adminTermFrom(term *domain.CarpoolTerm, cycles []domain.CarpoolCycle) *domain.CarpoolAdminTerm {
 	term.PlanSnapshot.NormalizeResetMode()
-	result := &domain.CarpoolAdminTerm{ID: term.ID, UserID: term.UserID, ScopeID: term.ScopeID, GroupID: term.GroupID, PlanID: term.PlanID, PlanSnapshot: term.PlanSnapshot, StartsAt: term.StartsAt, ExpiresAt: term.ExpiresAt, Status: term.Status, BoostUsed: term.BoostUsed, BoostRemaining: term.PlanSnapshot.BoostCount - term.BoostUsed, HistoryComplete: term.HistoryComplete, StatisticsSince: term.StatisticsSince, Payments: term.OperationPayments, CreatedAt: term.CreatedAt, NextNaturalResetAt: domain.CarpoolProjectedNextNaturalResetAt(term.Status, term.ExpiresAt, cycles)}
+	result := &domain.CarpoolAdminTerm{ID: term.ID, UserID: term.UserID, ScopeID: term.ScopeID, GroupID: term.GroupID, PlanID: term.PlanID, PlanSnapshot: term.PlanSnapshot, StartsAt: term.StartsAt, ExpiresAt: term.ExpiresAt, Status: term.Status, BoostUsed: term.BoostUsed, BoostTotal: term.BoostTotal(), BoostRemaining: term.BoostTotal() - term.BoostUsed, HistoryComplete: term.HistoryComplete, StatisticsSince: term.StatisticsSince, Payments: term.OperationPayments, CreatedAt: term.CreatedAt, NextNaturalResetAt: domain.CarpoolProjectedNextNaturalResetAt(term.Status, term.ExpiresAt, cycles)}
 	for _, cycle := range cycles {
 		adminCycle := adminCycleFrom(term.UserID, cycle)
 		result.Cycles = append(result.Cycles, adminCycle)
@@ -507,6 +509,33 @@ func (s *CarpoolService) Adjust(ctx context.Context, cycleID, actorID int64, inp
 	}
 	return s.repo.AdjustCycle(ctx, cycleID, actorID, input.Bucket, input.DeltaUSD, input.Reason, input.ReversesLedgerID, domain.CarpoolOperation{Kind: "adjustment", ActorID: actorID, Key: key, Fingerprint: fp})
 }
+
+type CarpoolGrantBoostsInput struct {
+	Count         int    `json:"count"`
+	ExpectedTotal *int   `json:"expected_total"`
+	Reason        string `json:"reason"`
+}
+
+func (input CarpoolGrantBoostsInput) Valid() bool {
+	return input.Count >= 1 && input.Count <= 100 &&
+		input.ExpectedTotal != nil && *input.ExpectedTotal >= 0 && *input.ExpectedTotal <= math.MaxInt32-input.Count &&
+		strings.TrimSpace(input.Reason) != "" && utf8.RuneCountInString(input.Reason) <= 200 && !strings.ContainsRune(input.Reason, 0)
+}
+
+func (s *CarpoolService) GrantBoosts(ctx context.Context, termID, actorID int64, input CarpoolGrantBoostsInput, key string) (*domain.CarpoolBoostGrant, error) {
+	input.Reason = strings.TrimSpace(input.Reason)
+	if actorID <= 0 || termID <= 0 || strings.TrimSpace(key) == "" || !input.Valid() {
+		return nil, ErrCarpoolInvalidBoostGrant
+	}
+	fp, err := carpoolFingerprint("grant_boosts", actorID, termID, input)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.GrantBoosts(ctx, termID, input, domain.CarpoolOperation{
+		Kind: "grant_boosts", ActorID: actorID, Key: key, Fingerprint: fp,
+	})
+}
+
 func (s *CarpoolService) ClaimBoost(ctx context.Context, userID int64, key string) (*domain.CarpoolBoostResult, error) {
 	fp, err := carpoolFingerprint("boost", userID, userID, struct{}{})
 	if err != nil {

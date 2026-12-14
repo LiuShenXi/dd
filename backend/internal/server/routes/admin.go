@@ -144,6 +144,7 @@ func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		carpool.POST("/plans/:id/versions", h.Admin.Carpool.CreatePlanVersion)
 		carpool.GET("/terms", h.Admin.Carpool.Terms)
 		carpool.POST("/terms/:id/renew", h.Admin.Carpool.Renew)
+		carpool.POST("/terms/:id/boosts", h.Admin.Carpool.GrantBoosts)
 		carpool.POST("/terms/:id/terminate", h.Admin.Carpool.Terminate)
 		carpool.GET("/terms/:id/payments", h.Admin.Carpool.Payments)
 		carpool.POST("/terms/:id/payments", h.Admin.Carpool.AddPayment)

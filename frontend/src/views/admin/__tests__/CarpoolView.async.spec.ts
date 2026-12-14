@@ -12,7 +12,7 @@ afterEach(() => { vi.restoreAllMocks() })
 const api = vi.hoisted(() => ({
   listPlans: vi.fn(), listTerms: vi.fn(), listCycles: vi.fn(), listLedger: vi.fn(), listBillingExceptions: vi.fn(),
   listResetBatches: vi.fn(), listResetObservations: vi.fn(), listPayments: vi.fn(), addPayment: vi.fn(),
-  renewTerm: vi.fn(), terminateTerm: vi.fn(), adjustCycle: vi.fn(), reconcileBillingException: vi.fn(),
+  renewTerm: vi.fn(), grantBoosts: vi.fn(), terminateTerm: vi.fn(), adjustCycle: vi.fn(), reconcileBillingException: vi.fn(),
   registerResetQualification: vi.fn(), scheduleResetBatch: vi.fn(), createPlanVersion: vi.fn(),
   executeOfficialReset: vi.fn(),
 }))
@@ -275,6 +275,115 @@ describe('CarpoolView async identity guards', () => {
     await flushPromises()
     expect(wrapper.find('.dialog textarea').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('stale renewal failure')
+  })
+
+  it('grants boosts once for the selected active term, then refreshes the real total', async () => {
+    const active = { ...term(9, 101), user_email: 'member@example.invalid', boost_total: 5, boost_used: 4, boost_remaining: 1 }
+    const items = [
+      active,
+      { ...term(10, 102), status: 'pending' },
+      { ...term(11, 103), status: 'expired' },
+      { ...term(12, 104), status: 'terminated' },
+      { ...term(13, 105), plan_snapshot: { ...plan, boost_amount_usd: '0.00000000' } },
+    ]
+    api.listTerms.mockResolvedValueOnce({ items, total: 5 })
+      .mockResolvedValueOnce({ items: [{ ...active, boost_total: 7, boost_remaining: 3 }], total: 1 })
+    let resolveGrant!: (value: unknown) => void
+    api.grantBoosts.mockReturnValueOnce(new Promise((resolve) => { resolveGrant = resolve }))
+    Object.entries(zhAdminCarpool.carpool.boostGrant).forEach(([key, value]) => i18nTranslations.set(`admin.carpool.boostGrant.${key}`, value))
+    const wrapper = await mountTermsView()
+    expect(wrapper.findAll('button').filter((item) => item.text() === '发加油卡')).toHaveLength(1)
+    expect(wrapper.get('tbody tr').text()).toContain('1/5')
+    await button(wrapper, '发加油卡').trigger('click')
+    const dialog = wrapper.get('.dialog')
+    expect(dialog.text()).toContain('member@example.invalid')
+    expect(dialog.text()).toContain('合约 #9')
+    expect(dialog.text()).toContain('$55.00')
+    expect(dialog.text()).toContain('1 → 2')
+    expect(dialog.text()).toContain('用户领取后才会增加额度')
+    await dialog.get('input').setValue('2')
+    await dialog.get('textarea').setValue('  补发  ')
+    expect(dialog.text()).toContain('1 → 3')
+    await dialog.get('form').trigger('submit')
+    await dialog.get('form').trigger('submit')
+    expect(api.grantBoosts).toHaveBeenCalledTimes(1)
+    expect(api.grantBoosts).toHaveBeenCalledWith(9, { count: 2, reason: '补发', expected_total: 5 }, expect.any(String))
+    expect(dialog.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('tbody tr').text()).toContain('1/5')
+    resolveGrant({ user_id: 101, count: 2 })
+    await flushPromises()
+    expect(showSuccess).toHaveBeenCalledWith('已向用户 #101 发放 2 张加油卡')
+    expect(wrapper.find('.dialog').exists()).toBe(false)
+    expect(api.listTerms).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('tbody tr').text()).toContain('3/7')
+  })
+
+  it('rejects invalid boost grants, and reuses a key only for an unchanged retry', async () => {
+    api.listTerms.mockResolvedValue({ items: [term(1, 101)], total: 1 })
+    api.grantBoosts.mockRejectedValue(new Error('connection lost'))
+    const wrapper = await mountTermsView()
+    await button(wrapper, 'admin.carpool.boostGrant.action').trigger('click')
+    const dialog = wrapper.get('.dialog')
+    for (const [count, reason] of [['1', '  '], ['1', 'a'.repeat(201)], ['0', 'x'], ['1.5', 'x'], ['101', 'x'], ['', 'x']]) {
+      await dialog.get('input').setValue(count)
+      await dialog.get('textarea').setValue(reason)
+      await dialog.get('form').trigger('submit')
+      expect(dialog.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    }
+    expect(api.grantBoosts).not.toHaveBeenCalled()
+    await dialog.get('input').setValue('1')
+    await dialog.get('form').trigger('submit')
+    await flushPromises()
+    expect(api.grantBoosts).toHaveBeenCalledWith(1, { count: 1, reason: 'x', expected_total: 3 }, expect.any(String))
+    expect(dialog.text()).toContain('connection lost')
+    await button(wrapper, 'common.cancel').trigger('click')
+    await button(wrapper, 'admin.carpool.boostGrant.action').trigger('click')
+    await wrapper.get('.dialog textarea').setValue('x')
+    await wrapper.get('.dialog form').trigger('submit')
+    await flushPromises()
+    expect(api.grantBoosts.mock.calls[1][2]).toBe(api.grantBoosts.mock.calls[0][2])
+    await wrapper.get('.dialog input').setValue('100')
+    await wrapper.get('.dialog form').trigger('submit')
+    await flushPromises()
+    expect(api.grantBoosts.mock.calls[2][2]).not.toBe(api.grantBoosts.mock.calls[1][2])
+  })
+
+  it('requires a refresh when another admin has already changed the boost total', async () => {
+    api.listTerms.mockResolvedValue({ items: [term(1, 101)], total: 1 })
+    api.grantBoosts.mockRejectedValueOnce({ reason: 'CARPOOL_BOOST_TOTAL_CHANGED' })
+    i18nTranslations.set('admin.carpool.boostGrant.conflict', enAdminCarpool.carpool.boostGrant.conflict)
+    const wrapper = await mountTermsView()
+    await button(wrapper, 'admin.carpool.boostGrant.action').trigger('click')
+    await wrapper.get('.dialog textarea').setValue('make up')
+    await wrapper.get('.dialog form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Refresh the list')
+    await wrapper.get('.dialog form').trigger('submit')
+    expect(api.grantBoosts).toHaveBeenCalledTimes(1)
+    await button(wrapper, 'carpool.refresh', 1).trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.dialog').exists()).toBe(false)
+    expect(api.listTerms).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['success', 'failure'])('ignores a late boost grant %s while another grant is in progress', async (outcome) => {
+    api.listTerms.mockResolvedValue({ items: [term(1, 101), term(2, 102)], total: 2 })
+    let finishFirst!: () => void
+    api.grantBoosts.mockReturnValueOnce(new Promise((resolve, reject) => {
+      finishFirst = () => outcome === 'success' ? resolve({ user_id: 101, count: 1 }) : reject(new Error('stale error'))
+    })).mockReturnValueOnce(new Promise(() => {}))
+    const wrapper = await mountTermsView()
+    for (const index of [0, 1]) {
+      await button(wrapper, 'admin.carpool.boostGrant.action', index).trigger('click')
+      await wrapper.get('.dialog textarea').setValue('grant')
+      await wrapper.get('.dialog form').trigger('submit')
+    }
+    finishFirst()
+    await flushPromises()
+    expect(wrapper.get('.dialog').text()).toContain('#102')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('.dialog button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(showSuccess).not.toHaveBeenCalled()
   })
 
   it('offers only enabled plans and maps a superseded term to its latest tier version', async () => {

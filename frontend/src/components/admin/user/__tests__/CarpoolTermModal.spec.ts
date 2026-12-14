@@ -150,6 +150,13 @@ describe('CarpoolTermModal', () => {
     expect(wrapper.emitted('success')).toHaveLength(1)
   })
 
+  it('includes manually granted boosts in the current term total', async () => {
+    api.listTerms.mockResolvedValue({ items: [{ ...activeTerm, boost_used: 3, boost_remaining: 2, boost_total: 5 }], total: 1 })
+    const wrapper = mount(CarpoolTermModal, { props: { show: true, user }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('2/5')
+  })
+
   it('accepts all three used boosts when taking over a v1.4 term', async () => {
     const wrapper = mount(CarpoolTermModal, { props: { show: true, user }, global: { stubs } })
     await flushPromises()

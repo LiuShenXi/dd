@@ -88,7 +88,7 @@ func (r *CarpoolRepository) GetTerm(ctx context.Context, termID int64) (*domain.
 	return scanCarpoolTerm(r.db.QueryRowContext(ctx, termSelect+` WHERE id=$1`, termID))
 }
 
-const termSelect = `SELECT id,user_id,scope_id,group_id,plan_id,plan_snapshot::text,starts_at,expires_at,status,boost_used,history_complete,statistics_since,created_by,notes,created_at FROM carpool_terms`
+const termSelect = `SELECT id,user_id,scope_id,group_id,plan_id,plan_snapshot::text,starts_at,expires_at,status,boost_used,boost_granted,history_complete,statistics_since,created_by,notes,created_at FROM carpool_terms`
 
 func getTermTx(ctx context.Context, tx *sql.Tx, termID int64) (*domain.CarpoolTerm, error) {
 	return scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1`, termID))
@@ -97,7 +97,7 @@ func getTermTx(ctx context.Context, tx *sql.Tx, termID int64) (*domain.CarpoolTe
 func scanCarpoolTerm(row carpoolRowScanner) (*domain.CarpoolTerm, error) {
 	var term domain.CarpoolTerm
 	var snapshot string
-	if err := row.Scan(&term.ID, &term.UserID, &term.ScopeID, &term.GroupID, &term.PlanID, &snapshot, &term.StartsAt, &term.ExpiresAt, &term.Status, &term.BoostUsed, &term.HistoryComplete, &term.StatisticsSince, &term.CreatedBy, &term.Notes, &term.CreatedAt); err != nil {
+	if err := row.Scan(&term.ID, &term.UserID, &term.ScopeID, &term.GroupID, &term.PlanID, &snapshot, &term.StartsAt, &term.ExpiresAt, &term.Status, &term.BoostUsed, &term.BoostGranted, &term.HistoryComplete, &term.StatisticsSince, &term.CreatedBy, &term.Notes, &term.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, service.ErrCarpoolNotFound
 		}
@@ -375,6 +375,70 @@ func (r *CarpoolRepository) ListPayments(ctx context.Context, termID int64, page
 	return out, total, rows.Err()
 }
 
+func (r *CarpoolRepository) GrantBoosts(ctx context.Context, termID int64, input service.CarpoolGrantBoostsInput, op domain.CarpoolOperation) (*domain.CarpoolBoostGrant, error) {
+	if err := validateOperation(op, "grant_boosts"); err != nil {
+		return nil, err
+	}
+	if !input.Valid() {
+		return nil, service.ErrCarpoolInvalidBoostGrant
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := lockOperationTx(ctx, tx, op); err != nil {
+		return nil, err
+	}
+	if _, response, replayed, err := lookupOperationTx(ctx, tx, op); err != nil {
+		return nil, err
+	} else if replayed {
+		var receipt domain.CarpoolBoostGrant
+		if err := replayOperationResponse(response, &receipt); err != nil {
+			return nil, err
+		}
+		return &receipt, nil
+	}
+
+	// Serialize with claims, termination and other grants. Check database time
+	// after the lock wait, even if the stored status still says pending.
+	term, err := scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1 FOR NO KEY UPDATE`, termID))
+	if err != nil {
+		return nil, err
+	}
+	total := term.BoostTotal()
+	if term.ScopeID != domain.CarpoolGlobalScopeID ||
+		(term.Status != domain.CarpoolTermActive && term.Status != domain.CarpoolTermPending) ||
+		!term.PlanSnapshot.BoostAmountUSD.IsPositive() || term.BoostUsed > total {
+		return nil, service.ErrCarpoolUnavailable
+	}
+	if total != *input.ExpectedTotal {
+		return nil, service.ErrCarpoolBoostTotalChanged
+	}
+	var now time.Time
+	if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return nil, err
+	}
+	if now.Before(term.StartsAt) || !now.Before(term.ExpiresAt) {
+		return nil, service.ErrCarpoolUnavailable
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE carpool_terms SET boost_granted=boost_granted+$1,updated_at=$2 WHERE id=$3`, input.Count, now, termID); err != nil {
+		return nil, err
+	}
+	receipt := &domain.CarpoolBoostGrant{
+		TermID: term.ID, UserID: term.UserID, Count: input.Count, Reason: input.Reason,
+		PreviousTotal: total, Total: total + input.Count, Remaining: total + input.Count - term.BoostUsed,
+		AmountUSD: term.PlanSnapshot.BoostAmountUSD,
+	}
+	if err := recordOperationTx(ctx, tx, op, "term", termID, receipt); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return receipt, nil
+}
+
 func (r *CarpoolRepository) ClaimBoost(ctx context.Context, userID int64, key, fingerprint string) (result *domain.CarpoolBoostResult, err error) {
 	for attempt := 0; attempt < 4; attempt++ {
 		result, err = r.claimBoostOnce(ctx, userID, key, fingerprint)
@@ -407,18 +471,14 @@ func (r *CarpoolRepository) claimBoostOnce(ctx context.Context, userID int64, ke
 		}
 		return &cached, nil
 	}
-	var termID int64
-	var snapshotJSON string
-	var status string
-	var used int
-	var startsAt, expiresAt time.Time
+	var term *domain.CarpoolTerm
 	for attempt := 0; attempt < 2; attempt++ {
 		var selectAt time.Time
 		if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&selectAt); err != nil {
 			return nil, err
 		}
-		err = tx.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND status IN ('pending','active') ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 THEN 0 WHEN starts_at > $3 THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolGlobalScopeID, selectAt).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
-		if errors.Is(err, sql.ErrNoRows) {
+		term, err = scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE user_id=$1 AND scope_id=$2 AND status IN ('pending','active') ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 THEN 0 WHEN starts_at > $3 THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolGlobalScopeID, selectAt))
+		if errors.Is(err, service.ErrCarpoolNotFound) {
 			return nil, service.ErrCarpoolUnavailable
 		}
 		if err != nil {
@@ -428,27 +488,23 @@ func (r *CarpoolRepository) claimBoostOnce(ctx context.Context, userID int64, ke
 		if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&lockedAt); err != nil {
 			return nil, err
 		}
-		if status != domain.CarpoolTermTerminated && !lockedAt.Before(startsAt) && lockedAt.Before(expiresAt) {
+		if !lockedAt.Before(term.StartsAt) && lockedAt.Before(term.ExpiresAt) {
 			break
 		}
-		termID = 0
+		term = nil
 	}
-	if termID == 0 {
+	if term == nil {
 		return nil, service.ErrCarpoolUnavailable
 	}
 	var now time.Time
 	if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 		return nil, err
 	}
-	if now.Before(startsAt) || !now.Before(expiresAt) {
+	if now.Before(term.StartsAt) || !now.Before(term.ExpiresAt) {
 		return nil, service.ErrCarpoolUnavailable
 	}
-	var snapshot domain.CarpoolPlanSnapshot
-	if err = json.Unmarshal([]byte(snapshotJSON), &snapshot); err != nil {
-		return nil, err
-	}
-	snapshot.NormalizeResetMode()
-	if used >= snapshot.BoostCount {
+	termID := term.ID
+	if term.BoostUsed >= term.BoostTotal() {
 		return nil, service.ErrCarpoolBoostExhausted
 	}
 	cycle, err := ensureCurrentCycleTx(ctx, tx, termID, now)
@@ -461,26 +517,23 @@ func (r *CarpoolRepository) claimBoostOnce(ctx context.Context, userID int64, ke
 	if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 		return nil, err
 	}
-	if now.Before(startsAt) || !now.Before(expiresAt) {
+	if now.Before(term.StartsAt) || !now.Before(term.ExpiresAt) {
 		return nil, service.ErrCarpoolUnavailable
 	}
 	if now.Before(cycle.StartsAt) || !now.Before(cycle.EndsAt) {
 		return nil, errCarpoolCycleBoundaryMoved
 	}
-	slot := used + 1
+	slot := term.BoostUsed + 1
 	requestID := operationRequestID(op)
 	eventKey := fmt.Sprintf("boost:%d:%d", termID, slot)
-	if _, err = applyGrantTx(ctx, tx, userID, termID, cycle.ID, domain.CarpoolBucketBoost, snapshot.BoostAmountUSD, "boost", eventKey, &requestID, &slot, &userID, nil, "member boost", now); err != nil {
+	if _, err = applyGrantTx(ctx, tx, userID, termID, cycle.ID, domain.CarpoolBucketBoost, term.PlanSnapshot.BoostAmountUSD, "boost", eventKey, &requestID, &slot, &userID, nil, "member boost", now); err != nil {
 		return nil, err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE carpool_terms SET boost_used=$1,updated_at=NOW() WHERE id=$2`, slot, termID); err != nil {
 		return nil, err
 	}
-	result = &domain.CarpoolBoostResult{Eligible: slot < snapshot.BoostCount, Remaining: snapshot.BoostCount - slot, Total: snapshot.BoostCount, AmountUSD: snapshot.BoostAmountUSD, HelpText: boostHelpText(snapshot)}
-	if result.Remaining == 0 {
-		reason := "boosts_exhausted"
-		result.UnavailableReason = &reason
-	}
+	term.BoostUsed = slot
+	result = carpoolBoostStatus(term, "")
 	if err = recordOperationTx(ctx, tx, op, "term", termID, result); err != nil {
 		return nil, err
 	}
@@ -490,8 +543,20 @@ func (r *CarpoolRepository) claimBoostOnce(ctx context.Context, userID int64, ke
 	return result, nil
 }
 
-func boostHelpText(snapshot domain.CarpoolPlanSnapshot) string {
-	return fmt.Sprintf("This %d-day term includes %d boosts. Boost quota expires with the current cycle.", snapshot.DurationDays, snapshot.BoostCount)
+func carpoolBoostStatus(term *domain.CarpoolTerm, reason string) *domain.CarpoolBoostStatus {
+	total := term.BoostTotal()
+	result := &domain.CarpoolBoostStatus{
+		Remaining: max(0, total-term.BoostUsed), Total: total, AmountUSD: term.PlanSnapshot.BoostAmountUSD,
+		HelpText: fmt.Sprintf("This %d-day term includes %d boosts. Boost quota expires with the current cycle.", term.PlanSnapshot.DurationDays, total),
+	}
+	if reason == "" && result.Remaining == 0 {
+		reason = "boosts_exhausted"
+	}
+	result.Eligible = reason == ""
+	if !result.Eligible {
+		result.UnavailableReason = &reason
+	}
+	return result
 }
 
 func (r *CarpoolRepository) GetBoostStatus(ctx context.Context, userID int64) (*domain.CarpoolBoostStatus, error) {
@@ -499,54 +564,38 @@ func (r *CarpoolRepository) GetBoostStatus(ctx context.Context, userID int64) (*
 	if err := r.db.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 		return nil, err
 	}
-	var termID int64
-	var snapshotJSON, status string
-	var used int
-	var startsAt, expiresAt time.Time
-	err := r.db.QueryRowContext(ctx, `SELECT id,plan_snapshot::text,boost_used,status,starts_at,expires_at FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 AND status <> 'terminated' THEN 0 WHEN starts_at > $3 AND status <> 'terminated' THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1`, userID, domain.CarpoolGlobalScopeID, now).Scan(&termID, &snapshotJSON, &used, &status, &startsAt, &expiresAt)
-	if errors.Is(err, sql.ErrNoRows) {
+	term, err := scanCarpoolTerm(r.db.QueryRowContext(ctx, termSelect+` WHERE user_id=$1 AND scope_id=$2 ORDER BY CASE WHEN starts_at <= $3 AND expires_at > $3 AND status <> 'terminated' THEN 0 WHEN starts_at > $3 AND status <> 'terminated' THEN 1 ELSE 2 END,CASE WHEN starts_at > $3 THEN starts_at END ASC,starts_at DESC LIMIT 1`, userID, domain.CarpoolGlobalScopeID, now))
+	if errors.Is(err, service.ErrCarpoolNotFound) {
 		return unavailableBoost("no_term"), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var snapshot domain.CarpoolPlanSnapshot
-	if err = json.Unmarshal([]byte(snapshotJSON), &snapshot); err != nil {
+	switch {
+	case term.Status == domain.CarpoolTermTerminated:
+		return carpoolBoostStatus(term, "term_terminated"), nil
+	case now.Before(term.StartsAt):
+		return carpoolBoostStatus(term, "term_not_started"), nil
+	case !now.Before(term.ExpiresAt) || term.Status == domain.CarpoolTermExpired:
+		return carpoolBoostStatus(term, "term_expired"), nil
+	case term.BoostUsed >= term.BoostTotal():
+		return carpoolBoostStatus(term, "boosts_exhausted"), nil
+	}
+	cycle, err := r.EnsureCurrentCycle(ctx, term.ID, now)
+	if errors.Is(err, service.ErrCarpoolUnavailable) || errors.Is(err, service.ErrCarpoolNotFound) {
+		return carpoolBoostStatus(term, "no_active_cycle"), nil
+	}
+	if err != nil {
 		return nil, err
 	}
-	snapshot.NormalizeResetMode()
-	remaining := snapshot.BoostCount - used
-	result := &domain.CarpoolBoostStatus{Eligible: true, Remaining: remaining, Total: snapshot.BoostCount, AmountUSD: snapshot.BoostAmountUSD, HelpText: boostHelpText(snapshot)}
-	if status == domain.CarpoolTermTerminated {
-		return unavailableBoostWithSnapshot("term_terminated", snapshot, remaining), nil
-	}
-	if now.Before(startsAt) {
-		return unavailableBoostWithSnapshot("term_not_started", snapshot, remaining), nil
-	}
-	if !now.Before(expiresAt) || status == domain.CarpoolTermExpired {
-		return unavailableBoostWithSnapshot("term_expired", snapshot, remaining), nil
-	}
-	if remaining <= 0 {
-		return unavailableBoostWithSnapshot("boosts_exhausted", snapshot, 0), nil
-	}
-	cycle, ensureErr := r.EnsureCurrentCycle(ctx, termID, now)
-	if errors.Is(ensureErr, service.ErrCarpoolUnavailable) || errors.Is(ensureErr, service.ErrCarpoolNotFound) {
-		return unavailableBoostWithSnapshot("no_active_cycle", snapshot, remaining), nil
-	}
-	if ensureErr != nil {
-		return nil, ensureErr
-	}
 	if cycle == nil || cycle.State != domain.CarpoolCycleActive {
-		return unavailableBoostWithSnapshot("no_active_cycle", snapshot, remaining), nil
+		return carpoolBoostStatus(term, "no_active_cycle"), nil
 	}
-	return result, nil
+	return carpoolBoostStatus(term, ""), nil
 }
 
 func unavailableBoost(reason string) *domain.CarpoolBoostStatus {
 	return &domain.CarpoolBoostStatus{Eligible: false, Remaining: 0, Total: 0, AmountUSD: decimal.Zero, HelpText: "", UnavailableReason: &reason}
-}
-func unavailableBoostWithSnapshot(reason string, snapshot domain.CarpoolPlanSnapshot, remaining int) *domain.CarpoolBoostStatus {
-	return &domain.CarpoolBoostStatus{Eligible: false, Remaining: remaining, Total: snapshot.BoostCount, AmountUSD: snapshot.BoostAmountUSD, HelpText: boostHelpText(snapshot), UnavailableReason: &reason}
 }
 
 func (r *CarpoolRepository) AdjustCycle(ctx context.Context, cycleID, actorID int64, bucket string, delta decimal.Decimal, reason string, reversesID *int64, operation domain.CarpoolOperation) (entries []domain.CarpoolLedgerEntry, err error) {

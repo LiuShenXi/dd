@@ -45,6 +45,10 @@ export function nextNaturalResetAt(term: CarpoolUserTerm): string | null {
   return Number.isFinite(boundary) && Number.isFinite(expiry) && boundary < expiry ? current.ends_at : null
 }
 
+export function adminBoostTotal(term: CarpoolAdminTerm): number {
+  return term.boost_total ?? term.plan_snapshot.boost_count
+}
+
 export function adminNextNaturalResetAt(term: CarpoolAdminTerm): string | null {
   if (term.next_natural_reset_at !== undefined) return term.next_natural_reset_at
   if (term.plan_snapshot.reset_mode === 'rolling') return null

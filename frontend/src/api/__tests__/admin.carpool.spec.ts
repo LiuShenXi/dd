@@ -49,6 +49,10 @@ describe('carpool admin API', () => {
     await carpoolAdminAPI.renewTerm(9, renewal, 'renew-key')
     expect(post).toHaveBeenLastCalledWith('/admin/carpool/terms/9/renew', renewal, { headers: { 'Idempotency-Key': 'renew-key' } })
 
+    const grant = { count: 2, reason: 'service credit', expected_total: 5 }
+    await carpoolAdminAPI.grantBoosts(9, grant, 'boost-grant-key')
+    expect(post).toHaveBeenLastCalledWith('/admin/carpool/terms/9/boosts', grant, { headers: { 'Idempotency-Key': 'boost-grant-key' } })
+
     await carpoolAdminAPI.terminateTerm(9, 'operator request', 'terminate-key')
     expect(post).toHaveBeenLastCalledWith('/admin/carpool/terms/9/terminate', { reason: 'operator request', effective_at: null }, { headers: { 'Idempotency-Key': 'terminate-key' } })
   })

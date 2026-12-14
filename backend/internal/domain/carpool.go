@@ -269,6 +269,7 @@ type CarpoolTerm struct {
 	ExpiresAt         time.Time
 	Status            string
 	BoostUsed         int
+	BoostGranted      int
 	HistoryComplete   bool
 	StatisticsSince   *time.Time
 	CreatedBy         int64
@@ -276,6 +277,10 @@ type CarpoolTerm struct {
 	CreatedAt         time.Time
 	OperationCycles   []CarpoolCycle   `json:"-"`
 	OperationPayments []CarpoolPayment `json:"-"`
+}
+
+func (t CarpoolTerm) BoostTotal() int {
+	return t.PlanSnapshot.BoostCount + t.BoostGranted
 }
 
 type CarpoolCycle struct {
@@ -415,6 +420,18 @@ type CarpoolPayment struct {
 	RecordedAt      time.Time       `json:"recorded_at"`
 }
 
+// CarpoolBoostGrant is the immutable admin receipt. A grant does not credit a cycle.
+type CarpoolBoostGrant struct {
+	TermID        int64           `json:"term_id"`
+	UserID        int64           `json:"user_id"`
+	Count         int             `json:"count"`
+	PreviousTotal int             `json:"previous_total"`
+	Total         int             `json:"total"`
+	Remaining     int             `json:"remaining"`
+	AmountUSD     decimal.Decimal `json:"amount_usd"`
+	Reason        string          `json:"reason"`
+}
+
 type CarpoolBoostStatus struct {
 	Eligible          bool            `json:"eligible"`
 	Remaining         int             `json:"remaining"`
@@ -493,6 +510,7 @@ type CarpoolAdminTerm struct {
 	ExpiresAt          time.Time           `json:"expires_at"`
 	Status             string              `json:"status"`
 	BoostUsed          int                 `json:"boost_used"`
+	BoostTotal         int                 `json:"boost_total"`
 	BoostRemaining     int                 `json:"boost_remaining"`
 	HistoryComplete    bool                `json:"history_complete"`
 	StatisticsSince    *time.Time          `json:"statistics_since"`
