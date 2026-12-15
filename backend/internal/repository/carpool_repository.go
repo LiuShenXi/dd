@@ -37,7 +37,7 @@ func (r *CarpoolRepository) DatabaseNow(ctx context.Context) (time.Time, error) 
 }
 
 func (r *CarpoolRepository) GetPlan(ctx context.Context, planID int64) (*domain.CarpoolPlan, error) {
-	row := r.db.QueryRowContext(ctx, `SELECT id, code, name, list_price_cny::text, weekly_quota_usd::text, duration_days, cycle_days, boost_ratio::text, boost_count, enabled, version FROM carpool_plans WHERE id=$1`, planID)
+	row := r.db.QueryRowContext(ctx, `SELECT id, code, name, list_price_cny::text, weekly_quota_usd::text, duration_days, cycle_days, boost_ratio::text, boost_count, enabled, version FROM carpool_plans WHERE id=$1 AND scope_id=$2`, planID, domain.CarpoolScope(ctx))
 	return scanCarpoolPlan(row)
 }
 
@@ -54,7 +54,7 @@ func (r *CarpoolRepository) GetPreviewPlan(ctx context.Context, userID, planID i
 		return nil, err
 	}
 	var latestID int64
-	if err = r.db.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 ORDER BY version DESC,id DESC LIMIT 1`, plan.Code).Scan(&latestID); err != nil {
+	if err = r.db.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1`, plan.Code, domain.CarpoolScope(ctx)).Scan(&latestID); err != nil {
 		return nil, err
 	}
 	if latestID != plan.ID || !plan.Enabled {
@@ -64,12 +64,12 @@ func (r *CarpoolRepository) GetPreviewPlan(ctx context.Context, userID, planID i
 }
 
 func (r *CarpoolRepository) ListPlans(ctx context.Context, enabledOnly bool) ([]domain.CarpoolPlan, error) {
-	query := `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM (SELECT DISTINCT ON (code) id,code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version FROM carpool_plans ORDER BY code,version DESC,id DESC) latest`
+	query := `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM (SELECT DISTINCT ON (code) id,code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version FROM carpool_plans WHERE scope_id=$1 ORDER BY code,version DESC,id DESC) latest`
 	if enabledOnly {
 		query += ` WHERE enabled=TRUE`
 	}
 	query += ` ORDER BY weekly_quota_usd ASC,id ASC`
-	rows, err := r.db.QueryContext(ctx, query)
+	rows, err := r.db.QueryContext(ctx, query, domain.CarpoolScope(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -117,9 +117,9 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	defer func() { _ = tx.Rollback() }()
 
 	if params.ScopeID == 0 {
-		params.ScopeID = domain.CarpoolGlobalScopeID
+		params.ScopeID = domain.CarpoolScope(ctx)
 	}
-	if params.ScopeID != domain.CarpoolGlobalScopeID {
+	if !domain.ValidCarpoolScope(params.ScopeID) || params.ScopeID != domain.CarpoolScope(ctx) {
 		return nil, nil, service.ErrCarpoolInvalidRelationship
 	}
 	if params.Mode == "" {
@@ -203,7 +203,7 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	var plan *domain.CarpoolPlan
 	inheritRenewalOverrides := renewalSource != nil && params.PlanID == 0
 	if inheritRenewalOverrides {
-		plan, err = scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE code=$1 ORDER BY version DESC,id DESC LIMIT 1 FOR SHARE`, renewalSource.PlanSnapshot.Code))
+		plan, err = scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1 FOR SHARE`, renewalSource.PlanSnapshot.Code, params.ScopeID))
 	} else {
 		plan, err = getPlanTx(ctx, tx, params.PlanID)
 	}
@@ -350,7 +350,7 @@ func lockCarpoolScopeMembershipTx(ctx context.Context, tx *sql.Tx, scopeID int64
 }
 
 func getPlanTx(ctx context.Context, tx *sql.Tx, planID int64) (*domain.CarpoolPlan, error) {
-	return scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE id=$1 FOR SHARE`, planID))
+	return scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR SHARE`, planID, domain.CarpoolScope(ctx)))
 }
 
 func validateLatestEnabledPlanTx(ctx context.Context, tx *sql.Tx, plan *domain.CarpoolPlan) error {
@@ -358,7 +358,7 @@ func validateLatestEnabledPlanTx(ctx context.Context, tx *sql.Tx, plan *domain.C
 		return service.ErrCarpoolUnavailable
 	}
 	var latestID int64
-	if err := tx.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 ORDER BY version DESC,id DESC LIMIT 1`, plan.Code).Scan(&latestID); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1`, plan.Code, domain.CarpoolScope(ctx)).Scan(&latestID); err != nil {
 		return err
 	}
 	if latestID != plan.ID {
@@ -367,7 +367,7 @@ func validateLatestEnabledPlanTx(ctx context.Context, tx *sql.Tx, plan *domain.C
 	return nil
 }
 
-const carpoolEffectiveGroupTypeSQL = `CASE WHEN b.user_id IS NOT NULL THEN CASE WHEN g.subscription_type='standard' AND g.platform='openai' AND b.group_id=g.id THEN 'carpool' ELSE '' END ELSE g.subscription_type END`
+const carpoolEffectiveGroupTypeSQL = `CASE WHEN b.user_id IS NOT NULL THEN CASE WHEN g.subscription_type='standard' AND ((g.platform='openai' AND b.scope_id=1) OR (g.platform='gemini' AND b.scope_id=2)) AND b.group_id=g.id THEN 'carpool' ELSE '' END ELSE g.subscription_type END`
 
 func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.CreateCarpoolTermParams) error {
 	var groupType, platform, groupStatus string
@@ -378,10 +378,13 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 	if err != nil {
 		return err
 	}
+	if (groupType == service.SubscriptionTypeStandard || params.ScopeID == domain.CarpoolGeminiScopeID || platform == service.PlatformGemini) && platform != domain.CarpoolPlatform(params.ScopeID) {
+		return service.ErrCarpoolInvalidRelationship
+	}
 	if groupType != service.SubscriptionTypeStandard {
 		return validateCarpoolUserGroupTx(ctx, tx, params.UserID, params.GroupID)
 	}
-	if platform != service.PlatformOpenAI || groupStatus != service.StatusActive {
+	if groupStatus != service.StatusActive {
 		return service.ErrCarpoolInvalidRelationship
 	}
 	var userStatus, balance, frozen string
@@ -396,7 +399,7 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 		return service.ErrCarpoolInvalidRelationship
 	}
 	var boundGroupID int64
-	err = tx.QueryRowContext(ctx, `SELECT group_id FROM carpool_billing_bindings WHERE user_id=$1 FOR UPDATE`, params.UserID).Scan(&boundGroupID)
+	err = tx.QueryRowContext(ctx, `SELECT group_id FROM carpool_billing_bindings WHERE user_id=$1 AND scope_id=$2 FOR UPDATE`, params.UserID, params.ScopeID).Scan(&boundGroupID)
 	firstBinding := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !firstBinding {
 		return err
@@ -423,19 +426,23 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 	// Lock every existing Key without changing its identity, group, quota, or status.
 	// Only Key rows are locked. Acquiring a Claude scope/term or group lock
 	// after the user/Key locks would invert the quota settlement lock order.
-	rows, err := tx.QueryContext(ctx, `SELECT k.group_id,COALESCE(g.platform,''),COALESCE(g.subscription_type,''),COALESCE(g.subscription_quota_mode,'') FROM api_keys k LEFT JOIN groups g ON g.id=k.group_id AND g.deleted_at IS NULL WHERE k.user_id=$1 AND k.deleted_at IS NULL ORDER BY k.id FOR UPDATE OF k`, params.UserID)
+	rows, err := tx.QueryContext(ctx, `SELECT k.group_id,COALESCE(g.platform,''),COALESCE(g.subscription_type,''),COALESCE(g.subscription_quota_mode,''),EXISTS (
+		SELECT 1 FROM carpool_billing_bindings b WHERE b.user_id=k.user_id AND b.group_id=k.group_id
+		AND ((b.scope_id=1 AND g.platform='openai') OR (b.scope_id=2 AND g.platform='gemini')) AND g.subscription_type='standard'
+	) FROM api_keys k LEFT JOIN groups g ON g.id=k.group_id AND g.deleted_at IS NULL WHERE k.user_id=$1 AND k.deleted_at IS NULL ORDER BY k.id FOR UPDATE OF k`, params.UserID)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var keyGroup sql.NullInt64
+		var bound bool
 		var keyPlatform, keyType, keyQuotaMode string
-		if err = rows.Scan(&keyGroup, &keyPlatform, &keyType, &keyQuotaMode); err != nil {
+		if err = rows.Scan(&keyGroup, &keyPlatform, &keyType, &keyQuotaMode, &bound); err != nil {
 			_ = rows.Close()
 			return err
 		}
 		claudeTerm := keyGroup.Valid && keyPlatform == service.PlatformAnthropic && keyType == service.SubscriptionTypeSubscription && keyQuotaMode == domain.SubscriptionQuotaModeTerm
-		if !keyGroup.Valid || (keyGroup.Int64 != params.GroupID && !claudeTerm) {
+		if !keyGroup.Valid || (keyGroup.Int64 != params.GroupID && !claudeTerm && !bound) {
 			_ = rows.Close()
 			return service.ErrCarpoolOpeningKeyGroup
 		}
@@ -446,14 +453,14 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 		return err
 	}
 	if firstBinding {
-		if _, err = tx.ExecContext(ctx, `INSERT INTO carpool_billing_bindings(user_id,group_id) VALUES($1,$2)`, params.UserID, params.GroupID); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO carpool_billing_bindings(user_id,group_id,scope_id) VALUES($1,$2,$3)`, params.UserID, params.GroupID, params.ScopeID); err != nil {
 			return err
 		}
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE users SET restrict_public_groups=TRUE,updated_at=clock_timestamp() WHERE id=$1 AND NOT restrict_public_groups`, params.UserID); err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `DELETE FROM user_allowed_groups WHERE user_id=$1 AND group_id<>$2`, params.UserID, params.GroupID); err != nil {
+	if _, err = tx.ExecContext(ctx, `DELETE FROM user_allowed_groups WHERE user_id=$1 AND group_id NOT IN (SELECT group_id FROM carpool_billing_bindings WHERE user_id=$1)`, params.UserID); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO user_allowed_groups(user_id,group_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, params.UserID, params.GroupID); err != nil {
@@ -466,7 +473,7 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 
 func validateCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, userID, groupID int64) error {
 	var groupType string
-	err := tx.QueryRowContext(ctx, `SELECT `+carpoolEffectiveGroupTypeSQL+` FROM users u CROSS JOIN groups g LEFT JOIN carpool_billing_bindings b ON b.user_id=u.id WHERE u.id=$1 AND u.deleted_at IS NULL AND g.id=$2 AND g.deleted_at IS NULL`, userID, groupID).Scan(&groupType)
+	err := tx.QueryRowContext(ctx, `SELECT `+carpoolEffectiveGroupTypeSQL+` FROM users u CROSS JOIN groups g LEFT JOIN carpool_billing_bindings b ON b.user_id=u.id AND b.group_id=g.id WHERE u.id=$1 AND u.deleted_at IS NULL AND g.id=$2 AND g.deleted_at IS NULL`, userID, groupID).Scan(&groupType)
 	if errors.Is(err, sql.ErrNoRows) {
 		return service.ErrCarpoolInvalidRelationship
 	}
@@ -759,16 +766,16 @@ func (r *CarpoolRepository) admitOnce(ctx context.Context, userID, apiKeyID, gro
 	} else if !errors.Is(findErr, service.ErrCarpoolNotFound) {
 		return nil, findErr
 	}
-	var keyUser, keyGroup int64
+	var keyUser, keyGroup, scopeID int64
 	var groupType string
-	if err = tx.QueryRowContext(ctx, `SELECT k.user_id,k.group_id,`+carpoolEffectiveGroupTypeSQL+` FROM api_keys k JOIN groups g ON g.id=k.group_id AND g.deleted_at IS NULL LEFT JOIN carpool_billing_bindings b ON b.user_id=k.user_id WHERE k.id=$1 AND k.deleted_at IS NULL`, apiKeyID).Scan(&keyUser, &keyGroup, &groupType); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT k.user_id,k.group_id,CASE WHEN g.platform='gemini' THEN 2 ELSE 1 END,`+carpoolEffectiveGroupTypeSQL+` FROM api_keys k JOIN groups g ON g.id=k.group_id AND g.deleted_at IS NULL LEFT JOIN carpool_billing_bindings b ON b.user_id=k.user_id AND b.group_id=g.id WHERE k.id=$1 AND k.deleted_at IS NULL`, apiKeyID).Scan(&keyUser, &keyGroup, &scopeID, &groupType); err != nil {
 		return nil, service.ErrCarpoolInvalidRelationship
 	}
-	if keyUser != userID || keyGroup != groupID || !strings.EqualFold(groupType, "carpool") {
+	if !domain.ValidCarpoolScope(scopeID) || keyUser != userID || keyGroup != groupID || !strings.EqualFold(groupType, "carpool") {
 		return nil, service.ErrCarpoolInvalidRelationship
 	}
 	var termID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND group_id=$3 AND status IN ('pending','active') AND starts_at <= clock_timestamp() AND expires_at > clock_timestamp() ORDER BY starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, domain.CarpoolGlobalScopeID, groupID).Scan(&termID)
+	err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_terms WHERE user_id=$1 AND scope_id=$2 AND group_id=$3 AND status IN ('pending','active') AND starts_at <= clock_timestamp() AND expires_at > clock_timestamp() ORDER BY starts_at DESC LIMIT 1 FOR NO KEY UPDATE`, userID, scopeID, groupID).Scan(&termID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, service.ErrCarpoolUnavailable
 	}
@@ -794,7 +801,7 @@ func (r *CarpoolRepository) admitOnce(ctx context.Context, userID, apiKeyID, gro
 	var keyStatus, userStatus, groupStatus string
 	var keyExpiresAt, window5hStart, window1dStart, window7dStart *time.Time
 	var quota, quotaUsed, rateLimit5h, rateLimit1d, rateLimit7d, usage5h, usage1d, usage7d float64
-	if err = tx.QueryRowContext(ctx, `SELECT k.user_id,k.group_id,k.status,k.expires_at,k.quota,k.quota_used,k.rate_limit_5h,k.rate_limit_1d,k.rate_limit_7d,k.usage_5h,k.usage_1d,k.usage_7d,k.window_5h_start,k.window_1d_start,k.window_7d_start,u.status,g.status,`+carpoolEffectiveGroupTypeSQL+` FROM api_keys k JOIN users u ON u.id=k.user_id AND u.deleted_at IS NULL JOIN groups g ON g.id=k.group_id AND g.deleted_at IS NULL LEFT JOIN carpool_billing_bindings b ON b.user_id=k.user_id WHERE k.id=$1 AND k.deleted_at IS NULL FOR SHARE OF k,u,g`, apiKeyID).Scan(
+	if err = tx.QueryRowContext(ctx, `SELECT k.user_id,k.group_id,k.status,k.expires_at,k.quota,k.quota_used,k.rate_limit_5h,k.rate_limit_1d,k.rate_limit_7d,k.usage_5h,k.usage_1d,k.usage_7d,k.window_5h_start,k.window_1d_start,k.window_7d_start,u.status,g.status,`+carpoolEffectiveGroupTypeSQL+` FROM api_keys k JOIN users u ON u.id=k.user_id AND u.deleted_at IS NULL JOIN groups g ON g.id=k.group_id AND g.deleted_at IS NULL LEFT JOIN carpool_billing_bindings b ON b.user_id=k.user_id AND b.group_id=g.id WHERE k.id=$1 AND k.deleted_at IS NULL FOR SHARE OF k,u,g`, apiKeyID).Scan(
 		&keyUser, &keyGroup, &keyStatus, &keyExpiresAt, &quota, &quotaUsed,
 		&rateLimit5h, &rateLimit1d, &rateLimit7d, &usage5h, &usage1d, &usage7d,
 		&window5hStart, &window1dStart, &window7dStart, &userStatus, &groupStatus, &groupType,

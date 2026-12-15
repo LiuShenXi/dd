@@ -540,6 +540,14 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				return
 			}
 			defer protectedGroupForwardEnded(protectedRequest)
+			if !h.admitGeminiCarpool(c, apiKey, false) {
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				return
+			}
+			defer h.finishGeminiCarpool(c)
+
 			if account.Platform == service.PlatformAntigravity {
 				result, err = h.antigravityGatewayService.ForwardGemini(
 					requestCtx,
@@ -648,6 +656,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
 			sessionID := service.ExtractClientSessionID(c)
 			channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel)
+			receipt := geminiCarpoolReceipt(c)
 			h.submitProtectedGroupUsageRecordTask(c.Request.Context(), protectedRequest, result, account.ID, pricingAt, func(ctx context.Context) {
 				usageErr := h.gatewayService.RecordProtectedGroupUsage(ctx, &service.RecordUsageInput{
 					Result:                    result,
@@ -668,6 +677,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					APIKeyService:             h.apiKeyService,
 					ChannelUsageFields:        channelUsageFields,
 				}, protectedRequest)
+				receipt.recordResult(usageErr)
 				finishProtectedGroupUsage(protectedRequest, usageErr)
 				if err := usageErr; err != nil {
 					logger.L().With(
@@ -1167,6 +1177,18 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				return
 			}
 			defer protectedGroupForwardEnded(protectedRequest)
+			if !h.admitGeminiCarpool(c, apiKey, false) {
+				if queueRelease != nil {
+					queueRelease()
+				}
+				attemptParsedReq.OnUpstreamAccepted = nil
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				return
+			}
+			defer h.finishGeminiCarpool(c)
+
 			if account.Platform == service.PlatformAntigravity && account.Type != service.AccountTypeAPIKey {
 				result, err = h.antigravityGatewayService.Forward(requestCtx, c, account, attemptBody, hasBoundSession)
 			} else if canCrossFamilyDispatch && account.Platform == service.PlatformGemini {
@@ -1261,6 +1283,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 				sessionID := service.ExtractClientSessionID(c)
 				channelUsageFields := clientRequestedUsageFields(c, billingChannelMapping, reqModel, result.UpstreamModel)
+				receipt := geminiCarpoolReceipt(c)
 				h.submitProtectedGroupUsageRecordTask(c.Request.Context(), protectedRequest, result, account.ID, pricingAt, func(ctx context.Context) {
 					usageErr := h.gatewayService.RecordProtectedGroupUsage(ctx, &service.RecordUsageInput{
 						Result:                    result,
@@ -1281,6 +1304,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 						APIKeyService:             h.apiKeyService,
 						ChannelUsageFields:        channelUsageFields,
 					}, protectedRequest)
+					receipt.recordResult(usageErr)
 					finishProtectedGroupUsage(protectedRequest, usageErr)
 					if err := usageErr; err != nil {
 						logger.L().With(
@@ -2246,6 +2270,9 @@ func (h *GatewayHandler) usageCarpool(c *gin.Context, ctx context.Context, apiKe
 		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Carpool quota is unavailable")
 		return
 	}
+	if apiKey.Group.Platform == service.PlatformGemini {
+		ctx = domain.WithCarpoolScope(ctx, domain.CarpoolGeminiScopeID)
+	}
 	details, err := h.carpoolService.Details(ctx, userID)
 	if err != nil || details == nil {
 		h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Failed to get carpool quota")
@@ -3076,6 +3103,9 @@ func (h *GatewayHandler) submitUsageRecordTask(parent context.Context, task serv
 // submitMandatoryUsageRecordTask never silently drops billing work on pool overflow.
 func (h *GatewayHandler) submitMandatoryUsageRecordTask(parent context.Context, task service.UsageRecordTask) {
 	if task == nil {
+		return
+	}
+	if handled, _ := executeCarpoolUsageTaskSynchronously(parent, task); handled {
 		return
 	}
 	task, _ = wrapUsageRecordTaskContext(parent, task)

@@ -22,6 +22,20 @@ type CarpoolPlanCreate struct {
 	conflict []sql.ConflictOption
 }
 
+// SetScopeID sets the "scope_id" field.
+func (_c *CarpoolPlanCreate) SetScopeID(v int64) *CarpoolPlanCreate {
+	_c.mutation.SetScopeID(v)
+	return _c
+}
+
+// SetNillableScopeID sets the "scope_id" field if the given value is not nil.
+func (_c *CarpoolPlanCreate) SetNillableScopeID(v *int64) *CarpoolPlanCreate {
+	if v != nil {
+		_c.SetScopeID(*v)
+	}
+	return _c
+}
+
 // SetCode sets the "code" field.
 func (_c *CarpoolPlanCreate) SetCode(v string) *CarpoolPlanCreate {
 	_c.mutation.SetCode(v)
@@ -193,6 +207,10 @@ func (_c *CarpoolPlanCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *CarpoolPlanCreate) defaults() {
+	if _, ok := _c.mutation.ScopeID(); !ok {
+		v := carpoolplan.DefaultScopeID
+		_c.mutation.SetScopeID(v)
+	}
 	if _, ok := _c.mutation.DurationDays(); !ok {
 		v := carpoolplan.DefaultDurationDays
 		_c.mutation.SetDurationDays(v)
@@ -229,6 +247,9 @@ func (_c *CarpoolPlanCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *CarpoolPlanCreate) check() error {
+	if _, ok := _c.mutation.ScopeID(); !ok {
+		return &ValidationError{Name: "scope_id", err: errors.New(`ent: missing required field "CarpoolPlan.scope_id"`)}
+	}
 	if _, ok := _c.mutation.Code(); !ok {
 		return &ValidationError{Name: "code", err: errors.New(`ent: missing required field "CarpoolPlan.code"`)}
 	}
@@ -312,6 +333,10 @@ func (_c *CarpoolPlanCreate) createSpec() (*CarpoolPlan, *sqlgraph.CreateSpec) {
 		_spec = sqlgraph.NewCreateSpec(carpoolplan.Table, sqlgraph.NewFieldSpec(carpoolplan.FieldID, field.TypeInt64))
 	)
 	_spec.OnConflict = _c.conflict
+	if value, ok := _c.mutation.ScopeID(); ok {
+		_spec.SetField(carpoolplan.FieldScopeID, field.TypeInt64, value)
+		_node.ScopeID = value
+	}
 	if value, ok := _c.mutation.Code(); ok {
 		_spec.SetField(carpoolplan.FieldCode, field.TypeString, value)
 		_node.Code = value
@@ -367,7 +392,7 @@ func (_c *CarpoolPlanCreate) createSpec() (*CarpoolPlan, *sqlgraph.CreateSpec) {
 // of the `INSERT` statement. For example:
 //
 //	client.CarpoolPlan.Create().
-//		SetCode(v).
+//		SetScopeID(v).
 //		OnConflict(
 //			// Update the row with the new values
 //			// the was proposed for insertion.
@@ -376,7 +401,7 @@ func (_c *CarpoolPlanCreate) createSpec() (*CarpoolPlan, *sqlgraph.CreateSpec) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.CarpoolPlanUpsert) {
-//			SetCode(v+v).
+//			SetScopeID(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *CarpoolPlanCreate) OnConflict(opts ...sql.ConflictOption) *CarpoolPlanUpsertOne {
@@ -597,6 +622,9 @@ func (u *CarpoolPlanUpsert) UpdateUpdatedAt() *CarpoolPlanUpsert {
 func (u *CarpoolPlanUpsertOne) UpdateNewValues() *CarpoolPlanUpsertOne {
 	u.create.conflict = append(u.create.conflict, sql.ResolveWithNewValues())
 	u.create.conflict = append(u.create.conflict, sql.ResolveWith(func(s *sql.UpdateSet) {
+		if _, exists := u.create.mutation.ScopeID(); exists {
+			s.SetIgnore(carpoolplan.FieldScopeID)
+		}
 		if _, exists := u.create.mutation.CreatedAt(); exists {
 			s.SetIgnore(carpoolplan.FieldCreatedAt)
 		}
@@ -969,7 +997,7 @@ func (_c *CarpoolPlanCreateBulk) ExecX(ctx context.Context) {
 //		// Override some of the fields with custom
 //		// update values.
 //		Update(func(u *ent.CarpoolPlanUpsert) {
-//			SetCode(v+v).
+//			SetScopeID(v+v).
 //		}).
 //		Exec(ctx)
 func (_c *CarpoolPlanCreateBulk) OnConflict(opts ...sql.ConflictOption) *CarpoolPlanUpsertBulk {
@@ -1010,6 +1038,9 @@ func (u *CarpoolPlanUpsertBulk) UpdateNewValues() *CarpoolPlanUpsertBulk {
 	u.create.conflict = append(u.create.conflict, sql.ResolveWithNewValues())
 	u.create.conflict = append(u.create.conflict, sql.ResolveWith(func(s *sql.UpdateSet) {
 		for _, b := range u.create.builders {
+			if _, exists := b.mutation.ScopeID(); exists {
+				s.SetIgnore(carpoolplan.FieldScopeID)
+			}
 			if _, exists := b.mutation.CreatedAt(); exists {
 				s.SetIgnore(carpoolplan.FieldCreatedAt)
 			}

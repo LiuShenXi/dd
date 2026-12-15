@@ -16,11 +16,12 @@ const api = vi.hoisted(() => ({
   registerResetQualification: vi.fn(), scheduleResetBatch: vi.fn(), createPlanVersion: vi.fn(),
   executeOfficialReset: vi.fn(),
 }))
+const geminiAPI = vi.hoisted(() => ({ listPlans: vi.fn(), listTerms: vi.fn(), grantBoosts: vi.fn() }))
 const showSuccess = vi.hoisted(() => vi.fn())
 const listUsers = vi.hoisted(() => vi.fn())
 const i18nTranslations = vi.hoisted(() => new Map<string, string>())
 
-vi.mock('@/api/admin', () => ({ adminAPI: { carpool: api, users: { list: listUsers } } }))
+vi.mock('@/api/admin', () => ({ adminAPI: { carpool: api, geminiCarpool: geminiAPI, users: { list: listUsers } } }))
 vi.mock('@/stores/app', () => ({ useAppStore: () => ({ showSuccess, showError: vi.fn() }) }))
 vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
@@ -316,6 +317,24 @@ describe('CarpoolView async identity guards', () => {
     expect(wrapper.find('.dialog').exists()).toBe(false)
     expect(api.listTerms).toHaveBeenCalledTimes(2)
     expect(wrapper.get('tbody tr').text()).toContain('3/7')
+  })
+
+  it('only grants boosts to the Gemini term in Gemini management, even for a dual member', async () => {
+    const gemini = { ...term(12, 101), scope_id: 2, boost_total: 5, boost_remaining: 4 }
+    geminiAPI.listPlans.mockResolvedValue([plan])
+    geminiAPI.listTerms.mockResolvedValue({ items: [term(9, 101), gemini], total: 2 })
+    geminiAPI.grantBoosts.mockResolvedValue({ user_id: 101, count: 1 })
+    const wrapper = mount(CarpoolView, { props: { gemini: true }, global: { stubs } })
+    await flushPromises()
+    expect(wrapper.findAll('button').filter((item) => item.text() === 'admin.carpool.boostGrant.action')).toHaveLength(1)
+    await button(wrapper, 'admin.carpool.boostGrant.action').trigger('click')
+    await wrapper.get('.dialog textarea').setValue('Gemini credit')
+    await wrapper.get('.dialog form').trigger('submit')
+    await flushPromises()
+    expect(geminiAPI.grantBoosts).toHaveBeenCalledWith(12, { count: 1, reason: 'Gemini credit', expected_total: 5 }, expect.any(String))
+    expect(geminiAPI.listTerms).toHaveBeenCalledTimes(2)
+    expect(api.grantBoosts).not.toHaveBeenCalled()
+    expect(api.listTerms).not.toHaveBeenCalled()
   })
 
   it('rejects invalid boost grants, and reuses a key only for an unchanged retry', async () => {

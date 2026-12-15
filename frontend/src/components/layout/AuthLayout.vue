@@ -58,7 +58,7 @@
 
       <!-- Copyright -->
       <div class="mt-8 text-center text-xs text-gray-400 dark:text-dark-500">
-        &copy; {{ currentYear }} {{ siteName }}. All rights reserved.
+        &copy; {{ currentYear }} {{ siteName }}. {{ t('home.footer.allRightsReserved') }}
       </div>
     </div>
   </div>
@@ -66,9 +66,10 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores'
 import { sanitizeUrl } from '@/utils/url'
-import { DEFAULT_SITE_NAME } from '@/utils/branding'
+import { resolveSiteSubtitle } from '@/utils/branding'
 import WaterTrainDecoration from '@/components/common/WaterTrainDecoration.vue'
 
 defineProps<{
@@ -76,10 +77,15 @@ defineProps<{
 }>()
 
 const appStore = useAppStore()
+const { t, locale } = useI18n()
 
-const siteName = computed(() => appStore.siteName || DEFAULT_SITE_NAME)
+const siteName = computed(() => appStore.siteName)
 const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
-const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'Subscription to API Conversion Platform')
+const siteSubtitle = computed(() => resolveSiteSubtitle(
+  appStore.cachedPublicSettings?.site_subtitle,
+  locale.value,
+  t('common.siteSubtitle'),
+))
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
 const currentYear = computed(() => new Date().getFullYear())

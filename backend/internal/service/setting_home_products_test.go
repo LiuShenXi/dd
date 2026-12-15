@@ -30,6 +30,8 @@ func TestHomeProductsSettingsRoundTrip(t *testing.T) {
 	out, err := svc.GetHomeProductsSettings(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, []string{"每 7 天补满"}, out.GPTCarpool.Rules)
+	require.True(t, out.GeminiCarpool.Enabled)
+	require.Equal(t, HomeProductStatusPilot, out.GeminiCarpool.Status)
 	require.Equal(t, int64(12), out.ClaudeWeekly.PlanID)
 	require.False(t, out.ClaudeWeekly.Enabled)
 	require.Equal(t, HomeProductStatusSoldOut, out.ClaudeWeekly.Status)

@@ -1,6 +1,6 @@
 export default {
   carpool: {
-    title: '拼车管理',
+    title: 'GPT 拼车管理',
     description: '管理拼车合约、独立美元额度、人民币收款与已确认重置排期',
     loadFailed: '加载拼车数据失败',
     saveFailed: '保存拼车操作失败',

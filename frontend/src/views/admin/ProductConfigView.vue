@@ -16,24 +16,29 @@
       </div>
 
       <template v-else>
-        <!-- ==================== GPT 拼车 ==================== -->
-        <section class="card p-6" aria-labelledby="pc-gpt-title" data-testid="product-config-gpt">
+        <!-- GPT and Gemini use the same editor with independent plan versions. -->
+        <section
+          v-for="pool in pools" :key="pool.id"
+          class="card p-6"
+          :aria-labelledby="`pc-${pool.id}-title`"
+          :data-testid="`product-config-${pool.id}`"
+        >
           <header class="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 id="pc-gpt-title" class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t('home.products.gpt.name') }}
+              <h2 :id="`pc-${pool.id}-title`" class="text-lg font-semibold text-gray-900 dark:text-white">
+                <span v-if="pool.id === 'gemini'" aria-hidden="true" class="text-blue-500">✦ </span>{{ t(`home.products.${pool.id}.name`) }}
               </h2>
               <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('admin.productConfig.gptHint') }}</p>
             </div>
             <div class="flex items-center gap-4">
               <ToggleSwitch
                 :label="t('admin.productConfig.showOnHome')"
-                :checked="display.gpt_carpool.enabled"
-                @toggle="display.gpt_carpool.enabled = !display.gpt_carpool.enabled"
+                :checked="display[pool.setting].enabled"
+                @toggle="display[pool.setting].enabled = !display[pool.setting].enabled"
               />
               <div class="w-36">
-                <label class="input-label" for="pc-gpt-status">{{ t('admin.productConfig.status') }}</label>
-                <select id="pc-gpt-status" v-model="display.gpt_carpool.status" class="input">
+                <label class="input-label" :for="`pc-${pool.id}-status`">{{ t('admin.productConfig.status') }}</label>
+                <select :id="`pc-${pool.id}-status`" v-model="display[pool.setting].status" class="input">
                   <option v-for="s in statusOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
                 </select>
               </div>
@@ -54,7 +59,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-                <tr v-for="row in carpoolRows" :key="row.plan.plan_id" :data-testid="`pc-tier-${row.plan.code}`">
+                <tr v-for="row in carpoolRows[pool.id]" :key="row.plan.plan_id" :data-testid="`pc-tier-${pool.id === 'gemini' ? 'gemini-' : ''}${row.plan.code}`">
                   <td class="px-3 py-2">
                     <div class="font-medium text-gray-900 dark:text-white">{{ tierLabel(row.plan) }}</div>
                     <div class="font-mono text-xs text-gray-400">{{ row.plan.code }}</div>
@@ -82,13 +87,13 @@
                       type="button"
                       class="btn btn-primary btn-sm"
                       :disabled="!rowDirty(row) || row.saving"
-                      @click="saveCarpoolRow(row)"
+                      @click="saveCarpoolRow(row, pool.id)"
                     >
                       {{ row.saving ? t('common.saving') : t('common.save') }}
                     </button>
                   </td>
                 </tr>
-                <tr v-if="carpoolRows.length === 0">
+                <tr v-if="carpoolRows[pool.id].length === 0">
                   <td colspan="7" class="px-3 py-6 text-center text-sm text-gray-400">{{ t('admin.productConfig.noCarpoolPlans') }}</td>
                 </tr>
               </tbody>
@@ -96,7 +101,7 @@
           </div>
           <p class="mt-2 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.productConfig.carpoolVersionHint') }}</p>
 
-          <RulesEditor v-model="display.gpt_carpool.rules" class="mt-5" :placeholder="t('admin.productConfig.rulesPlaceholderGpt')" />
+          <RulesEditor v-model="display[pool.setting].rules" class="mt-5" :placeholder="t('admin.productConfig.rulesPlaceholderGpt')" />
         </section>
 
         <!-- ==================== Claude 周卡 ==================== -->
@@ -259,6 +264,7 @@ const statusOptions = computed(() =>
 // ==================== Display settings ====================
 
 const display = reactive<HomeProductsSettings>({
+  gemini_carpool: { enabled: true, status: 'pilot', rules: [] },
   gpt_carpool: { enabled: true, status: 'available', rules: [] },
   claude_weekly: { enabled: true, status: 'pilot', plan_id: 0, rules: [] },
   contact: ''
@@ -277,14 +283,19 @@ async function saveDisplay() {
   }
 }
 
-// ==================== GPT carpool plans ====================
+// ==================== Carpool plans ====================
 
 interface CarpoolRow {
   plan: CarpoolPlan
   form: { list_price_cny: string; weekly_quota_usd: string; boost_count: number; boost_ratio_percent: string; enabled: boolean }
   saving: boolean
 }
-const carpoolRows = ref<CarpoolRow[]>([])
+const pools = [
+  { id: 'gpt', setting: 'gpt_carpool' },
+  { id: 'gemini', setting: 'gemini_carpool' }
+] as const
+type Pool = typeof pools[number]['id']
+const carpoolRows = ref<Record<Pool, CarpoolRow[]>>({ gpt: [], gemini: [] })
 const SEATS: Record<string, number> = { two_seat: 2, three_seat: 3, four_seat: 4 }
 
 function tierLabel(plan: CarpoolPlan) {
@@ -320,8 +331,8 @@ function newKey() {
   return typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pc-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-function saveCarpoolRow(row: CarpoolRow) {
-  const f = row.form
+function saveCarpoolRow(row: CarpoolRow, pool: Pool) {
+  const f = { ...row.form }
   const ratio = Number(f.boost_ratio_percent) / 100
   if (!validMoney(f.list_price_cny, true) || !validMoney(f.weekly_quota_usd) || !Number.isInteger(f.boost_count) || f.boost_count < 0 || f.boost_count > 3 || !(ratio >= 0 && ratio <= 1)) {
     appStore.showError(t('admin.productConfig.invalidCarpool'))
@@ -329,7 +340,7 @@ function saveCarpoolRow(row: CarpoolRow) {
   }
   askConfirm(
     t('admin.productConfig.confirmCarpool', {
-      tier: tierLabel(row.plan),
+      tier: `${t(`home.products.${pool}.name`)} · ${tierLabel(row.plan)}`,
       price: f.list_price_cny,
       quota: f.weekly_quota_usd,
       version: row.plan.version + 1
@@ -337,7 +348,8 @@ function saveCarpoolRow(row: CarpoolRow) {
     async () => {
       row.saving = true
       try {
-        const next = await adminAPI.carpool.createPlanVersion(
+        const api = pool === 'gemini' ? adminAPI.geminiCarpool : adminAPI.carpool
+        const next = await api.createPlanVersion(
           row.plan.plan_id,
           {
             name: row.plan.name,
@@ -481,12 +493,15 @@ async function loadAll() {
   loading.value = true
   loadError.value = false
   try {
-    const [settings, plans] = await Promise.all([getHomeProductsSettings(), adminAPI.carpool.listPlans(), loadClaude()])
+    const [settings, gptPlans, geminiPlans] = await Promise.all([
+      getHomeProductsSettings(), adminAPI.carpool.listPlans(), adminAPI.geminiCarpool.listPlans(), loadClaude()
+    ])
     Object.assign(display, settings)
-    carpoolRows.value = plans
+    const rows = (plans: CarpoolPlan[]) => plans
       .slice()
       .sort((a, b) => Number(a.list_price_cny) - Number(b.list_price_cny))
       .map((plan) => ({ plan, form: carpoolForm(plan), saving: false }))
+    carpoolRows.value = { gpt: rows(gptPlans), gemini: rows(geminiPlans) }
     if (!linkedPlan.value && termPlans.value.length > 0) display.claude_weekly.plan_id = termPlans.value[0].id
     syncClaudeForm()
   } catch {

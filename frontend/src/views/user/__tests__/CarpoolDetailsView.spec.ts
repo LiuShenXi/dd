@@ -6,6 +6,8 @@ import CarpoolDetailsView from '@/views/user/CarpoolDetailsView.vue'
 import { useCarpoolStore } from '@/stores/carpool'
 import en from '@/i18n/locales/en/carpool'
 import zh from '@/i18n/locales/zh/carpool'
+import enLanding from '@/i18n/locales/en/landing'
+import zhLanding from '@/i18n/locales/zh/landing'
 import type { CarpoolBoostStatus, CarpoolDetails } from '@/types/carpool'
 
 const SystemDateTimeFormat = Intl.DateTimeFormat
@@ -78,7 +80,7 @@ const boostStatus: CarpoolBoostStatus = {
 }
 
 function mountDetailsView(language: 'en' | 'zh' = 'en') {
-  const messages = language === 'zh' ? zh : en
+  const messages = language === 'zh' ? { ...zh, home: zhLanding.home } : { ...en, home: enLanding.home }
   const i18n = createI18n({ legacy: false, locale: language, messages: { [language]: runtimeMessages(messages) as Record<string, unknown> } })
   return mount(CarpoolDetailsView, {
     global: {
@@ -110,21 +112,49 @@ describe('CarpoolDetailsView', () => {
     vi.unstubAllGlobals()
   })
 
+  it('switches the entire projection and boost target without combining quotas', async () => {
+    const gemini = {
+      ...activeDetails, quota: { available_usd: '313.00' },
+      usage: { ...activeDetails.usage, total_used_usd: '187' }
+    }
+    api.getDetails.mockResolvedValue({ ...activeDetails, gemini })
+    const wrapper = mountDetailsView()
+    await flushPromises()
+    const store = useCarpoolStore()
+    expect(wrapper.get('[data-testid="pool-gpt"]').text()).toContain(enLanding.home.products.gpt.name)
+    expect(wrapper.get('[data-testid="pool-gemini"]').text()).toContain(enLanding.home.products.gemini.name)
+    expect(wrapper.get('[data-testid="pool-gpt"]').text()).toContain('838.00')
+    expect(wrapper.get('[data-testid="pool-gemini"]').text()).toContain('313.00')
+    await wrapper.get('[data-testid="pool-gemini"]').trigger('click')
+    expect(wrapper.text()).toContain('$187.00')
+    expect(wrapper.text()).not.toContain('$12.00')
+    expect(store.availableQuotaUsd).toBe('313.00')
+    api.getBoosts.mockResolvedValue(boostStatus)
+    api.claimBoost.mockResolvedValue(boostStatus)
+    await store.fetchBoosts()
+    expect(api.getBoosts).toHaveBeenCalledWith(true)
+    await store.claimBoost()
+    expect(api.claimBoost).toHaveBeenCalledWith(expect.any(String), true)
+    await wrapper.get('[data-testid="pool-gpt"]').trigger('click')
+    expect(store.boosts).toBeNull()
+    expect(wrapper.text()).toContain('$12.00')
+    expect(store.availableQuotaUsd).toBe('838.00000000')
+  })
+
+  it('selects Gemini by default for a Gemini-only member', async () => {
+    api.getDetails.mockResolvedValue({ ...pendingDetails, term: null, billing_mode: 'standard', gemini: activeDetails })
+    const wrapper = mountDetailsView()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pool-gpt"]').exists()).toBe(false)
+    expect(useCarpoolStore().usingGemini).toBe(true)
+    expect(wrapper.get('[data-testid="carpool-available-quota"]').text()).toContain('838.00')
+  })
+
   it('renders a future rolling term with unavailable quota instead of a false zero', () => {
     const store = useCarpoolStore()
     store.details = pendingDetails
     vi.spyOn(store, 'fetchDetails').mockResolvedValue(pendingDetails)
-    const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: runtimeMessages(en) as Record<string, unknown> } })
-    const wrapper = mount(CarpoolDetailsView, {
-      global: {
-        plugins: [i18n],
-        stubs: {
-          AppLayout: { template: '<main><slot /></main>' },
-          LoadingSpinner: true,
-          Icon: true,
-        },
-      },
-    })
+    const wrapper = mountDetailsView()
 
     expect(wrapper.text()).toContain('Not started yet')
     expect(wrapper.text()).toContain('Times shown in Asia/Shanghai')
@@ -241,10 +271,7 @@ describe('CarpoolDetailsView', () => {
       },
     }
     vi.spyOn(store, 'fetchDetails').mockResolvedValue(store.details)
-    const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: runtimeMessages(en) as Record<string, unknown> } })
-    const wrapper = mount(CarpoolDetailsView, {
-      global: { plugins: [i18n], stubs: { AppLayout: { template: '<main><slot /></main>' }, LoadingSpinner: true, Icon: true } },
-    })
+    const wrapper = mountDetailsView()
 
     expect(wrapper.text()).toContain('Your carpool term expired before this reset.')
     expect(wrapper.text()).not.toContain('term_expired')

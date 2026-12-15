@@ -3,6 +3,12 @@
   <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
     <!-- Balance -->
     <div v-if="!isSimple" class="card p-4">
+      <div v-if="carpoolStore.hasBoth" class="mb-3 flex flex-wrap gap-1">
+        <button v-for="name in ['GPT', 'Gemini']" :key="name" type="button"
+          :disabled="carpoolStore.claiming" :aria-pressed="carpoolStore.usingGemini === (name === 'Gemini')"
+          class="rounded-md px-2 py-1 text-xs font-semibold text-gray-500 aria-pressed:bg-primary-50 aria-pressed:text-primary-700 dark:aria-pressed:bg-dark-700 dark:aria-pressed:text-white"
+          @click="carpoolStore.selectPool(name === 'Gemini' ? 'gemini' : 'gpt')">{{ name }}</button>
+      </div>
       <div class="flex items-center gap-3">
         <div class="rounded-lg bg-emerald-100 p-2 dark:bg-emerald-900/30">
           <svg class="h-5 w-5 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -10,7 +16,7 @@
           </svg>
         </div>
         <div>
-          <p data-testid="dashboard-funding-label" class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ fundingLabel }}</p>
+          <p data-testid="dashboard-funding-label" class="text-xs font-medium text-gray-500 dark:text-gray-400">{{ carpoolStore.usingGemini && !carpoolStore.hasBoth ? 'Gemini · ' : '' }}{{ fundingLabel }}</p>
           <p data-testid="dashboard-funding-amount" class="text-xl font-bold text-emerald-600 dark:text-emerald-400">{{ displayedAvailableAmount === null ? '--' : `$${formatBalance(displayedAvailableAmount)}` }}</p>
           <p class="text-xs text-gray-500 dark:text-gray-400">{{ fundingHint }}</p>
         </div>
@@ -270,7 +276,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
@@ -363,6 +369,8 @@ async function handleClaimBoost() {
     appStore.showError(message)
   }
 }
+
+watch(() => carpoolStore.usingGemini, () => { void loadBoosts() })
 
 onMounted(() => {
   void loadBoosts()

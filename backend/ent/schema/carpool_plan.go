@@ -20,6 +20,7 @@ func (CarpoolPlan) Annotations() []schema.Annotation {
 
 func (CarpoolPlan) Fields() []ent.Field {
 	return []ent.Field{
+		field.Int64("scope_id").Default(1).Immutable(),
 		field.String("code").MaxLen(32),
 		field.String("name").MaxLen(100),
 		field.Float("list_price_cny").SchemaType(map[string]string{dialect.Postgres: "numeric(20,2)"}),
@@ -46,5 +47,5 @@ func (CarpoolPlan) Fields() []ent.Field {
 }
 
 func (CarpoolPlan) Indexes() []ent.Index {
-	return []ent.Index{index.Fields("code", "version").Unique(), index.Fields("enabled")}
+	return []ent.Index{index.Fields("scope_id", "code", "version").Unique(), index.Fields("enabled")}
 }

@@ -47,38 +47,43 @@ func carpoolHTTPState(c *gin.Context) *carpoolHTTPAdmissionState {
 }
 
 func (h *OpenAIGatewayHandler) admitCarpoolForForward(c *gin.Context, apiKey *service.APIKey) bool {
+	var cache *service.BillingCacheService
+	if h != nil {
+		cache = h.billingCacheService
+	}
+	return !response.ErrorFrom(c, admitCarpoolHTTP(c, apiKey, cache))
+}
+
+func admitCarpoolHTTP(c *gin.Context, apiKey *service.APIKey, cache *service.BillingCacheService) error {
 	if apiKey == nil || apiKey.Group == nil || !apiKey.Group.IsCarpoolType() {
-		return true
+		return nil
 	}
 	if snapshot, ok := service.CarpoolBillingSnapshotFromContext(c.Request.Context()); ok {
 		if state := carpoolHTTPState(c); state != nil && state.snapshot == nil {
 			copySnapshot := *snapshot
 			state.snapshot = &copySnapshot
 		}
-		return true
+		return nil
 	}
-	if h == nil || h.billingCacheService == nil || h.billingCacheService.CarpoolGatewayBilling() == nil {
-		response.ErrorFrom(c, service.ErrCarpoolBillingUnavailable)
-		return false
+	if cache == nil || cache.CarpoolGatewayBilling() == nil {
+		return service.ErrCarpoolBillingUnavailable
 	}
-	snapshot, err := h.billingCacheService.CarpoolGatewayBilling().Admit(
+	snapshot, err := cache.CarpoolGatewayBilling().Admit(
 		c.Request.Context(), apiKey.UserID, apiKey.ID, apiKey.Group.ID,
 		service.NewCarpoolAdmissionRequestID(), timezone.Now(),
 	)
 	if err != nil {
-		response.ErrorFrom(c, err)
-		return false
+		return err
 	}
 	if snapshot == nil {
-		response.ErrorFrom(c, service.ErrCarpoolBillingUnavailable)
-		return false
+		return service.ErrCarpoolBillingUnavailable
 	}
 	c.Request = c.Request.WithContext(service.ContextWithCarpoolBillingSnapshot(c.Request.Context(), snapshot))
 	if state := carpoolHTTPState(c); state != nil {
 		copySnapshot := *snapshot
 		state.snapshot = &copySnapshot
 	}
-	return true
+	return nil
 }
 
 func (h *OpenAIGatewayHandler) recordCarpoolHTTPUsageResult(state *carpoolHTTPAdmissionState, ctx context.Context, err error, reason string) {
@@ -250,10 +255,16 @@ func (s *carpoolWSTurnAdmissionStore) drain() []*domain.CarpoolBillingSnapshot {
 }
 
 func (h *OpenAIGatewayHandler) markCarpoolUsageUnknown(ctx context.Context, snapshot *domain.CarpoolBillingSnapshot, reason string) {
-	if snapshot == nil || h == nil || h.billingCacheService == nil {
+	if h != nil {
+		markCarpoolUsageUnknown(ctx, h.billingCacheService, snapshot, reason)
+	}
+}
+
+func markCarpoolUsageUnknown(ctx context.Context, cache *service.BillingCacheService, snapshot *domain.CarpoolBillingSnapshot, reason string) {
+	if snapshot == nil || cache == nil {
 		return
 	}
-	billing := h.billingCacheService.CarpoolGatewayBilling()
+	billing := cache.CarpoolGatewayBilling()
 	if billing == nil {
 		return
 	}
@@ -269,5 +280,47 @@ func (h *OpenAIGatewayHandler) markCarpoolUsageUnknown(ctx context.Context, snap
 			zap.String("request_id", snapshot.RequestID),
 			zap.Error(err),
 		)
+	}
+}
+
+// GatewayHandler covers the Gemini native API and its compatibility endpoints.
+// Failover reuses one admission. The synchronous billing task marks completion
+// before the finalizer checks for a missing receipt.
+func (h *GatewayHandler) admitGeminiCarpool(c *gin.Context, key *service.APIKey, native bool) bool {
+	err := admitCarpoolHTTP(c, key, h.billingCacheService)
+	if err == nil {
+		return true
+	}
+	if native {
+		status, code, message, _ := billingErrorDetails(err)
+		googleErrorWithType(c, status, code, "", message)
+	} else {
+		response.ErrorFrom(c, err)
+	}
+	return false
+}
+
+func (h *GatewayHandler) finishGeminiCarpool(c *gin.Context) {
+	if _, ok := service.CarpoolBillingSnapshotFromContext(c.Request.Context()); !ok {
+		return
+	}
+	state := carpoolHTTPState(c)
+	if state == nil || state.snapshot == nil || state.usageDurable || state.reconcileMarked {
+		return
+	}
+	state.reconcileMarked = true
+	markCarpoolUsageUnknown(c.Request.Context(), h.billingCacheService, state.snapshot, "gemini request ended without durable known usage")
+}
+
+func geminiCarpoolReceipt(c *gin.Context) *carpoolHTTPAdmissionState {
+	if _, ok := service.CarpoolBillingSnapshotFromContext(c.Request.Context()); ok {
+		return carpoolHTTPState(c)
+	}
+	return nil
+}
+
+func (state *carpoolHTTPAdmissionState) recordResult(err error) {
+	if state != nil && err == nil {
+		state.usageDurable = true
 	}
 }

@@ -496,6 +496,7 @@ type CarpoolUserResetWindow struct {
 }
 
 type CarpoolUserDetails struct {
+	HasGemini   bool                   `json:"-"`
 	BillingMode string                 `json:"billing_mode"`
 	ServerNow   time.Time              `json:"server_now"`
 	Timezone    string                 `json:"timezone"`

@@ -264,8 +264,9 @@
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- Carpool Products -->
+      <div class="mx-auto max-w-[96rem]">
         <section id="plans" aria-labelledby="plans-title" class="mb-16">
           <div class="mb-10 text-center">
             <h2 id="plans-title" class="mb-3 text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">
@@ -276,7 +277,10 @@
             </p>
           </div>
 
-          <div class="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+          <div
+            class="mx-auto grid gap-6 sm:grid-cols-2"
+            :class="carpoolProducts.length === 4 ? 'max-w-3xl xl:max-w-none xl:grid-cols-4' : 'max-w-6xl lg:grid-cols-3'"
+          >
             <CarpoolProductCard
               v-for="product in carpoolProducts"
               :key="product.id"
@@ -330,7 +334,7 @@ import { useAuthStore, useAppStore } from '@/stores'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'
-import { DEFAULT_SITE_NAME } from '@/utils/branding'
+import { resolveSiteName, resolveSiteSubtitle } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import CarpoolProductCard from '@/components/home/CarpoolProductCard.vue'
 import { DEFAULT_CARPOOL_CONTACT } from '@/constants/carpoolProducts'
@@ -342,9 +346,17 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 
 // Site settings - directly from appStore (already initialized from injected config)
-const siteName = computed(() => appStore.cachedPublicSettings?.site_name || appStore.siteName || DEFAULT_SITE_NAME)
+const siteName = computed(() => resolveSiteName(
+  appStore.cachedPublicSettings?.site_name || appStore.siteName,
+  'en',
+  t('common.siteName'),
+))
 const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
-const siteSubtitle = computed(() => appStore.cachedPublicSettings?.site_subtitle || 'AI API Gateway Platform')
+const siteSubtitle = computed(() => resolveSiteSubtitle(
+  appStore.cachedPublicSettings?.site_subtitle,
+  'en',
+  t('common.siteSubtitle'),
+))
 const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''))
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)

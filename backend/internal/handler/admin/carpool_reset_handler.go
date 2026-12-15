@@ -21,6 +21,10 @@ func (h *CarpoolResetHandler) Batches(c *gin.Context) {
 	if !ok {
 		return
 	}
+	if scopeID == nil {
+		id := domain.CarpoolScope(c.Request.Context())
+		scopeID = &id
+	}
 	items, total, err := h.service.ListBatches(c.Request.Context(), domain.CarpoolResetBatchFilters{
 		Page: page, PageSize: pageSize, ScopeID: scopeID, Status: c.Query("status"),
 	})

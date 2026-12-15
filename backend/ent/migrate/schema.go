@@ -845,6 +845,7 @@ var (
 	// CarpoolPlansColumns holds the columns for the "carpool_plans" table.
 	CarpoolPlansColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "scope_id", Type: field.TypeInt64, Default: 1},
 		{Name: "code", Type: field.TypeString, Size: 32},
 		{Name: "name", Type: field.TypeString, Size: 100},
 		{Name: "list_price_cny", Type: field.TypeFloat64, SchemaType: map[string]string{"postgres": "numeric(20,2)"}},
@@ -865,14 +866,14 @@ var (
 		PrimaryKey: []*schema.Column{CarpoolPlansColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "carpoolplan_code_version",
+				Name:    "carpoolplan_scope_id_code_version",
 				Unique:  true,
-				Columns: []*schema.Column{CarpoolPlansColumns[1], CarpoolPlansColumns[10]},
+				Columns: []*schema.Column{CarpoolPlansColumns[1], CarpoolPlansColumns[2], CarpoolPlansColumns[11]},
 			},
 			{
 				Name:    "carpoolplan_enabled",
 				Unique:  false,
-				Columns: []*schema.Column{CarpoolPlansColumns[9]},
+				Columns: []*schema.Column{CarpoolPlansColumns[10]},
 			},
 		},
 	}

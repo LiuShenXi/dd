@@ -1,7 +1,7 @@
 export default {
   productConfig: {
     title: 'Product Config',
-    description: 'Configure price, quota and homepage display for GPT Carpool and Claude Weekly',
+    description: 'Configure price, quota and homepage display for GPT Carpool, Gemini Carpool and Claude Weekly',
     realConfigNotice: 'These are the real plans. After saving, new and renewed memberships, the homepage cards and carpool management all use the new price, quota and rate. Existing memberships keep the snapshot taken when they were opened.',
     loadFailed: 'Failed to load product config',
     showOnHome: 'Show on home',

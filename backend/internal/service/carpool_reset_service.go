@@ -99,9 +99,9 @@ func (s *CarpoolResetService) RegisterQualification(ctx context.Context, actorID
 	input.SourceEventKey = strings.TrimSpace(input.SourceEventKey)
 	input.Reason = strings.TrimSpace(input.Reason)
 	if input.ScopeID == 0 {
-		input.ScopeID = domain.CarpoolGlobalScopeID
+		input.ScopeID = domain.CarpoolScope(ctx)
 	}
-	if actorID <= 0 || input.ScopeID != domain.CarpoolGlobalScopeID || !input.Confirmed || input.SourceEventKey == "" || input.Reason == "" || strings.TrimSpace(key) == "" {
+	if actorID <= 0 || !domain.ValidCarpoolScope(input.ScopeID) || input.ScopeID != domain.CarpoolScope(ctx) || !input.Confirmed || input.SourceEventKey == "" || input.Reason == "" || strings.TrimSpace(key) == "" {
 		return nil, ErrCarpoolResetInvalid
 	}
 	fingerprint, err := carpoolFingerprint("reset_qualification", actorID, input.ScopeID, input)
@@ -116,7 +116,7 @@ func (s *CarpoolResetService) Schedule(ctx context.Context, batchID, actorID int
 	if batchID <= 0 || actorID <= 0 || input.Reason == "" || strings.TrimSpace(key) == "" {
 		return nil, ErrCarpoolResetInvalid
 	}
-	fingerprint, err := carpoolFingerprint("reset_schedule", actorID, batchID, input)
+	fingerprint, err := scopedCarpoolFingerprint(ctx, "reset_schedule", actorID, batchID, input)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +127,7 @@ func (s *CarpoolResetService) Execute(ctx context.Context, batchID, actorID int6
 	if batchID <= 0 || actorID <= 0 || strings.TrimSpace(key) == "" {
 		return nil, ErrCarpoolResetInvalid
 	}
-	fingerprint, err := carpoolFingerprint("reset_execute", actorID, batchID, struct{}{})
+	fingerprint, err := scopedCarpoolFingerprint(ctx, "reset_execute", actorID, batchID, struct{}{})
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (s *CarpoolResetService) Execute(ctx context.Context, batchID, actorID int6
 }
 
 func (s *CarpoolResetService) OfficialReset(ctx context.Context, actorID int64, input CarpoolOfficialResetInput, key string) (*domain.CarpoolResetBatch, error) {
-	if actorID <= 0 || input.ScopeID != domain.CarpoolGlobalScopeID || !input.Confirmed || strings.TrimSpace(key) == "" {
+	if actorID <= 0 || !domain.ValidCarpoolScope(input.ScopeID) || input.ScopeID != domain.CarpoolScope(ctx) || !input.Confirmed || strings.TrimSpace(key) == "" {
 		return nil, ErrCarpoolResetInvalid
 	}
 	fingerprint, err := carpoolFingerprint("reset_official", actorID, input.ScopeID, input)

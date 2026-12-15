@@ -20,6 +20,7 @@ export interface HomeCarpoolTier {
 }
 
 export interface HomeProducts {
+  gemini_carpool?: HomeProducts['gpt_carpool']
   gpt_carpool: {
     enabled: boolean
     status: HomeProductStatus
@@ -42,6 +43,7 @@ export interface HomeProducts {
 }
 
 export interface HomeProductsSettings {
+  gemini_carpool: HomeProductsSettings['gpt_carpool']
   gpt_carpool: {
     enabled: boolean
     status: HomeProductStatus

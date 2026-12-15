@@ -48,6 +48,7 @@ export interface CarpoolResetWindow {
 }
 
 export interface CarpoolDetails {
+  gemini?: CarpoolDetails
   billing_mode?: 'carpool' | 'standard'
   server_now: string
   timezone: 'Asia/Shanghai' | string

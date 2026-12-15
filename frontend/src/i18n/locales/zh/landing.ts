@@ -87,7 +87,7 @@ export default {
       claudeWeekly: {
         mark: 'C',
         name: 'Claude 周卡',
-        tagline: 'Kiro Claude 号池，支持 Opus 5.5',
+        tagline: 'Kiro Claude，支持 Opus 5.5',
         priceUnit: '/ 周',
         highlight: '${quota} 额度 · {rate} 倍率',
         highlightPending: '价格加载中',
@@ -97,6 +97,21 @@ export default {
           models: '支持 Opus 5.5，不含 Fable 模型',
           rate: '{rate} 倍率计费，无缓存',
           tokens: '按 Kiro 计费折算，可用 Token 数因使用方式而异'
+        }
+      },
+      gemini: {
+        mark: '✦',
+        name: 'Gemini 拼车',
+        tagline: 'Gemini 号池，独立周额度',
+        priceUnit: '起 / 28 天',
+        highlight: '每周最高 ${quota} 额度',
+        highlightPending: '价格加载中',
+        rules: {
+          term: '会员有效期 {days} 天，开通即发放首周额度',
+          refill: '每 {cycle} 天自然补满一次额度',
+          boost: '每期含 {boosts} 次加油，每次加当周额度的 {percent}%',
+          independent: '与 GPT 拼车分别计费，额度互不占用',
+          noCarry: '当期未用完的额度不结转'
         }
       },
       claudeMonthly: {

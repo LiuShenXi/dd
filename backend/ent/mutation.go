@@ -21483,6 +21483,8 @@ type CarpoolPlanMutation struct {
 	op                  Op
 	typ                 string
 	id                  *int64
+	scope_id            *int64
+	addscope_id         *int64
 	code                *string
 	name                *string
 	list_price_cny      *float64
@@ -21604,6 +21606,62 @@ func (m *CarpoolPlanMutation) IDs(ctx context.Context) ([]int64, error) {
 	default:
 		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
 	}
+}
+
+// SetScopeID sets the "scope_id" field.
+func (m *CarpoolPlanMutation) SetScopeID(i int64) {
+	m.scope_id = &i
+	m.addscope_id = nil
+}
+
+// ScopeID returns the value of the "scope_id" field in the mutation.
+func (m *CarpoolPlanMutation) ScopeID() (r int64, exists bool) {
+	v := m.scope_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldScopeID returns the old "scope_id" field's value of the CarpoolPlan entity.
+// If the CarpoolPlan object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CarpoolPlanMutation) OldScopeID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldScopeID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldScopeID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldScopeID: %w", err)
+	}
+	return oldValue.ScopeID, nil
+}
+
+// AddScopeID adds i to the "scope_id" field.
+func (m *CarpoolPlanMutation) AddScopeID(i int64) {
+	if m.addscope_id != nil {
+		*m.addscope_id += i
+	} else {
+		m.addscope_id = &i
+	}
+}
+
+// AddedScopeID returns the value that was added to the "scope_id" field in this mutation.
+func (m *CarpoolPlanMutation) AddedScopeID() (r int64, exists bool) {
+	v := m.addscope_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetScopeID resets all changes to the "scope_id" field.
+func (m *CarpoolPlanMutation) ResetScopeID() {
+	m.scope_id = nil
+	m.addscope_id = nil
 }
 
 // SetCode sets the "code" field.
@@ -22212,7 +22270,10 @@ func (m *CarpoolPlanMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CarpoolPlanMutation) Fields() []string {
-	fields := make([]string, 0, 12)
+	fields := make([]string, 0, 13)
+	if m.scope_id != nil {
+		fields = append(fields, carpoolplan.FieldScopeID)
+	}
 	if m.code != nil {
 		fields = append(fields, carpoolplan.FieldCode)
 	}
@@ -22257,6 +22318,8 @@ func (m *CarpoolPlanMutation) Fields() []string {
 // schema.
 func (m *CarpoolPlanMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case carpoolplan.FieldScopeID:
+		return m.ScopeID()
 	case carpoolplan.FieldCode:
 		return m.Code()
 	case carpoolplan.FieldName:
@@ -22290,6 +22353,8 @@ func (m *CarpoolPlanMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *CarpoolPlanMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case carpoolplan.FieldScopeID:
+		return m.OldScopeID(ctx)
 	case carpoolplan.FieldCode:
 		return m.OldCode(ctx)
 	case carpoolplan.FieldName:
@@ -22323,6 +22388,13 @@ func (m *CarpoolPlanMutation) OldField(ctx context.Context, name string) (ent.Va
 // type.
 func (m *CarpoolPlanMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case carpoolplan.FieldScopeID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetScopeID(v)
+		return nil
 	case carpoolplan.FieldCode:
 		v, ok := value.(string)
 		if !ok {
@@ -22415,6 +22487,9 @@ func (m *CarpoolPlanMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *CarpoolPlanMutation) AddedFields() []string {
 	var fields []string
+	if m.addscope_id != nil {
+		fields = append(fields, carpoolplan.FieldScopeID)
+	}
 	if m.addlist_price_cny != nil {
 		fields = append(fields, carpoolplan.FieldListPriceCny)
 	}
@@ -22444,6 +22519,8 @@ func (m *CarpoolPlanMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *CarpoolPlanMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case carpoolplan.FieldScopeID:
+		return m.AddedScopeID()
 	case carpoolplan.FieldListPriceCny:
 		return m.AddedListPriceCny()
 	case carpoolplan.FieldWeeklyQuotaUsd:
@@ -22467,6 +22544,13 @@ func (m *CarpoolPlanMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *CarpoolPlanMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case carpoolplan.FieldScopeID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddScopeID(v)
+		return nil
 	case carpoolplan.FieldListPriceCny:
 		v, ok := value.(float64)
 		if !ok {
@@ -22543,6 +22627,9 @@ func (m *CarpoolPlanMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *CarpoolPlanMutation) ResetField(name string) error {
 	switch name {
+	case carpoolplan.FieldScopeID:
+		m.ResetScopeID()
+		return nil
 	case carpoolplan.FieldCode:
 		m.ResetCode()
 		return nil

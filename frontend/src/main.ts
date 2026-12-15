@@ -39,18 +39,18 @@ async function bootstrap() {
   const pinia = createPinia()
   app.use(pinia)
 
-  // Initialize settings from injected config BEFORE mounting (prevents flash)
-  // This must happen after pinia is installed but before router and i18n
+  await initI18n()
+
+  // Initialize settings from injected config BEFORE mounting (prevents flash).
+  // Load the selected language first so localized branding is available here.
   const appStore = useAppStore()
   appStore.initFromInjectedConfig()
 
-  // Set document title immediately after config is loaded
+  // Set document title immediately after config and language are loaded.
   if (appStore.siteName) {
     document.title = `${appStore.siteName} - AI API Gateway`
   }
   updateFavicon(appStore.siteLogo)
-
-  await initI18n()
 
   app.use(router)
   app.use(i18n)

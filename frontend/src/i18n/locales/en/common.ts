@@ -1,5 +1,7 @@
 export default {
   common: {
+    siteName: 'Sea Train',
+    siteSubtitle: 'Subscription to API Conversion Platform',
     loading: 'Loading...',
     submitting: 'Submitting...',
     justNow: 'just now',
@@ -197,7 +199,8 @@ export default {
     github: 'GitHub',
     mySubscriptions: 'My Subscriptions',
     carpoolDetails: 'Carpool Details',
-    carpoolManagement: 'Carpool Management',
+    carpoolManagement: 'GPT Carpool Management',
+    geminiCarpoolManagement: 'Gemini Carpool Management',
     productConfig: 'Product Config',
     buySubscription: 'Recharge / Subscription',
     recharge: 'Recharge',

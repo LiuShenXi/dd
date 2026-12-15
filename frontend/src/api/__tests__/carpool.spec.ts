@@ -29,4 +29,15 @@ describe('carpool user API', () => {
       headers: { 'Idempotency-Key': 'stable-key' },
     })
   })
+
+  it('queries and claims only Gemini boosts when Gemini is selected', async () => {
+    get.mockResolvedValue({ data: { eligible: true } })
+    post.mockResolvedValue({ data: { remaining: 1 } })
+    await carpoolAPI.getBoosts(true)
+    await carpoolAPI.claimBoost('gemini-key', true)
+    expect(get).toHaveBeenCalledWith('/user/carpool/boosts?scope_id=2')
+    expect(post).toHaveBeenCalledWith('/user/carpool/boosts?scope_id=2', {}, {
+      headers: { 'Idempotency-Key': 'gemini-key' },
+    })
+  })
 })

@@ -61,7 +61,7 @@ func (r *CarpoolRepository) ReconcileBillingException(
 	// Read immutable relationship fields without a row lock so the required
 	// lock order remains usage dedup -> cycle -> billing receipt.
 	var snapshot domain.CarpoolBillingSnapshot
-	err = tx.QueryRowContext(ctx, `SELECT id,request_id,user_id,api_key_id,group_id,term_id,cycle_id,admitted_at FROM carpool_billing_requests WHERE id=$1`, billingRequestID).Scan(
+	err = tx.QueryRowContext(ctx, `SELECT id,request_id,user_id,api_key_id,group_id,term_id,cycle_id,admitted_at FROM carpool_billing_requests WHERE id=$1 AND term_id IN (SELECT id FROM carpool_terms WHERE scope_id=$2)`, billingRequestID, domain.CarpoolScope(ctx)).Scan(
 		&snapshot.BillingRequestID, &snapshot.RequestID, &snapshot.UserID, &snapshot.APIKeyID,
 		&snapshot.GroupID, &snapshot.TermID, &snapshot.CycleID, &snapshot.AdmittedAt,
 	)

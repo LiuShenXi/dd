@@ -31,8 +31,8 @@ func (r *CarpoolResetRepository) UserResetWindow(ctx context.Context, userID int
 	var scopeID int64
 	if err := r.db.QueryRowContext(ctx, `
 		SELECT scope_id FROM carpool_terms
-		WHERE user_id=$1 AND status IN ('pending','active') AND expires_at>$2
-		ORDER BY CASE WHEN starts_at<=$2 THEN 0 ELSE 1 END,starts_at,id LIMIT 1`, userID, now).Scan(&scopeID); err != nil {
+		WHERE user_id=$1 AND status IN ('pending','active') AND expires_at>$2 AND scope_id=$3
+		ORDER BY CASE WHEN starts_at<=$2 THEN 0 ELSE 1 END,starts_at,id LIMIT 1`, userID, now, domain.CarpoolScope(ctx)).Scan(&scopeID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return window, nil
 		}

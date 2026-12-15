@@ -103,6 +103,31 @@ describe('UserDashboardStats carpool boost', () => {
     wrapper.unmount()
   })
 
+  it('shows and claims the selected product’s boosts and clears its badge on switching back', async () => {
+    const dual = { ...activeDetails, gemini: { ...activeDetails, quota: { available_usd: '275' } } }
+    useCarpoolStore().details = dual
+    api.getDetails.mockResolvedValue(dual)
+    api.getBoosts.mockImplementation(async (gemini = false) => gemini
+      ? { ...unavailable, eligible: true, remaining: 2, unavailable_reason: null, latest_grant: { count: 2, granted_at: '2026-12-14T02:35:11Z' } }
+      : unavailable)
+    const wrapper = mountStats()
+    await flushPromises()
+    const badge = '[data-testid="carpool-latest-grant"]'
+    expect(wrapper.find(badge).exists()).toBe(false)
+    await wrapper.findAll('button').find((button) => button.text() === 'Gemini')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get(badge).text()).toBe('+2 · 12/14 10:35')
+    expect(wrapper.get('[data-testid="dashboard-funding-amount"]').text()).toBe('$275.00')
+    await wrapper.get('[data-testid="carpool-boost-action"]').trigger('click')
+    await flushPromises()
+    expect(api.claimBoost).toHaveBeenCalledWith(expect.any(String), true)
+    await wrapper.findAll('button').find((button) => button.text() === 'GPT')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find(badge).exists()).toBe(false)
+    expect(wrapper.get('[data-testid="dashboard-funding-amount"]').text()).toBe('$838.00')
+    wrapper.unmount()
+  })
+
   it('updates the grant on a refresh and clears it when the next response has no grant', async () => {
     const status = { ...unavailable, eligible: true, remaining: 2, unavailable_reason: null }
     api.getBoosts.mockResolvedValueOnce(status)

@@ -17,6 +17,8 @@ type CarpoolPlan struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int64 `json:"id,omitempty"`
+	// ScopeID holds the value of the "scope_id" field.
+	ScopeID int64 `json:"scope_id,omitempty"`
 	// Code holds the value of the "code" field.
 	Code string `json:"code,omitempty"`
 	// Name holds the value of the "name" field.
@@ -53,7 +55,7 @@ func (*CarpoolPlan) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case carpoolplan.FieldListPriceCny, carpoolplan.FieldWeeklyQuotaUsd, carpoolplan.FieldBoostRatio:
 			values[i] = new(sql.NullFloat64)
-		case carpoolplan.FieldID, carpoolplan.FieldDurationDays, carpoolplan.FieldCycleDays, carpoolplan.FieldBoostCount, carpoolplan.FieldVersion:
+		case carpoolplan.FieldID, carpoolplan.FieldScopeID, carpoolplan.FieldDurationDays, carpoolplan.FieldCycleDays, carpoolplan.FieldBoostCount, carpoolplan.FieldVersion:
 			values[i] = new(sql.NullInt64)
 		case carpoolplan.FieldCode, carpoolplan.FieldName:
 			values[i] = new(sql.NullString)
@@ -80,6 +82,12 @@ func (_m *CarpoolPlan) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", value)
 			}
 			_m.ID = int64(value.Int64)
+		case carpoolplan.FieldScopeID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field scope_id", values[i])
+			} else if value.Valid {
+				_m.ScopeID = value.Int64
+			}
 		case carpoolplan.FieldCode:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field code", values[i])
@@ -188,6 +196,9 @@ func (_m *CarpoolPlan) String() string {
 	var builder strings.Builder
 	builder.WriteString("CarpoolPlan(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	builder.WriteString("scope_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ScopeID))
+	builder.WriteString(", ")
 	builder.WriteString("code=")
 	builder.WriteString(_m.Code)
 	builder.WriteString(", ")

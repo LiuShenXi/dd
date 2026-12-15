@@ -766,48 +766,52 @@ func init() {
 	carpoolpayment.DefaultRecordedAt = carpoolpaymentDescRecordedAt.Default.(func() time.Time)
 	carpoolplanFields := schema.CarpoolPlan{}.Fields()
 	_ = carpoolplanFields
+	// carpoolplanDescScopeID is the schema descriptor for scope_id field.
+	carpoolplanDescScopeID := carpoolplanFields[0].Descriptor()
+	// carpoolplan.DefaultScopeID holds the default value on creation for the scope_id field.
+	carpoolplan.DefaultScopeID = carpoolplanDescScopeID.Default.(int64)
 	// carpoolplanDescCode is the schema descriptor for code field.
-	carpoolplanDescCode := carpoolplanFields[0].Descriptor()
+	carpoolplanDescCode := carpoolplanFields[1].Descriptor()
 	// carpoolplan.CodeValidator is a validator for the "code" field. It is called by the builders before save.
 	carpoolplan.CodeValidator = carpoolplanDescCode.Validators[0].(func(string) error)
 	// carpoolplanDescName is the schema descriptor for name field.
-	carpoolplanDescName := carpoolplanFields[1].Descriptor()
+	carpoolplanDescName := carpoolplanFields[2].Descriptor()
 	// carpoolplan.NameValidator is a validator for the "name" field. It is called by the builders before save.
 	carpoolplan.NameValidator = carpoolplanDescName.Validators[0].(func(string) error)
 	// carpoolplanDescDurationDays is the schema descriptor for duration_days field.
-	carpoolplanDescDurationDays := carpoolplanFields[4].Descriptor()
+	carpoolplanDescDurationDays := carpoolplanFields[5].Descriptor()
 	// carpoolplan.DefaultDurationDays holds the default value on creation for the duration_days field.
 	carpoolplan.DefaultDurationDays = carpoolplanDescDurationDays.Default.(int)
 	// carpoolplanDescCycleDays is the schema descriptor for cycle_days field.
-	carpoolplanDescCycleDays := carpoolplanFields[5].Descriptor()
+	carpoolplanDescCycleDays := carpoolplanFields[6].Descriptor()
 	// carpoolplan.DefaultCycleDays holds the default value on creation for the cycle_days field.
 	carpoolplan.DefaultCycleDays = carpoolplanDescCycleDays.Default.(int)
 	// carpoolplanDescBoostRatio is the schema descriptor for boost_ratio field.
-	carpoolplanDescBoostRatio := carpoolplanFields[6].Descriptor()
+	carpoolplanDescBoostRatio := carpoolplanFields[7].Descriptor()
 	// carpoolplan.DefaultBoostRatio holds the default value on creation for the boost_ratio field.
 	carpoolplan.DefaultBoostRatio = carpoolplanDescBoostRatio.Default.(float64)
 	// carpoolplan.BoostRatioValidator is a validator for the "boost_ratio" field. It is called by the builders before save.
 	carpoolplan.BoostRatioValidator = carpoolplanDescBoostRatio.Validators[0].(func(float64) error)
 	// carpoolplanDescBoostCount is the schema descriptor for boost_count field.
-	carpoolplanDescBoostCount := carpoolplanFields[7].Descriptor()
+	carpoolplanDescBoostCount := carpoolplanFields[8].Descriptor()
 	// carpoolplan.DefaultBoostCount holds the default value on creation for the boost_count field.
 	carpoolplan.DefaultBoostCount = carpoolplanDescBoostCount.Default.(int)
 	// carpoolplan.BoostCountValidator is a validator for the "boost_count" field. It is called by the builders before save.
 	carpoolplan.BoostCountValidator = carpoolplanDescBoostCount.Validators[0].(func(int) error)
 	// carpoolplanDescEnabled is the schema descriptor for enabled field.
-	carpoolplanDescEnabled := carpoolplanFields[8].Descriptor()
+	carpoolplanDescEnabled := carpoolplanFields[9].Descriptor()
 	// carpoolplan.DefaultEnabled holds the default value on creation for the enabled field.
 	carpoolplan.DefaultEnabled = carpoolplanDescEnabled.Default.(bool)
 	// carpoolplanDescVersion is the schema descriptor for version field.
-	carpoolplanDescVersion := carpoolplanFields[9].Descriptor()
+	carpoolplanDescVersion := carpoolplanFields[10].Descriptor()
 	// carpoolplan.DefaultVersion holds the default value on creation for the version field.
 	carpoolplan.DefaultVersion = carpoolplanDescVersion.Default.(int)
 	// carpoolplanDescCreatedAt is the schema descriptor for created_at field.
-	carpoolplanDescCreatedAt := carpoolplanFields[10].Descriptor()
+	carpoolplanDescCreatedAt := carpoolplanFields[11].Descriptor()
 	// carpoolplan.DefaultCreatedAt holds the default value on creation for the created_at field.
 	carpoolplan.DefaultCreatedAt = carpoolplanDescCreatedAt.Default.(func() time.Time)
 	// carpoolplanDescUpdatedAt is the schema descriptor for updated_at field.
-	carpoolplanDescUpdatedAt := carpoolplanFields[11].Descriptor()
+	carpoolplanDescUpdatedAt := carpoolplanFields[12].Descriptor()
 	// carpoolplan.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	carpoolplan.DefaultUpdatedAt = carpoolplanDescUpdatedAt.Default.(func() time.Time)
 	// carpoolplan.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.

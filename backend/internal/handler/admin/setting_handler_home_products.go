@@ -20,7 +20,12 @@ func (h *SettingHandler) GetHomeProductsSettings(c *gin.Context) {
 // UpdateHomeProductsSettings 更新首页车次卡片配置
 // PUT /api/v1/admin/settings/home-products
 func (h *SettingHandler) UpdateHomeProductsSettings(c *gin.Context) {
-	var req service.HomeProductsSettings
+	// An older admin UI may omit the Gemini section.
+	current, err := h.settingService.GetHomeProductsSettings(c.Request.Context())
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	req := service.HomeProductsSettings{GeminiCarpool: current.GeminiCarpool}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return

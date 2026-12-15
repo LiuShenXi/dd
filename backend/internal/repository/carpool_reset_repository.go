@@ -207,6 +207,9 @@ func (r *CarpoolResetRepository) ScheduleResetBatch(ctx context.Context, batchID
 	if err = tx.QueryRowContext(ctx, `SELECT scope_id FROM carpool_reset_batches WHERE id=$1`, batchID).Scan(&scopeID); err != nil {
 		return nil, translateResetNotFound(err)
 	}
+	if !domain.MatchesCarpoolScope(ctx, scopeID) {
+		return nil, service.ErrCarpoolInvalidRelationship
+	}
 	lastSuccessful, pendingBatchID, err := lockResetScopeTx(ctx, tx, scopeID)
 	if err != nil {
 		return nil, err
