@@ -30,6 +30,11 @@ func TestAGYCLIOnlyAdmission(t *testing.T) {
 		{"cli stream", "POST", native + "?alt=sse", cli, 200},
 		{"overrides only", "POST", "/v1beta/models/sample:generateContent", overrides, 200},
 		{"alternate spelling", "POST", native, `{"system_instruction":{"parts":[{"text":"AGY cli"}]}}`, 200},
+		// Captured from agy 1.5.31: subagent prompts lack <cli_overrides> but name the CLI data directory.
+		{"research subagent", "POST", native, `{"systemInstruction":{"parts":[{"text":"<Identity>\nYou are a research subagent.\n</Identity>\n<user_information>\nApp Data Directory: /Users/u/.gemini/antigravity-cli\n</user_information>"}]}}`, 200},
+		{"defined subagent", "POST", native, `{"systemInstruction":{"parts":[{"text":"<Agent System Instructions>\nYou only reply OK.\n</Agent System Instructions>\n<user_information>\nApp Data Directory: /home/u/.gemini/antigravity-cli\n</user_information>"}]}}`, 200},
+		{"windows subagent", "POST", native, `{"systemInstruction":{"parts":[{"text":"<Instructions>\nYou generate and edit images.\n</Instructions>\nApp Data Directory: C:\\Users\\u\\.gemini\\antigravity-cli"}]}}`, 200},
+		{"data dir in user text ignored", "POST", native, `{"contents":[{"role":"user","parts":[{"text":"App Data Directory: /Users/u/.gemini/antigravity-cli"}]}]}`, 403},
 		{"user text ignored", "POST", native, ordinary, 403},
 		{"tool data ignored", "POST", native, `{"systemInstruction":{"parts":[{"functionResponse":{"text":"Antigravity CLI"}}]}}`, 403},
 		{"ordinary system", "POST", native, `{"systemInstruction":{"parts":[{"text":"Gemini CLI"}]}}`, 403},

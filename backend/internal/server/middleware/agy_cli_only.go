@@ -15,6 +15,9 @@ const agyCLIRequiredMessage = "当前 Gemini 分组仅支持 Google Antigravity 
 
 // A lightweight client hint, not proof of identity. Inspect only native system
 // instructions. User messages, tool results and shared SDK headers do not count.
+// Only agy's main agent (and its "self" subagent) carries <cli_overrides>; the
+// research, image-generator and define_subagent prompts do not, but every agy
+// agent prompt names the CLI's data directory (~/.gemini/antigravity-cli).
 func hasAGYCLIHint(body []byte) bool {
 	parts := gjson.GetBytes(body, "systemInstruction.parts")
 	if !parts.Exists() {
@@ -29,7 +32,8 @@ func hasAGYCLIHint(body []byte) bool {
 		if text.Type == gjson.String {
 			s := strings.ToLower(text.Str)
 			found = strings.Contains(s, "antigravity cli") ||
-				strings.Contains(s, "agy cli") || strings.Contains(s, "<cli_overrides>")
+				strings.Contains(s, "agy cli") || strings.Contains(s, "<cli_overrides>") ||
+				strings.Contains(s, "antigravity-cli")
 		}
 		return !found
 	})
