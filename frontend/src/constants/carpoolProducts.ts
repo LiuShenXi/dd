@@ -90,6 +90,14 @@ const BASE_PRODUCTS: CarpoolProduct[] = [
   }
 ]
 
+// 暂时不在首页展示的卡片。Claude 月卡尚未上线，第五张卡会单独换到第二行；
+// 上线时从这里移除即可恢复。
+const HIDDEN_PRODUCT_IDS: ReadonlySet<CarpoolProductId> = new Set(['claude-monthly'])
+
+function visible(product: CarpoolProduct): boolean {
+  return !HIDDEN_PRODUCT_IDS.has(product.id)
+}
+
 function num(value: string | number | null | undefined): number | null {
   if (value === null || value === undefined || value === '') return null
   const n = Number(value)
@@ -104,7 +112,7 @@ function plain(n: number): number {
 /** 将接口数据合并进卡片定义；data 为 null（加载中或失败）时返回待定卡片。 */
 export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[] {
   const [gptBase, geminiBase, dualBase, weeklyBase, monthly] = BASE_PRODUCTS
-  if (!data) return BASE_PRODUCTS.map((p) => ({ ...p }))
+  if (!data) return BASE_PRODUCTS.filter(visible).map((p) => ({ ...p }))
 
   const products: CarpoolProduct[] = []
 
@@ -159,7 +167,7 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
   }
 
   products.push({ ...monthly })
-  return products
+  return products.filter(visible)
 }
 
 export function findCarpoolProduct(products: CarpoolProduct[], id: string): CarpoolProduct | undefined {

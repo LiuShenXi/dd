@@ -37,7 +37,8 @@ function payload(overrides: Partial<HomeProducts> = {}): HomeProducts {
 
 describe('buildCarpoolProducts', () => {
   it('uses real plan prices and quotas', () => {
-    const [gpt, weekly, monthly] = buildCarpoolProducts(payload())
+    const products = buildCarpoolProducts(payload())
+    const [gpt, weekly] = products
     expect(gpt.priceCny).toBe(330)
     expect(gpt.tiers?.map((tier) => [tier.seats, tier.priceCny, tier.weeklyQuotaUsd])).toEqual([
       [4, 330, 500],
@@ -47,7 +48,7 @@ describe('buildCarpoolProducts', () => {
     expect(gpt.ruleParams).toEqual({ days: 28, cycle: 7, boosts: 2, percent: 10 })
     expect(weekly.priceCny).toBe(100)
     expect(weekly.highlight).toEqual({ quota: 150, rate: 0.2 })
-    expect(monthly.id).toBe('claude-monthly')
+    expect(products.map((p) => p.id)).toEqual(['gpt-carpool', 'claude-weekly'])
   })
 
   it('shows TBD when the weekly card has no linked plan and omits the removed Kiro tokens rule', () => {
@@ -67,20 +68,19 @@ describe('buildCarpoolProducts', () => {
 
   it('hides disabled products and falls back to TBD cards in exact order without data', () => {
     const ids = buildCarpoolProducts(payload({ gpt_carpool: { ...payload().gpt_carpool, enabled: false } })).map((p) => p.id)
-    expect(ids).toEqual(['claude-weekly', 'claude-monthly'])
+    expect(ids).toEqual(['claude-weekly'])
 
     const fallback = buildCarpoolProducts(null)
     expect(fallback.map((p) => p.id)).toEqual([
       'gpt-carpool',
       'gemini-carpool',
       'dual-carpool',
-      'claude-weekly',
-      'claude-monthly'
+      'claude-weekly'
     ])
     expect(fallback.every((p) => p.priceCny === null)).toBe(true)
   })
 
-  it('orders GPT, Gemini, Dual, Claude Weekly, and Claude Monthly and parses dual tiers', () => {
+  it('orders GPT, Gemini, Dual and Claude Weekly, hides Claude Monthly, and parses dual tiers', () => {
     const data = payload()
     const gemini = {
       ...data.gpt_carpool,
@@ -102,8 +102,7 @@ describe('buildCarpoolProducts', () => {
       'gpt-carpool',
       'gemini-carpool',
       'dual-carpool',
-      'claude-weekly',
-      'claude-monthly'
+      'claude-weekly'
     ])
     expect(products[0].priceCny).toBe(330)
     expect(products[1]).toMatchObject({ priceCny: 355, status: 'pilot', accent: 'gemini' })
@@ -137,7 +136,7 @@ describe('buildCarpoolProducts', () => {
     ])
     expect(
       buildCarpoolProducts({ ...data, gemini_carpool: { ...gemini, enabled: false }, dual_carpool: { ...dual, enabled: false } })
-    ).toHaveLength(3)
+    ).toHaveLength(2)
   })
 
   it('prefers admin-configured rules over defaults', () => {
