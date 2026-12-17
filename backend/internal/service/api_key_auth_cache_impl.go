@@ -14,7 +14,7 @@ import (
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 30 // Includes the Gemini AGY CLI client restriction.
+const apiKeyAuthSnapshotVersion = 31 // Includes Gemini & Dual carpool concurrency overrides.
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -362,6 +362,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			Balance:                       apiKey.User.Balance,
 			Concurrency:                   apiKey.User.Concurrency,
 			ClaudeSubscriptionConcurrency: cloneConcurrencyOverride(apiKey.User.ClaudeSubscriptionConcurrency),
+			GeminiCarpoolConcurrency:      cloneConcurrencyOverride(apiKey.User.GeminiCarpoolConcurrency),
+			DualCarpoolConcurrency:        cloneConcurrencyOverride(apiKey.User.DualCarpoolConcurrency),
 			AllowedGroups:                 apiKey.User.AllowedGroups,
 			Email:                         apiKey.User.Email,
 			Username:                      apiKey.User.Username,
@@ -478,6 +480,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			Balance:                       snapshot.User.Balance,
 			Concurrency:                   snapshot.User.Concurrency,
 			ClaudeSubscriptionConcurrency: cloneConcurrencyOverride(snapshot.User.ClaudeSubscriptionConcurrency),
+			GeminiCarpoolConcurrency:      cloneConcurrencyOverride(snapshot.User.GeminiCarpoolConcurrency),
+			DualCarpoolConcurrency:        cloneConcurrencyOverride(snapshot.User.DualCarpoolConcurrency),
 			AllowedGroups:                 snapshot.User.AllowedGroups,
 			Email:                         snapshot.User.Email,
 			Username:                      snapshot.User.Username,

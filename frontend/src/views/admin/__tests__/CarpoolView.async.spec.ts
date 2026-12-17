@@ -14,9 +14,10 @@ const api = vi.hoisted(() => ({
   listResetBatches: vi.fn(), listResetObservations: vi.fn(), listPayments: vi.fn(), addPayment: vi.fn(),
   renewTerm: vi.fn(), grantBoosts: vi.fn(), terminateTerm: vi.fn(), adjustCycle: vi.fn(), reconcileBillingException: vi.fn(),
   registerResetQualification: vi.fn(), scheduleResetBatch: vi.fn(), createPlanVersion: vi.fn(),
-  executeOfficialReset: vi.fn(),
+  executeOfficialReset: vi.fn(), updateUserConcurrency: vi.fn(),
 }))
-const geminiAPI = vi.hoisted(() => ({ listPlans: vi.fn(), listTerms: vi.fn(), grantBoosts: vi.fn() }))
+const geminiAPI = vi.hoisted(() => ({ listPlans: vi.fn(), listTerms: vi.fn(), grantBoosts: vi.fn(), updateUserConcurrency: vi.fn() }))
+const routeQuery = vi.hoisted(() => ({ value: {} as Record<string, string> }))
 const showSuccess = vi.hoisted(() => vi.fn())
 const listUsers = vi.hoisted(() => vi.fn())
 const i18nTranslations = vi.hoisted(() => new Map<string, string>())
@@ -27,7 +28,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string, values: Record<string, unknown> = {}) => (i18nTranslations.get(key) ?? key).replace(/\{(\w+)\}/g, (match, name: string) => name in values ? String(values[name]) : match) }),
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ query: routeQuery.value }) }))
 
 const plan: CarpoolPlan = {
   plan_id: 3, code: 'four-seat', name: 'Four-seat', version: 1, list_price_cny: '330.00', weekly_quota_usd: '550.00000000',
@@ -74,6 +75,7 @@ async function mountResetsView() {
 describe('CarpoolView async identity guards', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    routeQuery.value = {}
     // Keep the browser locale deterministic across Windows and Linux runners.
     vi.spyOn(Intl, 'DateTimeFormat').mockImplementation((locales, options) => new SystemDateTimeFormat(locales ?? 'en-US', options))
     i18nTranslations.clear()
@@ -90,6 +92,8 @@ describe('CarpoolView async identity guards', () => {
     api.renewTerm.mockResolvedValue({})
     api.terminateTerm.mockResolvedValue({})
     api.executeOfficialReset.mockResolvedValue({ id: 9, target_count: 3 })
+    api.updateUserConcurrency.mockResolvedValue({ user_id: 101, scope_id: 1, concurrency: 2 })
+    geminiAPI.updateUserConcurrency.mockResolvedValue({ user_id: 101, scope_id: 2, concurrency: 3 })
   })
 
   it('cancels an official reset without mutation', async () => {
@@ -500,6 +504,8 @@ describe('CarpoolView async identity guards', () => {
     expect(boostCount.attributes('disabled')).toBeUndefined()
     expect((boostCount.element as HTMLInputElement).value).toBe('3')
     await boostCount.setValue('2')
+    const defaultConcurrency = wrapper.get('[data-testid="plan-default-concurrency"]')
+    await defaultConcurrency.setValue('4')
     await wrapper.get('.dialog form').trigger('submit')
     await flushPromises()
 
@@ -509,8 +515,81 @@ describe('CarpoolView async identity guards', () => {
       weekly_quota_usd: '550.00000000',
       boost_ratio: '0.10000000',
       boost_count: 2,
+      default_concurrency: 4,
       enabled: true,
     }, expect.any(String))
+  })
+
+  it('reads initial user_id query param and displays concurrency column and dual badge', async () => {
+    routeQuery.value = { user_id: '101' }
+    api.listTerms.mockResolvedValue({
+      items: [
+        { ...term(1, 101), user_concurrency: 0, dual_term_id: 77 },
+        { ...term(2, 102), user_concurrency: 3, dual_term_id: null },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+    })
+    const wrapper = await mountTermsView()
+    expect(api.listTerms).toHaveBeenCalledWith({ page: 1, page_size: 20, user_id: 101, status: undefined })
+    const cells = wrapper.findAll('[data-testid="carpool-term-concurrency"]')
+    expect(cells[0].text()).toBe('admin.carpool.concurrency.unlimited')
+    expect(cells[1].text()).toBe('3')
+    expect(wrapper.findAll('[data-testid="carpool-dual-badge"]')).toHaveLength(1)
+  })
+
+  it('edits user concurrency for GPT (>=0) and Gemini (>=1) and guards stale modal responses', async () => {
+    api.listTerms.mockResolvedValue({
+      items: [
+        { ...term(1, 101), user_concurrency: 2 },
+        { ...term(2, 102), user_concurrency: 4 },
+      ],
+      total: 2,
+      page: 1,
+      page_size: 20,
+    })
+    let rejectFirst!: (reason: unknown) => void
+    api.updateUserConcurrency
+      .mockReturnValueOnce(new Promise((_resolve, reject) => { rejectFirst = reject }))
+      .mockResolvedValueOnce({ user_id: 102, scope_id: 1, concurrency: 0 })
+
+    const wrapper = await mountTermsView()
+    const editButtons = wrapper.findAll('[data-testid="carpool-edit-concurrency"]')
+    await editButtons[0].trigger('click')
+    await wrapper.get('[data-testid="carpool-concurrency-input"]').setValue('5')
+    await wrapper.get('[data-testid="carpool-concurrency-form"]').trigger('submit')
+
+    // Switch to second row while first request is still in flight
+    await editButtons[1].trigger('click')
+    rejectFirst(new Error('stale concurrency failure'))
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="carpool-concurrency-form"]').exists()).toBe(true)
+
+    // GPT allows 0 (unlimited)
+    await wrapper.get('[data-testid="carpool-concurrency-input"]').setValue('0')
+    await wrapper.get('[data-testid="carpool-concurrency-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.updateUserConcurrency).toHaveBeenLastCalledWith(102, 0)
+    expect(showSuccess).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="carpool-concurrency-form"]').exists()).toBe(false)
+
+    // Gemini rejects 0 and accepts >= 1
+    geminiAPI.listPlans.mockResolvedValue([plan])
+    geminiAPI.listTerms.mockResolvedValue({ items: [{ ...term(12, 201), scope_id: 2, user_concurrency: 2 }], total: 1 })
+    const geminiWrapper = mount(CarpoolView, { props: { gemini: true }, global: { stubs } })
+    await flushPromises()
+    await geminiWrapper.get('[data-testid="carpool-edit-concurrency"]').trigger('click')
+    await geminiWrapper.get('[data-testid="carpool-concurrency-input"]').setValue('0')
+    expect(geminiWrapper.get('[data-testid="carpool-concurrency-form"] button[type="submit"]').attributes('disabled')).toBeDefined()
+    await geminiWrapper.get('[data-testid="carpool-concurrency-form"]').trigger('submit')
+    expect(geminiAPI.updateUserConcurrency).not.toHaveBeenCalled()
+
+    await geminiWrapper.get('[data-testid="carpool-concurrency-input"]').setValue('4')
+    await geminiWrapper.get('[data-testid="carpool-concurrency-form"]').trigger('submit')
+    await flushPromises()
+    expect(geminiAPI.updateUserConcurrency).toHaveBeenCalledWith(201, 4)
   })
 
   it('localizes known reset values while preserving unknown values and administrator text', async () => {

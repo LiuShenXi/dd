@@ -279,7 +279,7 @@
 
           <div
             class="mx-auto grid gap-6 sm:grid-cols-2"
-            :class="carpoolProducts.length === 4 ? 'max-w-3xl xl:max-w-none xl:grid-cols-4' : 'max-w-6xl lg:grid-cols-3'"
+            :class="carpoolProducts.length >= 4 ? 'max-w-3xl lg:max-w-6xl lg:grid-cols-3 xl:max-w-none xl:grid-cols-4' : 'max-w-6xl lg:grid-cols-3'"
           >
             <CarpoolProductCard
               v-for="product in carpoolProducts"

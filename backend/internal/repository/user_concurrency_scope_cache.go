@@ -76,11 +76,18 @@ return {status,redis.call('ZCARD',active),redis.call('ZCARD',waiting),now,expiry
 `)
 
 func userScopeKeys(scope service.UserConcurrencyScope, userID int64) ([]string, error) {
-	if scope != service.UserConcurrencyClaudeSubscription || userID <= 0 {
+	if userID <= 0 {
 		return nil, service.ErrTermConcurrencyUnavailable
 	}
-	base := fmt.Sprintf("concurrency:scope:{claude_subscription:user:%d}", userID)
-	return []string{base + ":active", base + ":waiting", base + ":released"}, nil
+	switch scope {
+	case service.UserConcurrencyClaudeSubscription,
+		service.UserConcurrencyGeminiCarpool,
+		service.UserConcurrencyDualCarpool:
+		base := fmt.Sprintf("concurrency:scope:{%s:user:%d}", scope, userID)
+		return []string{base + ":active", base + ":waiting", base + ":released"}, nil
+	default:
+		return nil, service.ErrTermConcurrencyUnavailable
+	}
 }
 
 func (c *concurrencyCache) scopedRedisClient() *redis.Client {
@@ -142,7 +149,7 @@ func (c *concurrencyCache) runUserScope(ctx context.Context, op string, in servi
 				return bad, service.ErrTermConcurrencyUnavailable
 			}
 		}
-		if (op == "acquire" || op == "enqueue" || op == "promote") && !service.ValidClaudeSubscriptionConcurrency(in.Limit) {
+		if (op == "acquire" || op == "enqueue" || op == "promote") && !service.ValidScopedConcurrency(in.Limit) {
 			return bad, service.ErrTermConcurrencyNotConfigured
 		}
 		if (op == "renew" || op == "release") && in.Kind != service.UserScopeActive && in.Kind != service.UserScopeWaiting {

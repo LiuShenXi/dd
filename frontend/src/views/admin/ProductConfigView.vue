@@ -16,7 +16,7 @@
       </div>
 
       <template v-else>
-        <!-- GPT and Gemini use the same editor with independent plan versions. -->
+        <!-- GPT, Gemini, and Dual use the same editor with independent plan versions. -->
         <section
           v-for="pool in pools" :key="pool.id"
           class="card p-6"
@@ -26,9 +26,12 @@
           <header class="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 :id="`pc-${pool.id}-title`" class="text-lg font-semibold text-gray-900 dark:text-white">
-                <span v-if="pool.id === 'gemini'" aria-hidden="true" class="text-blue-500">✦ </span>{{ t(`home.products.${pool.id}.name`) }}
+                <span v-if="pool.id === 'gemini'" aria-hidden="true" class="text-blue-500">✦ </span>
+                <span v-else-if="pool.id === 'dual'" aria-hidden="true" class="text-indigo-500">G+✦ </span>{{ t(`home.products.${pool.id}.name`) }}
               </h2>
-              <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('admin.productConfig.gptHint') }}</p>
+              <p class="text-sm text-gray-500 dark:text-dark-400">
+                {{ pool.id === 'dual' ? t('admin.productConfig.dualHint') : t('admin.productConfig.gptHint') }}
+              </p>
             </div>
             <div class="flex items-center gap-4">
               <ToggleSwitch
@@ -46,12 +49,15 @@
           </header>
 
           <div class="overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700">
-            <table class="w-full min-w-[720px] text-left text-sm">
+            <table class="w-full min-w-[840px] text-left text-sm">
               <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900/60 dark:text-dark-400">
                 <tr>
                   <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.tier') }}</th>
                   <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.priceCny') }}</th>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.weeklyQuotaUsd') }}</th>
+                  <th scope="col" class="px-3 py-2 font-medium">
+                    {{ pool.id === 'dual' ? t('admin.productConfig.weeklyQuotaPerSideUsd') : t('admin.productConfig.weeklyQuotaUsd') }}
+                  </th>
+                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.defaultConcurrency') }}</th>
                   <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.boost') }}</th>
                   <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.onSale') }}</th>
                   <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.version') }}</th>
@@ -59,7 +65,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-                <tr v-for="row in carpoolRows[pool.id]" :key="row.plan.plan_id" :data-testid="`pc-tier-${pool.id === 'gemini' ? 'gemini-' : ''}${row.plan.code}`">
+                <tr v-for="row in carpoolRows[pool.id]" :key="row.plan.plan_id" :data-testid="`pc-tier-${pool.id === 'gpt' ? '' : `${pool.id}-`}${row.plan.code}`">
                   <td class="px-3 py-2">
                     <div class="font-medium text-gray-900 dark:text-white">{{ tierLabel(row.plan) }}</div>
                     <div class="font-mono text-xs text-gray-400">{{ row.plan.code }}</div>
@@ -68,7 +74,18 @@
                     <input v-model="row.form.list_price_cny" type="text" inputmode="decimal" class="input w-28" :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.priceCny')}`" />
                   </td>
                   <td class="px-3 py-2">
-                    <input v-model="row.form.weekly_quota_usd" type="text" inputmode="decimal" class="input w-28" :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.weeklyQuotaUsd')}`" />
+                    <input v-model="row.form.weekly_quota_usd" type="text" inputmode="decimal" class="input w-28" :aria-label="`${tierLabel(row.plan)} ${pool.id === 'dual' ? t('admin.productConfig.weeklyQuotaPerSideUsd') : t('admin.productConfig.weeklyQuotaUsd')}`" />
+                  </td>
+                  <td class="px-3 py-2">
+                    <input
+                      v-model.number="row.form.default_concurrency"
+                      type="number"
+                      min="1"
+                      step="1"
+                      class="input w-20"
+                      :data-testid="`pc-concurrency-${pool.id}-${row.plan.code}`"
+                      :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.defaultConcurrency')}`"
+                    />
                   </td>
                   <td class="px-3 py-2">
                     <div class="flex items-center gap-1">
@@ -86,7 +103,7 @@
                     <button
                       type="button"
                       class="btn btn-primary btn-sm"
-                      :disabled="!rowDirty(row) || row.saving"
+                      :disabled="!rowDirty(row, pool.id) || row.saving"
                       @click="saveCarpoolRow(row, pool.id)"
                     >
                       {{ row.saving ? t('common.saving') : t('common.save') }}
@@ -94,14 +111,19 @@
                   </td>
                 </tr>
                 <tr v-if="carpoolRows[pool.id].length === 0">
-                  <td colspan="7" class="px-3 py-6 text-center text-sm text-gray-400">{{ t('admin.productConfig.noCarpoolPlans') }}</td>
+                  <td colspan="8" class="px-3 py-6 text-center text-sm text-gray-400">{{ t('admin.productConfig.noCarpoolPlans') }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <p v-if="pool.id === 'dual'" class="mt-2 text-xs text-indigo-600 dark:text-indigo-300">{{ t('admin.productConfig.dualQuotaHint') }}</p>
           <p class="mt-2 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.productConfig.carpoolVersionHint') }}</p>
 
-          <RulesEditor v-model="display[pool.setting].rules" class="mt-5" :placeholder="t('admin.productConfig.rulesPlaceholderGpt')" />
+          <RulesEditor
+            v-model="display[pool.setting].rules"
+            class="mt-5"
+            :placeholder="pool.id === 'dual' ? t('admin.productConfig.rulesPlaceholderDual') : t('admin.productConfig.rulesPlaceholderGpt')"
+          />
         </section>
 
         <!-- ==================== Claude 周卡 ==================== -->
@@ -264,8 +286,9 @@ const statusOptions = computed(() =>
 // ==================== Display settings ====================
 
 const display = reactive<HomeProductsSettings>({
-  gemini_carpool: { enabled: true, status: 'pilot', rules: [] },
   gpt_carpool: { enabled: true, status: 'available', rules: [] },
+  gemini_carpool: { enabled: true, status: 'pilot', rules: [] },
+  dual_carpool: { enabled: true, status: 'pilot', rules: [] },
   claude_weekly: { enabled: true, status: 'pilot', plan_id: 0, rules: [] },
   contact: ''
 })
@@ -274,7 +297,14 @@ const savingDisplay = ref(false)
 async function saveDisplay() {
   savingDisplay.value = true
   try {
-    Object.assign(display, await updateHomeProductsSettings(JSON.parse(JSON.stringify(display))))
+    const saved = await updateHomeProductsSettings(JSON.parse(JSON.stringify(display)))
+    Object.assign(display, {
+      ...saved,
+      gpt_carpool: saved.gpt_carpool ?? display.gpt_carpool,
+      gemini_carpool: saved.gemini_carpool ?? display.gemini_carpool,
+      dual_carpool: saved.dual_carpool ?? display.dual_carpool,
+      claude_weekly: saved.claude_weekly ?? display.claude_weekly
+    })
     appStore.showSuccess(t('admin.productConfig.saved'))
   } catch (err) {
     appStore.showError(extractI18nErrorMessage(err, t, 'admin.productConfig.errors', t('common.error')))
@@ -287,15 +317,23 @@ async function saveDisplay() {
 
 interface CarpoolRow {
   plan: CarpoolPlan
-  form: { list_price_cny: string; weekly_quota_usd: string; boost_count: number; boost_ratio_percent: string; enabled: boolean }
+  form: {
+    list_price_cny: string
+    weekly_quota_usd: string
+    default_concurrency: number
+    boost_count: number
+    boost_ratio_percent: string
+    enabled: boolean
+  }
   saving: boolean
 }
 const pools = [
   { id: 'gpt', setting: 'gpt_carpool' },
-  { id: 'gemini', setting: 'gemini_carpool' }
+  { id: 'gemini', setting: 'gemini_carpool' },
+  { id: 'dual', setting: 'dual_carpool' }
 ] as const
 type Pool = typeof pools[number]['id']
-const carpoolRows = ref<Record<Pool, CarpoolRow[]>>({ gpt: [], gemini: [] })
+const carpoolRows = ref<Record<Pool, CarpoolRow[]>>({ gpt: [], gemini: [], dual: [] })
 const SEATS: Record<string, number> = { two_seat: 2, three_seat: 3, four_seat: 4 }
 
 function tierLabel(plan: CarpoolPlan) {
@@ -303,23 +341,38 @@ function tierLabel(plan: CarpoolPlan) {
   return seats ? t('home.products.seats', { n: seats }) : plan.name
 }
 
+function defaultCarpoolConcurrency(pool: Pool, code: string): number {
+  if (pool === 'dual') {
+    return code === 'four_seat' ? 3 : 4
+  }
+  return code === 'four_seat' ? 2 : 3
+}
+
+function resolveDefaultConcurrency(plan: CarpoolPlan, pool: Pool): number {
+  if (typeof plan.default_concurrency === 'number' && Number.isInteger(plan.default_concurrency) && plan.default_concurrency >= 1) {
+    return plan.default_concurrency
+  }
+  return defaultCarpoolConcurrency(pool, plan.code)
+}
+
 function trimDecimal(value: string | number) {
   const n = Number(value)
   return Number.isFinite(n) ? String(Number(n.toFixed(8))) : String(value)
 }
 
-function carpoolForm(plan: CarpoolPlan): CarpoolRow['form'] {
+function carpoolForm(plan: CarpoolPlan, pool: Pool): CarpoolRow['form'] {
   return {
     list_price_cny: trimDecimal(plan.list_price_cny),
     weekly_quota_usd: trimDecimal(plan.weekly_quota_usd),
+    default_concurrency: resolveDefaultConcurrency(plan, pool),
     boost_count: plan.boost_count,
     boost_ratio_percent: trimDecimal(Number(plan.boost_ratio) * 100),
     enabled: plan.enabled
   }
 }
 
-function rowDirty(row: CarpoolRow) {
-  return JSON.stringify(row.form) !== JSON.stringify(carpoolForm(row.plan))
+function rowDirty(row: CarpoolRow, pool: Pool) {
+  return JSON.stringify(row.form) !== JSON.stringify(carpoolForm(row.plan, pool))
 }
 
 function validMoney(value: string, allowZero = false) {
@@ -334,27 +387,38 @@ function newKey() {
 function saveCarpoolRow(row: CarpoolRow, pool: Pool) {
   const f = { ...row.form }
   const ratio = Number(f.boost_ratio_percent) / 100
-  if (!validMoney(f.list_price_cny, true) || !validMoney(f.weekly_quota_usd) || !Number.isInteger(f.boost_count) || f.boost_count < 0 || f.boost_count > 3 || !(ratio >= 0 && ratio <= 1)) {
+  const validConcurrency = Number.isInteger(f.default_concurrency) && f.default_concurrency >= 1
+  if (
+    !validMoney(f.list_price_cny, true) ||
+    !validMoney(f.weekly_quota_usd) ||
+    !validConcurrency ||
+    !Number.isInteger(f.boost_count) ||
+    f.boost_count < 0 ||
+    f.boost_count > 3 ||
+    !(ratio >= 0 && ratio <= 1)
+  ) {
     appStore.showError(t('admin.productConfig.invalidCarpool'))
     return
   }
   askConfirm(
-    t('admin.productConfig.confirmCarpool', {
+    t(pool === 'dual' ? 'admin.productConfig.confirmCarpoolDual' : 'admin.productConfig.confirmCarpool', {
       tier: `${t(`home.products.${pool}.name`)} · ${tierLabel(row.plan)}`,
       price: f.list_price_cny,
       quota: f.weekly_quota_usd,
+      concurrency: f.default_concurrency,
       version: row.plan.version + 1
     }),
     async () => {
       row.saving = true
       try {
-        const api = pool === 'gemini' ? adminAPI.geminiCarpool : adminAPI.carpool
+        const api = pool === 'dual' ? adminAPI.dualCarpool : pool === 'gemini' ? adminAPI.geminiCarpool : adminAPI.carpool
         const next = await api.createPlanVersion(
           row.plan.plan_id,
           {
             name: row.plan.name,
             list_price_cny: f.list_price_cny.trim(),
             weekly_quota_usd: f.weekly_quota_usd.trim(),
+            default_concurrency: f.default_concurrency,
             boost_ratio: ratio.toFixed(8),
             boost_count: f.boost_count,
             enabled: f.enabled
@@ -362,7 +426,7 @@ function saveCarpoolRow(row: CarpoolRow, pool: Pool) {
           newKey()
         )
         row.plan = next
-        row.form = carpoolForm(next)
+        row.form = carpoolForm(next, pool)
         appStore.showSuccess(t('admin.productConfig.saved'))
       } catch (err) {
         appStore.showError(extractI18nErrorMessage(err, t, 'admin.carpool.errors', t('common.error')))
@@ -493,15 +557,30 @@ async function loadAll() {
   loading.value = true
   loadError.value = false
   try {
-    const [settings, gptPlans, geminiPlans] = await Promise.all([
-      getHomeProductsSettings(), adminAPI.carpool.listPlans(), adminAPI.geminiCarpool.listPlans(), loadClaude()
+    const [settings, gptPlans, geminiPlans, dualPlans] = await Promise.all([
+      getHomeProductsSettings(),
+      adminAPI.carpool.listPlans(),
+      adminAPI.geminiCarpool.listPlans(),
+      adminAPI.dualCarpool.listPlans(),
+      loadClaude()
     ])
-    Object.assign(display, settings)
-    const rows = (plans: CarpoolPlan[]) => plans
-      .slice()
-      .sort((a, b) => Number(a.list_price_cny) - Number(b.list_price_cny))
-      .map((plan) => ({ plan, form: carpoolForm(plan), saving: false }))
-    carpoolRows.value = { gpt: rows(gptPlans), gemini: rows(geminiPlans) }
+    Object.assign(display, {
+      ...settings,
+      gpt_carpool: settings.gpt_carpool ?? display.gpt_carpool,
+      gemini_carpool: settings.gemini_carpool ?? display.gemini_carpool,
+      dual_carpool: settings.dual_carpool ?? display.dual_carpool,
+      claude_weekly: settings.claude_weekly ?? display.claude_weekly
+    })
+    const rows = (plans: CarpoolPlan[], pool: Pool) =>
+      plans
+        .slice()
+        .sort((a, b) => Number(a.list_price_cny) - Number(b.list_price_cny))
+        .map((plan) => ({ plan, form: carpoolForm(plan, pool), saving: false }))
+    carpoolRows.value = {
+      gpt: rows(gptPlans, 'gpt'),
+      gemini: rows(geminiPlans, 'gemini'),
+      dual: rows(dualPlans, 'dual')
+    }
     if (!linkedPlan.value && termPlans.value.length > 0) display.claude_weekly.plan_id = termPlans.value[0].id
     syncClaudeForm()
   } catch {

@@ -130,6 +130,8 @@ export async function getById(id: number, includeDeleted = false): Promise<Admin
  */
 export async function create(userData: {
   claude_subscription_concurrency?: number
+  gemini_carpool_concurrency?: number
+  dual_carpool_concurrency?: number
   email: string
   password: string
   username?: string

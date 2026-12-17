@@ -2,7 +2,7 @@
 // 这里只保留卡片的静态外观和默认规则文案；接口不可用时卡片显示「待定」。
 import type { HomeProducts, HomeProductStatus } from '@/api/homeProducts'
 
-export type CarpoolProductId = 'gpt-carpool' | 'gemini-carpool' | 'claude-weekly' | 'claude-monthly'
+export type CarpoolProductId = 'gpt-carpool' | 'gemini-carpool' | 'dual-carpool' | 'claude-weekly' | 'claude-monthly'
 
 export type CarpoolProductStatus = HomeProductStatus
 
@@ -12,14 +12,16 @@ export interface CarpoolProductTier {
   name: string
   priceCny: number
   weeklyQuotaUsd: number
+  defaultConcurrency?: number
 }
 
 export interface CarpoolProduct {
   id: CarpoolProductId
   // home.products.<i18nKey>.*
-  i18nKey: 'gpt' | 'gemini' | 'claudeWeekly' | 'claudeMonthly'
+  i18nKey: 'gpt' | 'gemini' | 'dual' | 'claudeWeekly' | 'claudeMonthly'
   status: CarpoolProductStatus
-  accent: 'teal' | 'gemini' | 'orange' | 'violet'
+  accent: 'teal' | 'gemini' | 'dual' | 'orange' | 'violet'
+  quotaFormat?: 'single' | 'dual'
   // 起售价，null 表示价格待定
   priceCny: number | null
   tiers?: CarpoolProductTier[]
@@ -51,22 +53,32 @@ const BASE_PRODUCTS: CarpoolProduct[] = [
     paramRuleKeys: ['term', 'refill', 'boost', 'officialReset']
   },
   {
-    id: 'claude-weekly',
-    i18nKey: 'claudeWeekly',
-    status: 'pilot',
-    accent: 'orange',
-    priceCny: null,
-    ruleKeys: ['quota', 'term', 'models', 'rate', 'tokens'],
-    paramRuleKeys: ['quota', 'rate']
-  },
-  {
     id: 'gemini-carpool',
     i18nKey: 'gemini',
     status: 'pilot',
     accent: 'gemini',
     priceCny: null,
-    ruleKeys: ['term', 'refill', 'boost', 'independent', 'noCarry'],
+    ruleKeys: ['term', 'refill', 'boost', 'agyOnly', 'noCarry'],
     paramRuleKeys: ['term', 'refill', 'boost']
+  },
+  {
+    id: 'dual-carpool',
+    i18nKey: 'dual',
+    status: 'pilot',
+    accent: 'dual',
+    quotaFormat: 'dual',
+    priceCny: null,
+    ruleKeys: ['term', 'refill', 'boost', 'agyOnly', 'noCarry'],
+    paramRuleKeys: ['term', 'refill', 'boost']
+  },
+  {
+    id: 'claude-weekly',
+    i18nKey: 'claudeWeekly',
+    status: 'pilot',
+    accent: 'orange',
+    priceCny: null,
+    ruleKeys: ['quota', 'term', 'models', 'rate'],
+    paramRuleKeys: ['quota', 'rate']
   },
   {
     id: 'claude-monthly',
@@ -91,7 +103,7 @@ function plain(n: number): number {
 
 /** 将接口数据合并进卡片定义；data 为 null（加载中或失败）时返回待定卡片。 */
 export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[] {
-  const [gptBase, weeklyBase, geminiBase, monthly] = BASE_PRODUCTS
+  const [gptBase, geminiBase, dualBase, weeklyBase, monthly] = BASE_PRODUCTS
   if (!data) return BASE_PRODUCTS.map((p) => ({ ...p }))
 
   const products: CarpoolProduct[] = []
@@ -104,7 +116,8 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
         seats: tier.seats,
         name: tier.name,
         priceCny: plain(num(tier.price_cny) ?? 0),
-        weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0)
+        weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0),
+        defaultConcurrency: tier.default_concurrency
       }))
       .sort((a, b) => a.priceCny - b.priceCny)
     const first = card.tiers[0]
@@ -128,6 +141,8 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
   }
 
   addCarpool(gptBase, data.gpt_carpool)
+  addCarpool(geminiBase, data.gemini_carpool)
+  addCarpool(dualBase, data.dual_carpool)
   if (data.claude_weekly.enabled) {
     const w = data.claude_weekly
     const quota = num(w.quota_usd)
@@ -143,7 +158,6 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
     })
   }
 
-  addCarpool(geminiBase, data.gemini_carpool)
   products.push({ ...monthly })
   return products
 }

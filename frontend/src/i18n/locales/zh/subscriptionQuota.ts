@@ -1,6 +1,32 @@
 export default {
   concurrencyScopes: {
-    legacy: 'GPT / 原用户并发', claude: 'Claude 周卡并发', default: '独立默认值', override: '用户覆盖值', inherit: '采用 Claude 默认值', waiting: '等待中', unavailable: '暂不可用', notConfigured: 'Claude 并发尚未配置，暂不接受新的周卡请求。', shared: '所有 Claude Key 和分组共用同一用户并发池，续卡不增加槽位；GPT 保持独立池。', editOverride: 'Claude 并发覆盖值（可选）', editHint: '留空表示不修改现有策略，仅接受正整数；修改 GPT 并发不会修改 Claude。', createHint: '留空采用独立 Claude 默认并发。', invalid: 'Claude 并发必须是正安全整数。'
+    legacy: 'GPT / 原用户并发',
+    gemini: 'Gemini 拼车并发',
+    dual: '双拼并发（GPT+Gemini 共用）',
+    claude: 'Claude 周卡并发',
+    default: '独立默认值',
+    override: '用户覆盖值',
+    inherit: '采用 Claude 默认值',
+    inheritGemini: '采用 Gemini 默认值',
+    inheritDual: '采用双拼默认值',
+    waiting: '等待中',
+    unavailable: '暂不可用',
+    notConfigured: 'Claude 并发尚未配置，暂不接受新的周卡请求。',
+    notConfiguredGemini: 'Gemini 拼车并发尚未配置。',
+    notConfiguredDual: '双拼并发尚未配置。',
+    shared: 'GPT / 原用户并发、Gemini 拼车并发、双拼并发（GPT+Gemini 共用）与 Claude 周卡并发各自独立；续卡不增加槽位。',
+    editOverride: 'Claude 并发覆盖值（可选）',
+    editGeminiOverride: 'Gemini 并发覆盖值（可选）',
+    editDualOverride: '双拼并发覆盖值（可选）',
+    editHint: '留空表示不修改现有策略，仅接受正整数；修改 GPT 并发不会修改 Claude。',
+    editGeminiHint: '留空表示不修改现有策略，仅接受正整数；开通或续费 Gemini 拼车时会自动写入对应档位默认并发。',
+    editDualHint: '留空表示不修改现有策略，仅接受正整数；GPT 与 Gemini 双拼请求共用此并发池。',
+    createHint: '留空采用独立 Claude 默认并发。',
+    createGeminiHint: '留空采用独立 Gemini 默认并发。',
+    createDualHint: '留空采用独立双拼默认并发（GPT 与 Gemini 共用）。',
+    invalid: 'Claude 并发必须是正安全整数。',
+    invalidGemini: 'Gemini 并发必须是正安全整数。',
+    invalidDual: '双拼并发必须是正安全整数。'
   },
   subscriptionQuota: {
     rollout: {

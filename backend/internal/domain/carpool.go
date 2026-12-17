@@ -47,6 +47,7 @@ type CarpoolPlanSnapshot struct {
 	BoostRatio            decimal.Decimal `json:"boost_ratio"`
 	BoostAmountUSD        decimal.Decimal `json:"boost_amount_usd"`
 	BoostCount            int             `json:"boost_count"`
+	DefaultConcurrency    int             `json:"default_concurrency"`
 	RoundingMode          string          `json:"rounding_mode"`
 	Enabled               bool            `json:"enabled"`
 	ResetMode             string          `json:"reset_mode"`
@@ -101,10 +102,11 @@ type CarpoolPlan struct {
 	WeeklyQuotaUSD decimal.Decimal
 	DurationDays   int
 	CycleDays      int
-	BoostRatio     decimal.Decimal
-	BoostCount     int
-	Enabled        bool
-	Version        int
+	BoostRatio         decimal.Decimal
+	BoostCount         int
+	DefaultConcurrency int
+	Enabled            bool
+	Version            int
 }
 
 type CarpoolAdminPlan struct {
@@ -123,10 +125,11 @@ func (p CarpoolPlan) Snapshot() CarpoolPlanSnapshot {
 		Cycle5QuotaUSD: p.WeeklyQuotaUSD.Mul(decimal.NewFromInt(2)).Div(decimal.NewFromInt(7)).Round(0),
 		DurationDays:   p.DurationDays,
 		CycleDays:      p.CycleDays,
-		BoostRatio:     p.BoostRatio,
-		BoostAmountUSD: p.WeeklyQuotaUSD.Mul(p.BoostRatio).Round(8),
-		BoostCount:     p.BoostCount,
-		RoundingMode:   "half_up",
+		BoostRatio:         p.BoostRatio,
+		BoostAmountUSD:     p.WeeklyQuotaUSD.Mul(p.BoostRatio).Round(8),
+		BoostCount:         p.BoostCount,
+		DefaultConcurrency: p.DefaultConcurrency,
+		RoundingMode:       "half_up",
 		Enabled:        p.Enabled,
 		ResetMode:      resetModeForNewSnapshot(p.DurationDays),
 	}
@@ -523,6 +526,8 @@ type CarpoolAdminTerm struct {
 	HistoryComplete    bool                `json:"history_complete"`
 	StatisticsSince    *time.Time          `json:"statistics_since"`
 	PaymentNetCNY      decimal.Decimal     `json:"payment_net_cny"`
+	UserConcurrency    *int                `json:"user_concurrency,omitempty"`
+	DualTermID         *int64              `json:"dual_term_id,omitempty"`
 	CurrentCycle       *CarpoolAdminCycle  `json:"current_cycle"`
 	Cycles             []CarpoolAdminCycle `json:"cycles,omitempty"`
 	Payments           []CarpoolPayment    `json:"payments,omitempty"`
@@ -621,6 +626,81 @@ type CarpoolTermPreview struct {
 	Warnings                    []string              `json:"warnings"`
 	OrdinaryBalanceDeductionUSD decimal.Decimal       `json:"ordinary_balance_deduction_usd"`
 	NextNaturalResetAt          *time.Time            `json:"next_natural_reset_at"`
+}
+
+type CarpoolDualTerm struct {
+	ID            int64
+	UserID        int64
+	PlanID        int64
+	PlanSnapshot  CarpoolPlanSnapshot
+	GPTTermID     int64
+	GeminiTermID  int64
+	GPTGroupID    int64
+	GeminiGroupID int64
+	StartsAt      time.Time
+	ExpiresAt     time.Time
+	Status        string
+	CreatedBy     int64
+	Notes         *string
+	CreatedAt     time.Time
+}
+
+type CarpoolDualAdminTerm struct {
+	ID                int64               `json:"id"`
+	UserID            int64               `json:"user_id"`
+	UserEmail         string              `json:"user_email,omitempty"`
+	PlanID            int64               `json:"plan_id"`
+	PlanSnapshot      CarpoolPlanSnapshot `json:"plan_snapshot"`
+	GPTTermID         int64               `json:"gpt_term_id"`
+	GeminiTermID      int64               `json:"gemini_term_id"`
+	GPTGroupID        int64               `json:"gpt_group_id"`
+	GeminiGroupID     int64               `json:"gemini_group_id"`
+	StartsAt          time.Time           `json:"starts_at"`
+	ExpiresAt         time.Time           `json:"expires_at"`
+	Status            string              `json:"status"`
+	PaymentNetCNY     decimal.Decimal     `json:"payment_net_cny"`
+	UserConcurrency   int                 `json:"user_concurrency"`
+	Notes             *string             `json:"notes"`
+	CreatedAt         time.Time           `json:"created_at"`
+	GPTTerm           *CarpoolAdminTerm   `json:"gpt_term,omitempty"`
+	GeminiTerm        *CarpoolAdminTerm   `json:"gemini_term,omitempty"`
+	OperationPayments []CarpoolPayment    `json:"-"`
+}
+
+type CarpoolDualTermPreview struct {
+	CalculatedAt       time.Time           `json:"calculated_at"`
+	Plan               CarpoolPlanSnapshot `json:"plan"`
+	StartsAt           time.Time           `json:"starts_at"`
+	ExpiresAt          time.Time           `json:"expires_at"`
+	DefaultConcurrency int                 `json:"default_concurrency"`
+	GPTPreview         CarpoolTermPreview  `json:"gpt_preview"`
+	GeminiPreview      CarpoolTermPreview  `json:"gemini_preview"`
+}
+
+type CreateCarpoolDualTermParams struct {
+	UserID          int64
+	PlanID          int64
+	GPTGroupID      int64
+	GeminiGroupID   int64
+	ActorID         int64
+	RenewFromDualID int64
+	StartsAt        *time.Time
+	Notes           *string
+	Payment         *CarpoolPaymentInput
+	Operation       CarpoolOperation
+}
+
+type CarpoolDualTermFilters struct {
+	Page     int
+	PageSize int
+	UserID   *int64
+	Status   string
+}
+
+type CarpoolUserConcurrencyResult struct {
+	UserID      int64 `json:"user_id"`
+	ScopeID     int64 `json:"scope_id"`
+	Concurrency int   `json:"concurrency"`
 }
 
 func CarpoolNextNaturalResetAt(status string, expiresAt, at time.Time, cycles []CarpoolCycle) *time.Time {

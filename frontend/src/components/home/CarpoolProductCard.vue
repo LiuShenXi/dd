@@ -17,6 +17,12 @@
           <svg v-if="product.accent === 'gemini'" aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 fill-current">
             <path d="M12 0C13.2 7.3 16.7 10.8 24 12c-7.3 1.2-10.8 4.7-12 12C10.8 16.7 7.3 13.2 0 12 7.3 10.8 10.8 7.3 12 0Z" />
           </svg>
+          <span v-else-if="product.accent === 'dual'" aria-hidden="true" class="inline-flex items-center gap-0.5 text-sm font-bold leading-none">
+            <span>G</span>
+            <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 fill-current">
+              <path d="M12 0C13.2 7.3 16.7 10.8 24 12c-7.3 1.2-10.8 4.7-12 12C10.8 16.7 7.3 13.2 0 12 7.3 10.8 10.8 7.3 12 0Z" />
+            </svg>
+          </span>
           <span v-else>{{ t(`home.products.${product.i18nKey}.mark`) }}</span>
         </div>
         <div>
@@ -75,8 +81,8 @@
           <tr v-for="tier in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
             <td class="px-3 py-2">{{ tier.seats ? t('home.products.seats', { n: tier.seats }) : tier.name }}</td>
             <td class="px-3 py-2 text-right tabular-nums">¥{{ tier.priceCny }}</td>
-            <td class="px-3 py-2 text-right font-medium tabular-nums" :class="theme.text">
-              ${{ tier.weeklyQuotaUsd }}
+            <td class="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums" :class="theme.text">
+              ${{ tier.weeklyQuotaUsd }}<template v-if="product.quotaFormat === 'dual' || product.id === 'dual-carpool'"> × 2</template>
             </td>
           </tr>
         </tbody>
@@ -137,6 +143,15 @@ const THEMES = {
     badge: 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-200',
     text: 'text-blue-700 dark:text-blue-300',
     button: 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:brightness-110 focus-visible:ring-blue-500'
+  },
+  dual: {
+    card: 'border-teal-200/80 hover:shadow-xl hover:shadow-indigo-500/10 dark:border-indigo-500/30',
+    strip: 'bg-gradient-to-r from-primary-500 via-cyan-500 to-indigo-500',
+    icon: 'bg-gradient-to-br from-primary-500 via-blue-500 to-indigo-600 shadow-indigo-500/25',
+    badge: 'bg-gradient-to-r from-primary-50 to-indigo-50 text-indigo-700 dark:from-primary-500/15 dark:to-indigo-500/20 dark:text-indigo-200',
+    text: 'text-indigo-700 dark:text-indigo-300',
+    button:
+      'bg-gradient-to-r from-primary-600 via-blue-600 to-indigo-600 text-white hover:brightness-110 focus-visible:ring-indigo-500'
   },
   orange: {
     card: 'border-orange-200/70 hover:shadow-xl hover:shadow-orange-500/10 dark:border-orange-500/20',

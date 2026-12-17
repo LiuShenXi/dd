@@ -37,7 +37,7 @@ func (r *CarpoolRepository) DatabaseNow(ctx context.Context) (time.Time, error) 
 }
 
 func (r *CarpoolRepository) GetPlan(ctx context.Context, planID int64) (*domain.CarpoolPlan, error) {
-	row := r.db.QueryRowContext(ctx, `SELECT id, code, name, list_price_cny::text, weekly_quota_usd::text, duration_days, cycle_days, boost_ratio::text, boost_count, enabled, version FROM carpool_plans WHERE id=$1 AND scope_id=$2`, planID, domain.CarpoolScope(ctx))
+	row := r.db.QueryRowContext(ctx, `SELECT id, code, name, list_price_cny::text, weekly_quota_usd::text, duration_days, cycle_days, boost_ratio::text, boost_count, default_concurrency, enabled, version FROM carpool_plans WHERE id=$1 AND scope_id=$2`, planID, domain.CarpoolScope(ctx))
 	return scanCarpoolPlan(row)
 }
 
@@ -64,7 +64,7 @@ func (r *CarpoolRepository) GetPreviewPlan(ctx context.Context, userID, planID i
 }
 
 func (r *CarpoolRepository) ListPlans(ctx context.Context, enabledOnly bool) ([]domain.CarpoolPlan, error) {
-	query := `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM (SELECT DISTINCT ON (code) id,code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version FROM carpool_plans WHERE scope_id=$1 ORDER BY code,version DESC,id DESC) latest`
+	query := `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM (SELECT DISTINCT ON (code) id,code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE scope_id=$1 ORDER BY code,version DESC,id DESC) latest`
 	if enabledOnly {
 		query += ` WHERE enabled=TRUE`
 	}
@@ -90,7 +90,7 @@ type carpoolRowScanner interface{ Scan(...any) error }
 func scanCarpoolPlan(row carpoolRowScanner) (*domain.CarpoolPlan, error) {
 	var plan domain.CarpoolPlan
 	var price, weekly, ratio string
-	if err := row.Scan(&plan.ID, &plan.Code, &plan.Name, &price, &weekly, &plan.DurationDays, &plan.CycleDays, &ratio, &plan.BoostCount, &plan.Enabled, &plan.Version); err != nil {
+	if err := row.Scan(&plan.ID, &plan.Code, &plan.Name, &price, &weekly, &plan.DurationDays, &plan.CycleDays, &ratio, &plan.BoostCount, &plan.DefaultConcurrency, &plan.Enabled, &plan.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, service.ErrCarpoolNotFound
 		}
@@ -203,7 +203,7 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	var plan *domain.CarpoolPlan
 	inheritRenewalOverrides := renewalSource != nil && params.PlanID == 0
 	if inheritRenewalOverrides {
-		plan, err = scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1 FOR SHARE`, renewalSource.PlanSnapshot.Code, params.ScopeID))
+		plan, err = scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1 FOR SHARE`, renewalSource.PlanSnapshot.Code, params.ScopeID))
 	} else {
 		plan, err = getPlanTx(ctx, tx, params.PlanID)
 	}
@@ -221,7 +221,12 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 		return nil, nil, err
 	}
 
+	targetConcurrency := plan.DefaultConcurrency
+	if targetConcurrency <= 0 {
+		targetConcurrency = domain.DefaultCarpoolConcurrency(params.ScopeID, plan.Code)
+	}
 	snapshot := plan.Snapshot()
+	snapshot.DefaultConcurrency = targetConcurrency
 	if inheritRenewalOverrides {
 		snapshot = snapshot.WithRenewalOverrides(renewalSource.PlanSnapshot)
 	}
@@ -329,6 +334,19 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 			payments = append(payments, *payment)
 		}
 	}
+	switch params.ScopeID {
+	case domain.CarpoolGlobalScopeID:
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET concurrency=$1,updated_at=clock_timestamp() WHERE id=$2`, targetConcurrency, params.UserID); err != nil {
+			return nil, nil, err
+		}
+	case domain.CarpoolGeminiScopeID:
+		if _, err = tx.ExecContext(ctx, `UPDATE users SET gemini_carpool_concurrency=$1,updated_at=clock_timestamp() WHERE id=$2`, targetConcurrency, params.UserID); err != nil {
+			return nil, nil, err
+		}
+	}
+	if err = enqueueCarpoolAuthInvalidationTx(ctx, tx, params.UserID); err != nil {
+		return nil, nil, err
+	}
 	term.OperationCycles = cycles
 	term.OperationPayments = payments
 	response := createTermOperationResponse{Term: *term, Cycles: cycles, Payments: payments}
@@ -350,7 +368,7 @@ func lockCarpoolScopeMembershipTx(ctx context.Context, tx *sql.Tx, scopeID int64
 }
 
 func getPlanTx(ctx context.Context, tx *sql.Tx, planID int64) (*domain.CarpoolPlan, error) {
-	return scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR SHARE`, planID, domain.CarpoolScope(ctx)))
+	return scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR SHARE`, planID, domain.CarpoolScope(ctx)))
 }
 
 func validateLatestEnabledPlanTx(ctx context.Context, tx *sql.Tx, plan *domain.CarpoolPlan) error {
@@ -466,8 +484,12 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 	if _, err = tx.ExecContext(ctx, `INSERT INTO user_allowed_groups(user_id,group_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, params.UserID, params.GroupID); err != nil {
 		return err
 	}
-	// These permission changes are not all covered by the legacy invalidation triggers.
-	_, err = tx.ExecContext(ctx, `INSERT INTO auth_cache_invalidation_outbox(cache_key) SELECT encode(sha256(convert_to(key,'UTF8')),'hex') FROM api_keys WHERE user_id=$1 AND deleted_at IS NULL`, params.UserID)
+	return nil
+}
+
+func enqueueCarpoolAuthInvalidationTx(ctx context.Context, tx *sql.Tx, userID int64) error {
+	// Permission and concurrency changes are not all covered by legacy invalidation triggers.
+	_, err := tx.ExecContext(ctx, `INSERT INTO auth_cache_invalidation_outbox(cache_key) SELECT encode(sha256(convert_to(key,'UTF8')),'hex') FROM api_keys WHERE user_id=$1 AND deleted_at IS NULL AND key <> ''`, userID)
 	return err
 }
 

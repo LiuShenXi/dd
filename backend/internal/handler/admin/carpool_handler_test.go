@@ -34,6 +34,14 @@ func (*emptyCarpoolListRepository) ListPayments(context.Context, int64, int, int
 	return nil, 0, nil
 }
 
+func (*emptyCarpoolListRepository) ListDualTerms(context.Context, domain.CarpoolDualTermFilters) ([]domain.CarpoolDualAdminTerm, int64, error) {
+	return nil, 0, nil
+}
+
+func (*emptyCarpoolListRepository) ListDualPayments(context.Context, int64, int, int) ([]domain.CarpoolPayment, int64, error) {
+	return nil, 0, nil
+}
+
 func TestCarpoolPreviewRejectsInvalidPathUserID(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()
@@ -61,6 +69,8 @@ func TestCarpoolListEndpointsEncodeEmptyItemsAsArray(t *testing.T) {
 		{name: "cycles", path: "/admin/carpool/cycles", handle: handler.Cycles},
 		{name: "ledger", path: "/admin/carpool/ledger", handle: handler.Ledger},
 		{name: "payments", path: "/admin/carpool/terms/1/payments", params: gin.Params{{Key: "id", Value: "1"}}, handle: handler.Payments},
+		{name: "dual_terms", path: "/admin/carpool/dual/terms?user_id=26", handle: handler.DualTerms},
+		{name: "dual_payments", path: "/admin/carpool/dual/terms/1/payments", params: gin.Params{{Key: "id", Value: "1"}}, handle: handler.DualPayments},
 	}
 
 	for _, tc := range tests {

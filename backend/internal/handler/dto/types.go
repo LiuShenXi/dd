@@ -12,6 +12,8 @@ import (
 type User struct {
 	service.ClaudeConcurrencyView
 	ClaudeSubscriptionConcurrency *int       `json:"claude_subscription_concurrency"`
+	GeminiCarpoolConcurrency      *int       `json:"gemini_carpool_concurrency"`
+	DualCarpoolConcurrency        *int       `json:"dual_carpool_concurrency"`
 	ID                            int64      `json:"id"`
 	Email                         string     `json:"email"`
 	Username                      string     `json:"username"`

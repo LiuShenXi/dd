@@ -56,6 +56,10 @@ func (User) Fields() []ent.Field {
 			Default(5),
 		field.Int("claude_subscription_concurrency").
 			Positive().Optional().Nillable(),
+		field.Int("gemini_carpool_concurrency").
+			Positive().Optional().Nillable(),
+		field.Int("dual_carpool_concurrency").
+			Positive().Optional().Nillable(),
 		field.String("status").
 			MaxLen(20).
 			Default(domain.StatusActive),

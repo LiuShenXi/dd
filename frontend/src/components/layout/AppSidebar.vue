@@ -802,6 +802,7 @@ const adminNavItems = computed((): NavItem[] => {
     { path: '/admin/subscriptions', label: t('nav.subscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
     { path: '/admin/carpool', label: t('nav.carpoolManagement'), icon: UsersIcon, hideInSimpleMode: true },
     { path: '/admin/gemini-carpool', label: t('nav.geminiCarpoolManagement'), icon: UsersIcon, hideInSimpleMode: true },
+    { path: '/admin/dual-carpool', label: t('nav.dualCarpoolManagement'), icon: UsersIcon, hideInSimpleMode: true },
     { path: '/admin/product-config', label: t('nav.productConfig'), icon: PriceTagIcon, hideInSimpleMode: true },
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },

@@ -26,23 +26,25 @@
       <div v-else-if="loadError" class="flex min-h-56 flex-col items-center justify-center border-y border-gray-200 dark:border-dark-700"><p class="text-sm text-red-600 dark:text-red-400">{{ t('admin.carpool.loadFailed') }}</p><button class="btn btn-secondary mt-4" @click="loadActive">{{ t('carpool.retry') }}</button></div>
 
       <div v-else-if="activeTab === 'terms'" class="overflow-x-auto">
-        <table class="min-w-[1240px] w-full text-left text-sm">
-          <thead class="border-y border-gray-200 bg-gray-50 text-xs text-gray-500 dark:border-dark-700 dark:bg-dark-800"><tr><th class="px-3 py-3"></th><th class="px-3 py-3">{{ t('admin.carpool.columns.user') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.plan') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.period') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.status') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.currentCycle') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.nextGrant') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.availableUsd') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.boosts') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.netPaidCny') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.action') }}</th></tr></thead>
+        <table class="min-w-[1340px] w-full text-left text-sm">
+          <thead class="border-y border-gray-200 bg-gray-50 text-xs text-gray-500 dark:border-dark-700 dark:bg-dark-800"><tr><th class="px-3 py-3"></th><th class="px-3 py-3">{{ t('admin.carpool.columns.user') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.plan') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.period') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.status') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.currentCycle') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.nextGrant') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.availableUsd') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.boosts') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.concurrency') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.netPaidCny') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.action') }}</th></tr></thead>
           <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
             <template v-for="term in terms" :key="term.id">
-              <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3">{{ term.plan_snapshot.name }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">${{ money(term.current_cycle?.available_usd) }}</td>
+              <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3"><div class="flex flex-wrap items-center gap-1.5"><span>{{ term.plan_snapshot.name }}</span><span v-if="term.dual_term_id" data-testid="carpool-dual-badge" class="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ t('admin.carpool.dual.badge') }}</span></div></td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">${{ money(term.current_cycle?.available_usd) }}</td>
                 <td class="px-3 py-3 font-mono">{{ term.boost_remaining }}/{{ adminBoostTotal(term) }}</td>
+                <td class="px-3 py-3 font-mono" data-testid="carpool-term-concurrency">{{ termConcurrencyLabel(term) }}</td>
                 <td class="px-3 py-3 font-mono">¥{{ money(term.payment_net_cny) }}</td>
                 <td class="px-3 py-3">
                   <div class="flex flex-wrap gap-1">
                     <button v-if="term.status === 'active' && (term.plan_snapshot.duration_days === 28 || term.plan_snapshot.duration_days === 7) && !term.plan_snapshot.code.startsWith('legacy_')" class="table-action" @click="openRenew(term)">{{ t('admin.carpool.actions.renew') }}</button>
                     <button v-if="canGrantBoosts(term)" type="button" class="table-action" @click="openBoostGrant(term)">{{ t('admin.carpool.boostGrant.action') }}</button>
+                    <button type="button" data-testid="carpool-edit-concurrency" class="table-action" @click="openConcurrency(term)">{{ t('admin.carpool.concurrency.action') }}</button>
                     <button class="table-action" @click="openPayment(term)">{{ t('admin.carpool.actions.payment') }}</button>
                     <button v-if="term.status === 'active' || term.status === 'pending'" class="table-action text-red-600 dark:text-red-400" @click="openTerminate(term)">{{ t('admin.carpool.actions.terminate') }}</button>
                   </div>
                 </td>
               </tr>
-              <tr v-if="expandedTerms.has(term.id)"><td colspan="11" class="bg-gray-50 px-8 py-4 dark:bg-dark-800/50"><p v-if="cycleLoading.has(term.id)" class="text-xs text-gray-500">{{ t('common.loading') }}</p><div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><div v-for="cycle in termCycles[term.id] ?? []" :key="cycle.id" class="rounded border border-gray-200 bg-white p-3 dark:border-dark-700 dark:bg-dark-800"><div class="flex justify-between"><span class="font-medium">{{ t('admin.carpool.columns.cycle') }} {{ cycle.cycle_no }}</span><span class="text-xs text-gray-500">{{ status(cycle.state) }}</span></div><p class="mt-2 font-mono text-sm">${{ money(cycle.available_usd) }}</p><p class="mt-1 text-[11px] text-gray-500">{{ date(cycle.starts_at) }} - {{ date(cycle.ends_at) }}</p></div></div></td></tr>
+              <tr v-if="expandedTerms.has(term.id)"><td colspan="12" class="bg-gray-50 px-8 py-4 dark:bg-dark-800/50"><p v-if="cycleLoading.has(term.id)" class="text-xs text-gray-500">{{ t('common.loading') }}</p><div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><div v-for="cycle in termCycles[term.id] ?? []" :key="cycle.id" class="rounded border border-gray-200 bg-white p-3 dark:border-dark-700 dark:bg-dark-800"><div class="flex justify-between"><span class="font-medium">{{ t('admin.carpool.columns.cycle') }} {{ cycle.cycle_no }}</span><span class="text-xs text-gray-500">{{ status(cycle.state) }}</span></div><p class="mt-2 font-mono text-sm">${{ money(cycle.available_usd) }}</p><p class="mt-1 text-[11px] text-gray-500">{{ date(cycle.starts_at) }} - {{ date(cycle.ends_at) }}</p></div></div></td></tr>
             </template>
           </tbody>
         </table>
@@ -70,7 +72,7 @@
       </div>
 
       <div v-else class="overflow-x-auto">
-        <table class="min-w-[840px] w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.plans.code') }}</th><th>{{ t('admin.carpool.plans.name') }}</th><th>{{ t('admin.carpool.plans.priceCny') }}</th><th>{{ t('admin.carpool.plans.weeklyUsd') }}</th><th>{{ t('admin.carpool.plans.duration') }}</th><th>{{ t('admin.carpool.plans.boostUsd') }}</th><th>{{ t('admin.carpool.plans.version') }}</th><th>{{ t('admin.carpool.columns.action') }}</th></tr></thead><tbody class="table-body"><tr v-for="plan in plans" :key="plan.plan_id"><td class="font-mono">{{ plan.code }}</td><td>{{ plan.name }}</td><td class="font-mono">¥{{ money(plan.list_price_cny) }}</td><td class="font-mono">${{ money(plan.weekly_quota_usd) }}</td><td class="font-mono">{{ plan.duration_days }}</td><td class="font-mono">${{ money(plan.boost_amount_usd) }} × {{ plan.boost_count }}</td><td>{{ plan.version }}</td><td><button class="table-action" @click="openPlanVersion(plan)">{{ t('admin.carpool.actions.editPlan') }}</button></td></tr></tbody></table>
+        <table class="min-w-[920px] w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.plans.code') }}</th><th>{{ t('admin.carpool.plans.name') }}</th><th>{{ t('admin.carpool.plans.priceCny') }}</th><th>{{ t('admin.carpool.plans.weeklyUsd') }}</th><th>{{ t('admin.carpool.plans.duration') }}</th><th>{{ t('admin.carpool.plans.boostUsd') }}</th><th>{{ t('admin.carpool.plans.defaultConcurrency') }}</th><th>{{ t('admin.carpool.plans.version') }}</th><th>{{ t('admin.carpool.columns.action') }}</th></tr></thead><tbody class="table-body"><tr v-for="plan in plans" :key="plan.plan_id"><td class="font-mono">{{ plan.code }}</td><td>{{ plan.name }}</td><td class="font-mono">¥{{ money(plan.list_price_cny) }}</td><td class="font-mono">${{ money(plan.weekly_quota_usd) }}</td><td class="font-mono">{{ plan.duration_days }}</td><td class="font-mono">${{ money(plan.boost_amount_usd) }} × {{ plan.boost_count }}</td><td class="font-mono">{{ defaultPlanConcurrency(plan) }}</td><td>{{ plan.version }}</td><td><button class="table-action" @click="openPlanVersion(plan)">{{ t('admin.carpool.actions.editPlan') }}</button></td></tr></tbody></table>
       </div>
 
       <Pagination v-if="activeTab !== 'plans' && activePagination.total > 0" :page="activePagination.page" :page-size="activePagination.page_size" :total="activePagination.total" @update:page="changePage" />
@@ -124,6 +126,40 @@
         </div>
       </form>
     </BaseDialog>
+    <BaseDialog
+      :show="!!concurrencyTarget"
+      :title="`${productName} · ${t('admin.carpool.concurrency.title')}`"
+      :show-close-button="!submitting"
+      :close-on-escape="!submitting"
+      @close="!submitting && closeConcurrency()"
+    >
+      <form v-if="concurrencyTarget" class="space-y-4" data-testid="carpool-concurrency-form" @submit.prevent="submitConcurrency">
+        <div class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-dark-800 dark:text-gray-300">
+          <p class="break-all font-medium text-gray-900 dark:text-white">
+            {{ userLabel(concurrencyTarget) }}<span v-if="concurrencyTarget.user_email"> · #{{ concurrencyTarget.user_id }}</span>
+          </p>
+        </div>
+        <label class="block">
+          <span class="input-label">{{ t('admin.carpool.concurrency.label') }}</span>
+          <input
+            v-model.number="concurrencyValue"
+            data-testid="carpool-concurrency-input"
+            type="number"
+            :min="gemini ? 1 : 0"
+            step="1"
+            class="input"
+            required
+            :disabled="submitting"
+          />
+          <p class="input-hint">{{ t(gemini ? 'admin.carpool.concurrency.geminiHint' : 'admin.carpool.concurrency.gptHint') }}</p>
+        </label>
+        <p v-if="modalError" role="alert" class="text-sm text-red-600 dark:text-red-400">{{ modalError }}</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn btn-secondary" :disabled="submitting" @click="closeConcurrency">{{ t('common.cancel') }}</button>
+          <button type="submit" class="btn btn-primary" :disabled="submitting || !validConcurrency">{{ submitting ? t('common.submitting') : t('common.save') }}</button>
+        </div>
+      </form>
+    </BaseDialog>
     <BaseDialog :show="!!terminateTarget" :title="t('admin.carpool.terminate.title')" @close="closeTerminate"><form class="space-y-4" @submit.prevent="submitTerminate"><div><label class="input-label">{{ t('admin.carpool.terminate.reason') }}</label><textarea v-model.trim="terminateReason" class="input min-h-24" required /></div><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end gap-2"><button type="button" class="btn btn-secondary" @click="closeTerminate">{{ t('common.cancel') }}</button><button class="btn btn-danger" :disabled="submitting">{{ t('admin.carpool.terminate.confirm') }}</button></div></form></BaseDialog>
     <BaseDialog :show="!!paymentTarget" :title="t('admin.carpool.actions.payment')" width="wide" @close="closePayment"><div class="space-y-5"><div v-if="payments.length" class="max-h-48 overflow-auto"><table class="w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.payment.kind') }}</th><th>{{ t('admin.carpool.payment.amountCny') }}</th><th>{{ t('admin.carpool.payment.paidAt') }}</th><th>{{ t('admin.carpool.payment.channel') }}</th></tr></thead><tbody class="table-body"><tr v-for="item in payments" :key="item.id"><td>{{ t(`admin.carpool.payment.${item.payment_kind}`) }}</td><td class="font-mono">¥{{ money(item.amount_cny) }}</td><td>{{ date(item.paid_at) }}</td><td>{{ item.channel }}</td></tr></tbody></table></div><form class="grid gap-4 sm:grid-cols-2" @submit.prevent="submitPayment"><div><label class="input-label">{{ t('admin.carpool.payment.kind') }}</label><Select v-model="paymentForm.payment_kind" :options="paymentKindOptions" /></div><div><label class="input-label">{{ t('admin.carpool.payment.amountCny') }}</label><input v-model="paymentForm.amount_cny" type="number" min="0.01" step="0.01" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.payment.paidAt') }}</label><input v-model="paymentForm.paid_at" type="datetime-local" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.payment.channel') }}</label><input v-model.trim="paymentForm.channel" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.payment.orderNo') }}</label><input v-model.trim="paymentForm.external_order_no" class="input" /></div><div><label class="input-label">{{ t('admin.carpool.payment.notes') }}</label><input v-model.trim="paymentForm.notes" class="input" /></div><p v-if="modalError" class="text-sm text-red-600 sm:col-span-2">{{ modalError }}</p><div class="flex justify-end sm:col-span-2"><button class="btn btn-primary" :disabled="submitting">{{ t('common.save') }}</button></div></form></div></BaseDialog>
     <BaseDialog :show="!!adjustmentTarget" :title="t('admin.carpool.adjustment.title')" @close="closeAdjustment"><form class="space-y-4" @submit.prevent="submitAdjustment"><div><label class="input-label">{{ t('admin.carpool.columns.bucket') }}</label><Select v-model="adjustmentForm.bucket" :options="bucketOptions" :disabled="adjustmentForm.reverses_ledger_id !== null" /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.delta') }}</label><input v-model="adjustmentForm.delta_usd" type="number" step="0.00000001" class="input" required :readonly="adjustmentForm.reverses_ledger_id !== null" /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.reason') }}</label><textarea v-model.trim="adjustmentForm.reason" class="input min-h-20" required /></div><div><label class="input-label">{{ t('admin.carpool.adjustment.reversal') }}</label><input v-model.number="adjustmentForm.reverses_ledger_id" type="number" min="1" class="input" readonly /></div><label class="flex items-center gap-2 text-sm"><input v-model="adjustmentConfirmed" type="checkbox" />{{ t('admin.carpool.adjustment.confirm') }}</label><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting || !adjustmentConfirmed">{{ t('common.save') }}</button></div></form></BaseDialog>
@@ -131,14 +167,14 @@
     <BaseDialog :show="showResetRegister" :title="t('admin.carpool.reset.register')" @close="closeResetRegister"><form class="space-y-4" @submit.prevent="submitResetRegister"><p class="text-sm text-amber-700 dark:text-amber-300">{{ t('admin.carpool.reset.noImmediate') }}</p><div><label class="input-label">{{ t('admin.carpool.reset.eventReference') }}</label><input v-model.trim="resetRegisterForm.source_event_key" class="input" required /><p class="input-hint">{{ t('admin.carpool.reset.eventHint') }}</p></div><div><label class="input-label">{{ t('admin.carpool.reset.reason') }}</label><textarea v-model.trim="resetRegisterForm.reason" class="input min-h-20" required /></div><label class="flex items-center gap-2 text-sm"><input v-model="resetRegisterForm.confirmed" type="checkbox" />{{ t('admin.carpool.reset.confirmed') }}</label><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting || !resetRegisterForm.confirmed">{{ t('admin.carpool.reset.registerAction') }}</button></div></form></BaseDialog>
     <BaseDialog :show="showOfficialReset" :title="`${productName} · ${t('admin.carpool.reset.official.title')}`" @close="closeOfficialReset"><form data-testid="official-reset-form" class="space-y-4" @submit.prevent="submitOfficialReset"><p class="text-sm text-gray-700 dark:text-gray-200">{{ productName }} · {{ t('admin.carpool.reset.official.description') }}</p><p class="text-sm font-medium text-amber-700 dark:text-amber-300">{{ t('admin.carpool.reset.official.expiry') }}</p><p v-if="officialResetError" class="text-sm text-red-600">{{ officialResetError }}</p><div class="flex justify-end gap-2"><button type="button" class="btn btn-secondary" :disabled="officialResetSubmitting" @click="closeOfficialReset">{{ t('common.cancel') }}</button><button data-testid="official-reset-confirm" class="btn btn-danger" :disabled="officialResetSubmitting">{{ t('admin.carpool.reset.official.confirm') }}</button></div></form></BaseDialog>
     <BaseDialog :show="!!scheduleTarget" :title="t('admin.carpool.reset.schedule')" @close="closeSchedule"><form class="space-y-4" @submit.prevent="submitSchedule"><div><label class="input-label">{{ t('admin.carpool.reset.reason') }}</label><textarea v-model.trim="scheduleReason" class="input min-h-20" required /></div><p v-if="modalError" class="text-sm text-red-600">{{ modalError }}</p><div class="flex justify-end"><button class="btn btn-primary" :disabled="submitting">{{ t('admin.carpool.reset.schedule') }}</button></div></form></BaseDialog>
-    <BaseDialog :show="!!planVersionTarget" :title="t('admin.carpool.actions.editPlan')" @close="closePlanVersion"><form class="grid gap-4 sm:grid-cols-2" @submit.prevent="submitPlanVersion"><div><label class="input-label">{{ t('admin.carpool.plans.name') }}</label><input v-model.trim="planForm.name" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.priceCny') }}</label><input v-model="planForm.list_price_cny" type="number" step="0.01" min="0" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.weeklyUsd') }}</label><input v-model="planForm.weekly_quota_usd" type="number" step="0.00000001" min="0" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.ratio') }}</label><input v-model="planForm.boost_ratio" type="number" step="0.00000001" class="input" disabled /></div><div><label class="input-label">{{ t('admin.carpool.plans.count') }}</label><input v-model.number="planForm.boost_count" type="number" min="2" max="3" step="1" class="input" required /></div><label class="flex items-center gap-2 self-end pb-2 text-sm"><input v-model="planForm.enabled" type="checkbox" />{{ t('admin.carpool.plans.enabled') }}</label><p v-if="modalError" class="text-sm text-red-600 sm:col-span-2">{{ modalError }}</p><div class="flex justify-end sm:col-span-2"><button class="btn btn-primary" :disabled="submitting">{{ t('common.save') }}</button></div></form></BaseDialog>
+    <BaseDialog :show="!!planVersionTarget" :title="t('admin.carpool.actions.editPlan')" @close="closePlanVersion"><form class="grid gap-4 sm:grid-cols-2" @submit.prevent="submitPlanVersion"><div><label class="input-label">{{ t('admin.carpool.plans.name') }}</label><input v-model.trim="planForm.name" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.priceCny') }}</label><input v-model="planForm.list_price_cny" type="number" step="0.01" min="0" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.weeklyUsd') }}</label><input v-model="planForm.weekly_quota_usd" type="number" step="0.00000001" min="0" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.ratio') }}</label><input v-model="planForm.boost_ratio" type="number" step="0.00000001" class="input" disabled /></div><div><label class="input-label">{{ t('admin.carpool.plans.count') }}</label><input v-model.number="planForm.boost_count" type="number" min="2" max="3" step="1" class="input" required /></div><div><label class="input-label">{{ t('admin.carpool.plans.defaultConcurrency') }}</label><input v-model.number="planForm.default_concurrency" data-testid="plan-default-concurrency" type="number" min="1" step="1" class="input" required /></div><label class="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2"><input v-model="planForm.enabled" type="checkbox" />{{ t('admin.carpool.plans.enabled') }}</label><p v-if="modalError" class="text-sm text-red-600 sm:col-span-2">{{ modalError }}</p><div class="flex justify-end sm:col-span-2"><button class="btn btn-primary" :disabled="submitting">{{ t('common.save') }}</button></div></form></BaseDialog>
   </AppLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -157,10 +193,16 @@ const scopeID = gemini ? 2 as const : 1 as const
 const productName = gemini ? 'Gemini' : 'GPT'
 
 type Tab = 'terms' | 'cycles' | 'ledger' | 'exceptions' | 'resets' | 'plans'
-const { t } = useI18n(); const router = useRouter(); const appStore = useAppStore()
+const { t } = useI18n(); const router = useRouter(); const route = useRoute(); const appStore = useAppStore()
+function parseQueryUserId(raw: unknown): number | null {
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : null
+}
 const activeTab = ref<Tab>('terms'); const loading = ref(false); const loadError = ref(false); const submitting = ref(false)
 const terms = ref<CarpoolAdminTerm[]>([]); const cycles = ref<CarpoolAdminCycle[]>([]); const ledger = ref<CarpoolLedgerEntry[]>([]); const billingExceptions = ref<CarpoolBillingException[]>([]); const plans = ref<CarpoolPlan[]>([]); const resetBatches = ref<CarpoolResetBatch[]>([]); const resetObservations = ref<CarpoolResetObservation[]>([])
-const filters = reactive<{ user_id: number | null; status: string }>({ user_id: null, status: '' })
+const filters = reactive<{ user_id: number | null; status: string }>({ user_id: parseQueryUserId(route?.query?.user_id), status: '' })
 const paginations = reactive<Record<Exclude<Tab, 'plans'>, { page: number; page_size: number; total: number }>>({ terms: { page: 1, page_size: 20, total: 0 }, cycles: { page: 1, page_size: 20, total: 0 }, ledger: { page: 1, page_size: 20, total: 0 }, exceptions: { page: 1, page_size: 20, total: 0 }, resets: { page: 1, page_size: 20, total: 0 } })
 const expandedTerms = reactive(new Set<number>()); const termCycles = reactive<Record<number, CarpoolAdminCycle[]>>({}); const cycleLoading = reactive(new Set<number>())
 let activeLoadGeneration = 0
@@ -189,6 +231,17 @@ function resetDelayReason(value?: string | null) { return value ? localizedReset
 function errorMessage(error: unknown) { return typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : t('admin.carpool.saveFailed') }
 function ledgerReference(entry: CarpoolLedgerEntry) { return entry.request_id || (entry.reset_batch_id ? `reset:${entry.reset_batch_id}` : entry.event_key) }
 function negateDecimal(value: string) { return value.startsWith('-') ? value.slice(1) : `-${value}` }
+function defaultPlanConcurrency(plan: CarpoolPlan): number {
+  if (typeof plan.default_concurrency === 'number' && Number.isInteger(plan.default_concurrency) && plan.default_concurrency >= 1) {
+    return plan.default_concurrency
+  }
+  return plan.code === 'four_seat' ? 2 : 3
+}
+function termConcurrencyLabel(term: CarpoolAdminTerm): string {
+  if (term.user_concurrency === undefined || term.user_concurrency === null) return '-'
+  if (!gemini && term.user_concurrency === 0) return t('admin.carpool.concurrency.unlimited')
+  return String(term.user_concurrency)
+}
 
 async function loadActive() {
   const requestGeneration = ++activeLoadGeneration
@@ -302,6 +355,48 @@ async function submitBoostGrant() {
   }
 }
 
+const concurrencyTarget = ref<CarpoolAdminTerm | null>(null)
+const concurrencyValue = ref<number>(1)
+const validConcurrency = computed(() =>
+  Number.isInteger(concurrencyValue.value)
+  && (gemini ? concurrencyValue.value >= 1 : concurrencyValue.value >= 0)
+)
+function openConcurrency(term: CarpoolAdminTerm) {
+  beginModalAction()
+  concurrencyTarget.value = term
+  const fallback = defaultPlanConcurrency(term.plan_snapshot)
+  concurrencyValue.value = typeof term.user_concurrency === 'number'
+    ? (gemini && term.user_concurrency < 1 ? fallback : term.user_concurrency)
+    : fallback
+}
+function closeConcurrency() {
+  invalidateModalAction()
+  concurrencyTarget.value = null
+}
+async function submitConcurrency() {
+  const target = concurrencyTarget.value
+  if (!target || submitting.value || !validConcurrency.value) return
+  const requestGeneration = modalGeneration
+  const value = concurrencyValue.value
+  const isCurrent = () => requestGeneration === modalGeneration && concurrencyTarget.value?.id === target.id
+  submitting.value = true
+  modalError.value = ''
+  try {
+    await poolAPI.updateUserConcurrency(target.user_id, value)
+    if (!isCurrent()) return
+    closeConcurrency()
+    appStore.showSuccess(t('admin.carpool.concurrency.saved', {
+      user: target.user_id,
+      value: !gemini && value === 0 ? t('admin.carpool.concurrency.unlimited') : String(value),
+    }))
+    await loadActive()
+  } catch (error) {
+    if (isCurrent()) modalError.value = errorMessage(error)
+  } finally {
+    if (requestGeneration === modalGeneration) submitting.value = false
+  }
+}
+
 function openTerminate(term: CarpoolAdminTerm) { beginModalAction(); terminateTarget.value = term; terminateReason.value = ''; terminateKey = key() }
 function closeTerminate() { invalidateModalAction(); terminateTarget.value = null }
 async function submitTerminate() {
@@ -385,18 +480,31 @@ async function submitSchedule() {
 async function executeBatch(batch: CarpoolResetBatch) { const requestKey = executeKeys.get(batch.id) ?? key(); executeKeys.set(batch.id, requestKey); try { await poolAPI.executeResetBatch(batch.id, requestKey); executeKeys.delete(batch.id); await loadActive() } catch (error) { appStore.showError(errorMessage(error)) } }
 async function scanObservations() { scanning.value = true; try { scanResult.value = await poolAPI.scanResetObservations(scanKey); scanKey = key(); await loadActive() } catch (error) { appStore.showError(errorMessage(error)) } finally { scanning.value = false } }
 
-const planVersionTarget = ref<CarpoolPlan | null>(null); const planForm = reactive({ name: '', list_price_cny: '', weekly_quota_usd: '', boost_ratio: '0.10000000', boost_count: 2, enabled: true }); let planKey = ''
-function openPlanVersion(plan: CarpoolPlan) { beginModalAction(); planVersionTarget.value = plan; Object.assign(planForm, { name: plan.name, list_price_cny: plan.list_price_cny, weekly_quota_usd: plan.weekly_quota_usd, boost_ratio: '0.10000000', boost_count: plan.boost_count, enabled: plan.enabled }); planKey = key() }
+const planVersionTarget = ref<CarpoolPlan | null>(null); const planForm = reactive({ name: '', list_price_cny: '', weekly_quota_usd: '', boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 2, enabled: true }); let planKey = ''; let planRequestFingerprint = ''
+function openPlanVersion(plan: CarpoolPlan) { beginModalAction(); planVersionTarget.value = plan; Object.assign(planForm, { name: plan.name, list_price_cny: plan.list_price_cny, weekly_quota_usd: plan.weekly_quota_usd, boost_ratio: '0.10000000', boost_count: plan.boost_count, default_concurrency: defaultPlanConcurrency(plan), enabled: plan.enabled }); planKey = key(); planRequestFingerprint = '' }
 function closePlanVersion() { invalidateModalAction(); planVersionTarget.value = null }
 async function submitPlanVersion() {
   const target = planVersionTarget.value
-  if (!target) return
-  const requestGeneration = modalGeneration; const requestKey = planKey; const request = { ...planForm, list_price_cny: String(planForm.list_price_cny), weekly_quota_usd: String(planForm.weekly_quota_usd), boost_ratio: String(planForm.boost_ratio) }
+  if (!target || submitting.value || !Number.isInteger(planForm.default_concurrency) || planForm.default_concurrency < 1) return
+  const requestGeneration = modalGeneration
+  const request = { ...planForm, list_price_cny: String(planForm.list_price_cny), weekly_quota_usd: String(planForm.weekly_quota_usd), boost_ratio: String(planForm.boost_ratio), default_concurrency: planForm.default_concurrency }
+  const fingerprint = JSON.stringify([target.plan_id, request])
+  if (planRequestFingerprint && planRequestFingerprint !== fingerprint) planKey = key()
+  planRequestFingerprint = fingerprint
+  const requestKey = planKey
   submitting.value = true
   try { await poolAPI.createPlanVersion(target.plan_id, request, requestKey); if (requestGeneration === modalGeneration && planVersionTarget.value?.plan_id === target.plan_id) { closePlanVersion(); appStore.showSuccess(t('admin.carpool.plans.saved')); await loadActive() } }
   catch (error) { if (requestGeneration === modalGeneration && planVersionTarget.value?.plan_id === target.plan_id) modalError.value = errorMessage(error) }
   finally { if (requestGeneration === modalGeneration) submitting.value = false }
 }
+
+watch(() => route?.query?.user_id, (raw) => {
+  const nextUserId = parseQueryUserId(raw)
+  if (nextUserId !== filters.user_id) {
+    filters.user_id = nextUserId
+    applyFilters()
+  }
+})
 
 void loadActive()
 </script>

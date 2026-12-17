@@ -1818,6 +1818,8 @@ type DefaultConfig struct {
 	AdminPassword                 string  `mapstructure:"admin_password"`
 	UserConcurrency               int     `mapstructure:"user_concurrency"`
 	ClaudeSubscriptionConcurrency int     `mapstructure:"claude_subscription_concurrency"`
+	GeminiCarpoolConcurrency      int     `mapstructure:"gemini_carpool_concurrency"`
+	DualCarpoolConcurrency        int     `mapstructure:"dual_carpool_concurrency"`
 	UserBalance                   float64 `mapstructure:"user_balance"`
 	APIKeyPrefix                  string  `mapstructure:"api_key_prefix"`
 	RateMultiplier                float64 `mapstructure:"rate_multiplier"`
@@ -2504,6 +2506,8 @@ func setDefaults() {
 	viper.SetDefault("default.admin_password", "")
 	viper.SetDefault("default.user_concurrency", 5)
 	viper.SetDefault("default.claude_subscription_concurrency", 3)
+	viper.SetDefault("default.gemini_carpool_concurrency", 2)
+	viper.SetDefault("default.dual_carpool_concurrency", 3)
 	viper.SetDefault("default.user_balance", 0)
 	viper.SetDefault("default.api_key_prefix", "sk-")
 	viper.SetDefault("default.rate_multiplier", 1.0)

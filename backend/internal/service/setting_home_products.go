@@ -11,12 +11,13 @@ import (
 )
 
 // HomeProductsSettings 首页车次卡片的展示配置（JSON 存于 settings 表）。
-// 价格与额度不在这里：GPT 和 Gemini 拼车取 carpool_plans 最新版本，Claude 周卡取
+// 价格与额度不在这里：GPT、Gemini 与双拼拼车取 carpool_plans 最新版本，Claude 周卡取
 // PlanID 指向的 subscription_plans（price / term_quota_usd）及其分组倍率，
 // 与开通会员时读取的是同一份数据。
 type HomeProductsSettings struct {
 	GeminiCarpool HomeProductGPTCarpool   `json:"gemini_carpool"`
 	GPTCarpool    HomeProductGPTCarpool   `json:"gpt_carpool"`
+	DualCarpool   HomeProductGPTCarpool   `json:"dual_carpool"`
 	ClaudeWeekly  HomeProductClaudeWeekly `json:"claude_weekly"`
 	// Contact 卡片下方的开通联系方式文案，空则前端使用默认文案
 	Contact string `json:"contact"`
@@ -66,6 +67,11 @@ func DefaultHomeProductsSettings() *HomeProductsSettings {
 			Status:  HomeProductStatusAvailable,
 			Rules:   []string{},
 		},
+		DualCarpool: HomeProductGPTCarpool{
+			Enabled: true,
+			Status:  HomeProductStatusPilot,
+			Rules:   []string{},
+		},
 		ClaudeWeekly: HomeProductClaudeWeekly{
 			Enabled: true,
 			Status:  HomeProductStatusPilot,
@@ -90,10 +96,13 @@ func ValidateHomeProductsSettings(s *HomeProductsSettings) error {
 	if s == nil {
 		return errors.New("settings cannot be nil")
 	}
-	// An old writer has no Gemini fields. Keep an explicitly disabled card
+	// An old writer has no Gemini or Dual fields. Keep an explicitly disabled card
 	// (which still supplies a status) distinct from a missing section.
 	if s.GeminiCarpool.Status == "" && !s.GeminiCarpool.Enabled && s.GeminiCarpool.Rules == nil {
 		s.GeminiCarpool = DefaultHomeProductsSettings().GeminiCarpool
+	}
+	if s.DualCarpool.Status == "" && !s.DualCarpool.Enabled && s.DualCarpool.Rules == nil {
+		s.DualCarpool = DefaultHomeProductsSettings().DualCarpool
 	}
 	s.Contact = strings.TrimSpace(s.Contact)
 	if utf8.RuneCountInString(s.Contact) > homeProductContactMax {
@@ -102,8 +111,9 @@ func ValidateHomeProductsSettings(s *HomeProductsSettings) error {
 
 	s.GeminiCarpool.Rules = normalizeHomeProductRules(s.GeminiCarpool.Rules)
 	s.GPTCarpool.Rules = normalizeHomeProductRules(s.GPTCarpool.Rules)
+	s.DualCarpool.Rules = normalizeHomeProductRules(s.DualCarpool.Rules)
 	s.ClaudeWeekly.Rules = normalizeHomeProductRules(s.ClaudeWeekly.Rules)
-	for _, rules := range [][]string{s.GeminiCarpool.Rules, s.GPTCarpool.Rules, s.ClaudeWeekly.Rules} {
+	for _, rules := range [][]string{s.GeminiCarpool.Rules, s.GPTCarpool.Rules, s.DualCarpool.Rules, s.ClaudeWeekly.Rules} {
 		if len(rules) > homeProductRulesMax {
 			return fmt.Errorf("at most %d rules per product", homeProductRulesMax)
 		}
@@ -114,7 +124,7 @@ func ValidateHomeProductsSettings(s *HomeProductsSettings) error {
 		}
 	}
 
-	for _, status := range []string{s.GeminiCarpool.Status, s.GPTCarpool.Status, s.ClaudeWeekly.Status} {
+	for _, status := range []string{s.GeminiCarpool.Status, s.GPTCarpool.Status, s.DualCarpool.Status, s.ClaudeWeekly.Status} {
 		if _, ok := homeProductStatuses[status]; !ok {
 			return fmt.Errorf("invalid product status %q", status)
 		}

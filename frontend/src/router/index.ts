@@ -583,6 +583,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/dual-carpool',
+    name: 'AdminDualCarpool',
+    component: () => import('@/views/admin/DualCarpoolView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Dual Carpool Management',
+      titleKey: 'nav.dualCarpoolManagement',
+      descriptionKey: 'admin.carpool.dual.description'
+    }
+  },
+  {
     path: '/admin/product-config',
     name: 'AdminProductConfig',
     component: () => import('@/views/admin/ProductConfigView.vue'),

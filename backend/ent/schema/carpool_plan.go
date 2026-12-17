@@ -40,6 +40,7 @@ func (CarpoolPlan) Fields() []ent.Field {
 			return nil
 		}),
 		field.Bool("enabled").Default(true),
+		field.Int("default_concurrency").Default(2).Positive(),
 		field.Int("version").Default(1),
 		field.Time("created_at").Default(time.Now).Immutable().SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),
 		field.Time("updated_at").Default(time.Now).UpdateDefault(time.Now).SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),

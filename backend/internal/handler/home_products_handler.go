@@ -32,15 +32,16 @@ var carpoolPlanSeats = map[string]int{
 }
 
 type homeCarpoolTier struct {
-	Code           string          `json:"code"`
-	Name           string          `json:"name"`
-	Seats          int             `json:"seats"`
-	PriceCNY       decimal.Decimal `json:"price_cny"`
-	WeeklyQuotaUSD decimal.Decimal `json:"weekly_quota_usd"`
-	DurationDays   int             `json:"duration_days"`
-	CycleDays      int             `json:"cycle_days"`
-	BoostRatio     decimal.Decimal `json:"boost_ratio"`
-	BoostCount     int             `json:"boost_count"`
+	Code               string          `json:"code"`
+	Name               string          `json:"name"`
+	Seats              int             `json:"seats"`
+	PriceCNY           decimal.Decimal `json:"price_cny"`
+	WeeklyQuotaUSD     decimal.Decimal `json:"weekly_quota_usd"`
+	DurationDays       int             `json:"duration_days"`
+	CycleDays          int             `json:"cycle_days"`
+	BoostRatio         decimal.Decimal `json:"boost_ratio"`
+	BoostCount         int             `json:"boost_count"`
+	DefaultConcurrency int             `json:"default_concurrency"`
 }
 
 type homeGPTCarpool struct {
@@ -67,6 +68,7 @@ type homeClaudeWeekly struct {
 type homeProductsResponse struct {
 	GeminiCarpool homeGPTCarpool   `json:"gemini_carpool"`
 	GPTCarpool    homeGPTCarpool   `json:"gpt_carpool"`
+	DualCarpool   homeGPTCarpool   `json:"dual_carpool"`
 	ClaudeWeekly  homeClaudeWeekly `json:"claude_weekly"`
 	Contact       string           `json:"contact"`
 }
@@ -88,30 +90,40 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 	if response.ErrorFrom(c, err) {
 		return
 	}
+	dual, err := h.carpoolService.Plans(domain.WithCarpoolScope(ctx, domain.CarpoolDualScopeID))
+	if response.ErrorFrom(c, err) {
+		return
+	}
 	response.Success(c, homeProductsResponse{
-		GPTCarpool:    homeCarpoolCard(settings.GPTCarpool, plans),
-		GeminiCarpool: homeCarpoolCard(settings.GeminiCarpool, gemini),
+		GPTCarpool:    homeCarpoolCard(domain.CarpoolGlobalScopeID, settings.GPTCarpool, plans),
+		GeminiCarpool: homeCarpoolCard(domain.CarpoolGeminiScopeID, settings.GeminiCarpool, gemini),
+		DualCarpool:   homeCarpoolCard(domain.CarpoolDualScopeID, settings.DualCarpool, dual),
 		ClaudeWeekly:  h.claudeWeekly(ctx, settings.ClaudeWeekly),
 		Contact:       settings.Contact,
 	})
 }
 
-func homeCarpoolCard(cfg service.HomeProductGPTCarpool, plans []domain.CarpoolPlan) homeGPTCarpool {
+func homeCarpoolCard(scopeID int64, cfg service.HomeProductGPTCarpool, plans []domain.CarpoolPlan) homeGPTCarpool {
 	tiers := make([]homeCarpoolTier, 0, len(plans))
 	for _, plan := range plans {
 		if !plan.Enabled {
 			continue
 		}
+		defaultConcurrency := plan.DefaultConcurrency
+		if defaultConcurrency <= 0 {
+			defaultConcurrency = domain.DefaultCarpoolConcurrency(scopeID, plan.Code)
+		}
 		tiers = append(tiers, homeCarpoolTier{
-			Code:           plan.Code,
-			Name:           plan.Name,
-			Seats:          carpoolPlanSeats[plan.Code],
-			PriceCNY:       plan.ListPriceCNY,
-			WeeklyQuotaUSD: plan.WeeklyQuotaUSD,
-			DurationDays:   plan.DurationDays,
-			CycleDays:      plan.CycleDays,
-			BoostRatio:     plan.BoostRatio,
-			BoostCount:     plan.BoostCount,
+			Code:               plan.Code,
+			Name:               plan.Name,
+			Seats:              carpoolPlanSeats[plan.Code],
+			PriceCNY:           plan.ListPriceCNY,
+			WeeklyQuotaUSD:     plan.WeeklyQuotaUSD,
+			DurationDays:       plan.DurationDays,
+			CycleDays:          plan.CycleDays,
+			BoostRatio:         plan.BoostRatio,
+			BoostCount:         plan.BoostCount,
+			DefaultConcurrency: defaultConcurrency,
 		})
 	}
 

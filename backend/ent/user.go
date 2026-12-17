@@ -37,6 +37,10 @@ type User struct {
 	Concurrency int `json:"concurrency,omitempty"`
 	// ClaudeSubscriptionConcurrency holds the value of the "claude_subscription_concurrency" field.
 	ClaudeSubscriptionConcurrency *int `json:"claude_subscription_concurrency,omitempty"`
+	// GeminiCarpoolConcurrency holds the value of the "gemini_carpool_concurrency" field.
+	GeminiCarpoolConcurrency *int `json:"gemini_carpool_concurrency,omitempty"`
+	// DualCarpoolConcurrency holds the value of the "dual_carpool_concurrency" field.
+	DualCarpoolConcurrency *int `json:"dual_carpool_concurrency,omitempty"`
 	// Status holds the value of the "status" field.
 	Status string `json:"status,omitempty"`
 	// Username holds the value of the "username" field.
@@ -245,7 +249,7 @@ func (*User) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case user.FieldBalance, user.FieldFrozenBalance, user.FieldBalanceNotifyThreshold, user.FieldTotalRecharged:
 			values[i] = new(sql.NullFloat64)
-		case user.FieldID, user.FieldConcurrency, user.FieldClaudeSubscriptionConcurrency, user.FieldRpmLimit:
+		case user.FieldID, user.FieldConcurrency, user.FieldClaudeSubscriptionConcurrency, user.FieldGeminiCarpoolConcurrency, user.FieldDualCarpoolConcurrency, user.FieldRpmLimit:
 			values[i] = new(sql.NullInt64)
 		case user.FieldEmail, user.FieldPasswordHash, user.FieldRole, user.FieldStatus, user.FieldUsername, user.FieldNotes, user.FieldTotpSecretEncrypted, user.FieldSignupSource, user.FieldBalanceNotifyThresholdType, user.FieldBalanceNotifyExtraEmails:
 			values[i] = new(sql.NullString)
@@ -333,6 +337,20 @@ func (_m *User) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.ClaudeSubscriptionConcurrency = new(int)
 				*_m.ClaudeSubscriptionConcurrency = int(value.Int64)
+			}
+		case user.FieldGeminiCarpoolConcurrency:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field gemini_carpool_concurrency", values[i])
+			} else if value.Valid {
+				_m.GeminiCarpoolConcurrency = new(int)
+				*_m.GeminiCarpoolConcurrency = int(value.Int64)
+			}
+		case user.FieldDualCarpoolConcurrency:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field dual_carpool_concurrency", values[i])
+			} else if value.Valid {
+				_m.DualCarpoolConcurrency = new(int)
+				*_m.DualCarpoolConcurrency = int(value.Int64)
 			}
 		case user.FieldStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -572,6 +590,16 @@ func (_m *User) String() string {
 	builder.WriteString(", ")
 	if v := _m.ClaudeSubscriptionConcurrency; v != nil {
 		builder.WriteString("claude_subscription_concurrency=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.GeminiCarpoolConcurrency; v != nil {
+		builder.WriteString("gemini_carpool_concurrency=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.DualCarpoolConcurrency; v != nil {
+		builder.WriteString("dual_carpool_concurrency=")
 		builder.WriteString(fmt.Sprintf("%v", *v))
 	}
 	builder.WriteString(", ")

@@ -21480,34 +21480,36 @@ func (m *CarpoolPaymentMutation) ResetEdge(name string) error {
 // CarpoolPlanMutation represents an operation that mutates the CarpoolPlan nodes in the graph.
 type CarpoolPlanMutation struct {
 	config
-	op                  Op
-	typ                 string
-	id                  *int64
-	scope_id            *int64
-	addscope_id         *int64
-	code                *string
-	name                *string
-	list_price_cny      *float64
-	addlist_price_cny   *float64
-	weekly_quota_usd    *float64
-	addweekly_quota_usd *float64
-	duration_days       *int
-	addduration_days    *int
-	cycle_days          *int
-	addcycle_days       *int
-	boost_ratio         *float64
-	addboost_ratio      *float64
-	boost_count         *int
-	addboost_count      *int
-	enabled             *bool
-	version             *int
-	addversion          *int
-	created_at          *time.Time
-	updated_at          *time.Time
-	clearedFields       map[string]struct{}
-	done                bool
-	oldValue            func(context.Context) (*CarpoolPlan, error)
-	predicates          []predicate.CarpoolPlan
+	op                     Op
+	typ                    string
+	id                     *int64
+	scope_id               *int64
+	addscope_id            *int64
+	code                   *string
+	name                   *string
+	list_price_cny         *float64
+	addlist_price_cny      *float64
+	weekly_quota_usd       *float64
+	addweekly_quota_usd    *float64
+	duration_days          *int
+	addduration_days       *int
+	cycle_days             *int
+	addcycle_days          *int
+	boost_ratio            *float64
+	addboost_ratio         *float64
+	boost_count            *int
+	addboost_count         *int
+	enabled                *bool
+	default_concurrency    *int
+	adddefault_concurrency *int
+	version                *int
+	addversion             *int
+	created_at             *time.Time
+	updated_at             *time.Time
+	clearedFields          map[string]struct{}
+	done                   bool
+	oldValue               func(context.Context) (*CarpoolPlan, error)
+	predicates             []predicate.CarpoolPlan
 }
 
 var _ ent.Mutation = (*CarpoolPlanMutation)(nil)
@@ -22108,6 +22110,62 @@ func (m *CarpoolPlanMutation) ResetEnabled() {
 	m.enabled = nil
 }
 
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (m *CarpoolPlanMutation) SetDefaultConcurrency(i int) {
+	m.default_concurrency = &i
+	m.adddefault_concurrency = nil
+}
+
+// DefaultConcurrency returns the value of the "default_concurrency" field in the mutation.
+func (m *CarpoolPlanMutation) DefaultConcurrency() (r int, exists bool) {
+	v := m.default_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDefaultConcurrency returns the old "default_concurrency" field's value of the CarpoolPlan entity.
+// If the CarpoolPlan object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *CarpoolPlanMutation) OldDefaultConcurrency(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDefaultConcurrency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDefaultConcurrency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDefaultConcurrency: %w", err)
+	}
+	return oldValue.DefaultConcurrency, nil
+}
+
+// AddDefaultConcurrency adds i to the "default_concurrency" field.
+func (m *CarpoolPlanMutation) AddDefaultConcurrency(i int) {
+	if m.adddefault_concurrency != nil {
+		*m.adddefault_concurrency += i
+	} else {
+		m.adddefault_concurrency = &i
+	}
+}
+
+// AddedDefaultConcurrency returns the value that was added to the "default_concurrency" field in this mutation.
+func (m *CarpoolPlanMutation) AddedDefaultConcurrency() (r int, exists bool) {
+	v := m.adddefault_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDefaultConcurrency resets all changes to the "default_concurrency" field.
+func (m *CarpoolPlanMutation) ResetDefaultConcurrency() {
+	m.default_concurrency = nil
+	m.adddefault_concurrency = nil
+}
+
 // SetVersion sets the "version" field.
 func (m *CarpoolPlanMutation) SetVersion(i int) {
 	m.version = &i
@@ -22270,7 +22328,7 @@ func (m *CarpoolPlanMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *CarpoolPlanMutation) Fields() []string {
-	fields := make([]string, 0, 13)
+	fields := make([]string, 0, 14)
 	if m.scope_id != nil {
 		fields = append(fields, carpoolplan.FieldScopeID)
 	}
@@ -22300,6 +22358,9 @@ func (m *CarpoolPlanMutation) Fields() []string {
 	}
 	if m.enabled != nil {
 		fields = append(fields, carpoolplan.FieldEnabled)
+	}
+	if m.default_concurrency != nil {
+		fields = append(fields, carpoolplan.FieldDefaultConcurrency)
 	}
 	if m.version != nil {
 		fields = append(fields, carpoolplan.FieldVersion)
@@ -22338,6 +22399,8 @@ func (m *CarpoolPlanMutation) Field(name string) (ent.Value, bool) {
 		return m.BoostCount()
 	case carpoolplan.FieldEnabled:
 		return m.Enabled()
+	case carpoolplan.FieldDefaultConcurrency:
+		return m.DefaultConcurrency()
 	case carpoolplan.FieldVersion:
 		return m.Version()
 	case carpoolplan.FieldCreatedAt:
@@ -22373,6 +22436,8 @@ func (m *CarpoolPlanMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldBoostCount(ctx)
 	case carpoolplan.FieldEnabled:
 		return m.OldEnabled(ctx)
+	case carpoolplan.FieldDefaultConcurrency:
+		return m.OldDefaultConcurrency(ctx)
 	case carpoolplan.FieldVersion:
 		return m.OldVersion(ctx)
 	case carpoolplan.FieldCreatedAt:
@@ -22458,6 +22523,13 @@ func (m *CarpoolPlanMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetEnabled(v)
 		return nil
+	case carpoolplan.FieldDefaultConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDefaultConcurrency(v)
+		return nil
 	case carpoolplan.FieldVersion:
 		v, ok := value.(int)
 		if !ok {
@@ -22508,6 +22580,9 @@ func (m *CarpoolPlanMutation) AddedFields() []string {
 	if m.addboost_count != nil {
 		fields = append(fields, carpoolplan.FieldBoostCount)
 	}
+	if m.adddefault_concurrency != nil {
+		fields = append(fields, carpoolplan.FieldDefaultConcurrency)
+	}
 	if m.addversion != nil {
 		fields = append(fields, carpoolplan.FieldVersion)
 	}
@@ -22533,6 +22608,8 @@ func (m *CarpoolPlanMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedBoostRatio()
 	case carpoolplan.FieldBoostCount:
 		return m.AddedBoostCount()
+	case carpoolplan.FieldDefaultConcurrency:
+		return m.AddedDefaultConcurrency()
 	case carpoolplan.FieldVersion:
 		return m.AddedVersion()
 	}
@@ -22592,6 +22669,13 @@ func (m *CarpoolPlanMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddBoostCount(v)
+		return nil
+	case carpoolplan.FieldDefaultConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDefaultConcurrency(v)
 		return nil
 	case carpoolplan.FieldVersion:
 		v, ok := value.(int)
@@ -22656,6 +22740,9 @@ func (m *CarpoolPlanMutation) ResetField(name string) error {
 		return nil
 	case carpoolplan.FieldEnabled:
 		m.ResetEnabled()
+		return nil
+	case carpoolplan.FieldDefaultConcurrency:
+		m.ResetDefaultConcurrency()
 		return nil
 	case carpoolplan.FieldVersion:
 		m.ResetVersion()
@@ -66652,6 +66739,10 @@ type UserMutation struct {
 	addconcurrency                     *int
 	claude_subscription_concurrency    *int
 	addclaude_subscription_concurrency *int
+	gemini_carpool_concurrency         *int
+	addgemini_carpool_concurrency      *int
+	dual_carpool_concurrency           *int
+	adddual_carpool_concurrency        *int
 	status                             *string
 	username                           *string
 	notes                              *string
@@ -67279,6 +67370,146 @@ func (m *UserMutation) ResetClaudeSubscriptionConcurrency() {
 	m.claude_subscription_concurrency = nil
 	m.addclaude_subscription_concurrency = nil
 	delete(m.clearedFields, user.FieldClaudeSubscriptionConcurrency)
+}
+
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (m *UserMutation) SetGeminiCarpoolConcurrency(i int) {
+	m.gemini_carpool_concurrency = &i
+	m.addgemini_carpool_concurrency = nil
+}
+
+// GeminiCarpoolConcurrency returns the value of the "gemini_carpool_concurrency" field in the mutation.
+func (m *UserMutation) GeminiCarpoolConcurrency() (r int, exists bool) {
+	v := m.gemini_carpool_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldGeminiCarpoolConcurrency returns the old "gemini_carpool_concurrency" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldGeminiCarpoolConcurrency(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldGeminiCarpoolConcurrency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldGeminiCarpoolConcurrency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldGeminiCarpoolConcurrency: %w", err)
+	}
+	return oldValue.GeminiCarpoolConcurrency, nil
+}
+
+// AddGeminiCarpoolConcurrency adds i to the "gemini_carpool_concurrency" field.
+func (m *UserMutation) AddGeminiCarpoolConcurrency(i int) {
+	if m.addgemini_carpool_concurrency != nil {
+		*m.addgemini_carpool_concurrency += i
+	} else {
+		m.addgemini_carpool_concurrency = &i
+	}
+}
+
+// AddedGeminiCarpoolConcurrency returns the value that was added to the "gemini_carpool_concurrency" field in this mutation.
+func (m *UserMutation) AddedGeminiCarpoolConcurrency() (r int, exists bool) {
+	v := m.addgemini_carpool_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearGeminiCarpoolConcurrency clears the value of the "gemini_carpool_concurrency" field.
+func (m *UserMutation) ClearGeminiCarpoolConcurrency() {
+	m.gemini_carpool_concurrency = nil
+	m.addgemini_carpool_concurrency = nil
+	m.clearedFields[user.FieldGeminiCarpoolConcurrency] = struct{}{}
+}
+
+// GeminiCarpoolConcurrencyCleared returns if the "gemini_carpool_concurrency" field was cleared in this mutation.
+func (m *UserMutation) GeminiCarpoolConcurrencyCleared() bool {
+	_, ok := m.clearedFields[user.FieldGeminiCarpoolConcurrency]
+	return ok
+}
+
+// ResetGeminiCarpoolConcurrency resets all changes to the "gemini_carpool_concurrency" field.
+func (m *UserMutation) ResetGeminiCarpoolConcurrency() {
+	m.gemini_carpool_concurrency = nil
+	m.addgemini_carpool_concurrency = nil
+	delete(m.clearedFields, user.FieldGeminiCarpoolConcurrency)
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (m *UserMutation) SetDualCarpoolConcurrency(i int) {
+	m.dual_carpool_concurrency = &i
+	m.adddual_carpool_concurrency = nil
+}
+
+// DualCarpoolConcurrency returns the value of the "dual_carpool_concurrency" field in the mutation.
+func (m *UserMutation) DualCarpoolConcurrency() (r int, exists bool) {
+	v := m.dual_carpool_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDualCarpoolConcurrency returns the old "dual_carpool_concurrency" field's value of the User entity.
+// If the User object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserMutation) OldDualCarpoolConcurrency(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDualCarpoolConcurrency is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDualCarpoolConcurrency requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDualCarpoolConcurrency: %w", err)
+	}
+	return oldValue.DualCarpoolConcurrency, nil
+}
+
+// AddDualCarpoolConcurrency adds i to the "dual_carpool_concurrency" field.
+func (m *UserMutation) AddDualCarpoolConcurrency(i int) {
+	if m.adddual_carpool_concurrency != nil {
+		*m.adddual_carpool_concurrency += i
+	} else {
+		m.adddual_carpool_concurrency = &i
+	}
+}
+
+// AddedDualCarpoolConcurrency returns the value that was added to the "dual_carpool_concurrency" field in this mutation.
+func (m *UserMutation) AddedDualCarpoolConcurrency() (r int, exists bool) {
+	v := m.adddual_carpool_concurrency
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearDualCarpoolConcurrency clears the value of the "dual_carpool_concurrency" field.
+func (m *UserMutation) ClearDualCarpoolConcurrency() {
+	m.dual_carpool_concurrency = nil
+	m.adddual_carpool_concurrency = nil
+	m.clearedFields[user.FieldDualCarpoolConcurrency] = struct{}{}
+}
+
+// DualCarpoolConcurrencyCleared returns if the "dual_carpool_concurrency" field was cleared in this mutation.
+func (m *UserMutation) DualCarpoolConcurrencyCleared() bool {
+	_, ok := m.clearedFields[user.FieldDualCarpoolConcurrency]
+	return ok
+}
+
+// ResetDualCarpoolConcurrency resets all changes to the "dual_carpool_concurrency" field.
+func (m *UserMutation) ResetDualCarpoolConcurrency() {
+	m.dual_carpool_concurrency = nil
+	m.adddual_carpool_concurrency = nil
+	delete(m.clearedFields, user.FieldDualCarpoolConcurrency)
 }
 
 // SetStatus sets the "status" field.
@@ -68719,7 +68950,7 @@ func (m *UserMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserMutation) Fields() []string {
-	fields := make([]string, 0, 26)
+	fields := make([]string, 0, 28)
 	if m.created_at != nil {
 		fields = append(fields, user.FieldCreatedAt)
 	}
@@ -68749,6 +68980,12 @@ func (m *UserMutation) Fields() []string {
 	}
 	if m.claude_subscription_concurrency != nil {
 		fields = append(fields, user.FieldClaudeSubscriptionConcurrency)
+	}
+	if m.gemini_carpool_concurrency != nil {
+		fields = append(fields, user.FieldGeminiCarpoolConcurrency)
+	}
+	if m.dual_carpool_concurrency != nil {
+		fields = append(fields, user.FieldDualCarpoolConcurrency)
 	}
 	if m.status != nil {
 		fields = append(fields, user.FieldStatus)
@@ -68826,6 +69063,10 @@ func (m *UserMutation) Field(name string) (ent.Value, bool) {
 		return m.Concurrency()
 	case user.FieldClaudeSubscriptionConcurrency:
 		return m.ClaudeSubscriptionConcurrency()
+	case user.FieldGeminiCarpoolConcurrency:
+		return m.GeminiCarpoolConcurrency()
+	case user.FieldDualCarpoolConcurrency:
+		return m.DualCarpoolConcurrency()
 	case user.FieldStatus:
 		return m.Status()
 	case user.FieldUsername:
@@ -68887,6 +69128,10 @@ func (m *UserMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldConcurrency(ctx)
 	case user.FieldClaudeSubscriptionConcurrency:
 		return m.OldClaudeSubscriptionConcurrency(ctx)
+	case user.FieldGeminiCarpoolConcurrency:
+		return m.OldGeminiCarpoolConcurrency(ctx)
+	case user.FieldDualCarpoolConcurrency:
+		return m.OldDualCarpoolConcurrency(ctx)
 	case user.FieldStatus:
 		return m.OldStatus(ctx)
 	case user.FieldUsername:
@@ -68997,6 +69242,20 @@ func (m *UserMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetClaudeSubscriptionConcurrency(v)
+		return nil
+	case user.FieldGeminiCarpoolConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetGeminiCarpoolConcurrency(v)
+		return nil
+	case user.FieldDualCarpoolConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDualCarpoolConcurrency(v)
 		return nil
 	case user.FieldStatus:
 		v, ok := value.(string)
@@ -69130,6 +69389,12 @@ func (m *UserMutation) AddedFields() []string {
 	if m.addclaude_subscription_concurrency != nil {
 		fields = append(fields, user.FieldClaudeSubscriptionConcurrency)
 	}
+	if m.addgemini_carpool_concurrency != nil {
+		fields = append(fields, user.FieldGeminiCarpoolConcurrency)
+	}
+	if m.adddual_carpool_concurrency != nil {
+		fields = append(fields, user.FieldDualCarpoolConcurrency)
+	}
 	if m.addbalance_notify_threshold != nil {
 		fields = append(fields, user.FieldBalanceNotifyThreshold)
 	}
@@ -69155,6 +69420,10 @@ func (m *UserMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedConcurrency()
 	case user.FieldClaudeSubscriptionConcurrency:
 		return m.AddedClaudeSubscriptionConcurrency()
+	case user.FieldGeminiCarpoolConcurrency:
+		return m.AddedGeminiCarpoolConcurrency()
+	case user.FieldDualCarpoolConcurrency:
+		return m.AddedDualCarpoolConcurrency()
 	case user.FieldBalanceNotifyThreshold:
 		return m.AddedBalanceNotifyThreshold()
 	case user.FieldTotalRecharged:
@@ -69198,6 +69467,20 @@ func (m *UserMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddClaudeSubscriptionConcurrency(v)
 		return nil
+	case user.FieldGeminiCarpoolConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddGeminiCarpoolConcurrency(v)
+		return nil
+	case user.FieldDualCarpoolConcurrency:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDualCarpoolConcurrency(v)
+		return nil
 	case user.FieldBalanceNotifyThreshold:
 		v, ok := value.(float64)
 		if !ok {
@@ -69233,6 +69516,12 @@ func (m *UserMutation) ClearedFields() []string {
 	if m.FieldCleared(user.FieldClaudeSubscriptionConcurrency) {
 		fields = append(fields, user.FieldClaudeSubscriptionConcurrency)
 	}
+	if m.FieldCleared(user.FieldGeminiCarpoolConcurrency) {
+		fields = append(fields, user.FieldGeminiCarpoolConcurrency)
+	}
+	if m.FieldCleared(user.FieldDualCarpoolConcurrency) {
+		fields = append(fields, user.FieldDualCarpoolConcurrency)
+	}
 	if m.FieldCleared(user.FieldTotpSecretEncrypted) {
 		fields = append(fields, user.FieldTotpSecretEncrypted)
 	}
@@ -69267,6 +69556,12 @@ func (m *UserMutation) ClearField(name string) error {
 		return nil
 	case user.FieldClaudeSubscriptionConcurrency:
 		m.ClearClaudeSubscriptionConcurrency()
+		return nil
+	case user.FieldGeminiCarpoolConcurrency:
+		m.ClearGeminiCarpoolConcurrency()
+		return nil
+	case user.FieldDualCarpoolConcurrency:
+		m.ClearDualCarpoolConcurrency()
 		return nil
 	case user.FieldTotpSecretEncrypted:
 		m.ClearTotpSecretEncrypted()
@@ -69320,6 +69615,12 @@ func (m *UserMutation) ResetField(name string) error {
 		return nil
 	case user.FieldClaudeSubscriptionConcurrency:
 		m.ResetClaudeSubscriptionConcurrency()
+		return nil
+	case user.FieldGeminiCarpoolConcurrency:
+		m.ResetGeminiCarpoolConcurrency()
+		return nil
+	case user.FieldDualCarpoolConcurrency:
+		m.ResetDualCarpoolConcurrency()
 		return nil
 	case user.FieldStatus:
 		m.ResetStatus()

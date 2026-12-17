@@ -23,6 +23,24 @@ func claudeTermGatewayKey(key *service.APIKey) bool {
 	return key != nil && key.Group != nil && key.Group.HasTermQuotaMode()
 }
 
+func carpoolConcurrencyGatewayKey(key *service.APIKey) bool {
+	return key != nil && key.Group != nil && key.Group.IsCarpoolType() &&
+		(key.Group.Platform == service.PlatformOpenAI || key.Group.Platform == service.PlatformGemini)
+}
+
+func mapCarpoolConcurrencyError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, service.ErrCarpoolConcurrencyQueueFull) {
+		return &WaitQueueFullError{SlotType: "user"}
+	}
+	if errors.Is(err, service.ErrCarpoolConcurrencyWaitTimeout) {
+		return &ConcurrencyError{SlotType: "user", IsTimeout: true}
+	}
+	return err
+}
+
 func (h *GatewayHandler) writeClaudeLeaseLoss(c *gin.Context, key *service.APIKey, streamStarted bool) bool {
 	if !claudeTermGatewayKey(key) || c == nil || c.Request == nil || !errors.Is(context.Cause(c.Request.Context()), service.ErrTermConcurrencyUnavailable) {
 		return false
@@ -229,32 +247,37 @@ func (e *WaitQueueFullError) Error() string {
 type ConcurrencyHelper struct {
 	concurrencyService *service.ConcurrencyService
 	claudeConcurrency  service.ClaudeSubscriptionConcurrency
+	carpoolConcurrency service.CarpoolUserConcurrency
 	pingFormat         SSEPingFormat
 	pingInterval       time.Duration
 }
 
-// AcquireGatewayUserSlotWithWait derives the pool from the authenticated group,
-// never from the route, model, or a client-supplied header.
-func (h *ConcurrencyHelper) AcquireGatewayUserSlotWithWait(c *gin.Context, key *service.APIKey, userID int64, legacyLimit int, isStream bool, streamStarted *bool) (func(), error) {
-	if key == nil || key.Group == nil || !key.Group.HasTermQuotaMode() {
-		release, err := h.AcquireUserSlotWithWait(c, userID, legacyLimit, isStream, streamStarted)
-		if err != nil {
-			return nil, err
-		}
-		return wrapReleaseOnDone(c.Request.Context(), release), nil
+func (h *ConcurrencyHelper) withPing(pingFormat SSEPingFormat, pingInterval time.Duration) *ConcurrencyHelper {
+	if h == nil {
+		return NewConcurrencyHelper(nil, pingFormat, pingInterval)
 	}
-	if h == nil || c == nil || c.Request == nil || !key.Group.IsTermQuota() || userID <= 0 || key.UserID != userID || key.GroupID == nil || *key.GroupID != key.Group.ID {
-		return nil, service.ErrTermConcurrencyUnavailable
+	helper := NewConcurrencyHelper(h.concurrencyService, pingFormat, pingInterval)
+	helper.claudeConcurrency = h.claudeConcurrency
+	helper.carpoolConcurrency = h.carpoolConcurrency
+	return helper
+}
+
+func (h *ConcurrencyHelper) carpoolConcurrencyProvider() service.CarpoolUserConcurrency {
+	if h == nil {
+		return nil
 	}
-	provider := h.claudeConcurrency
-	if provider == nil && h.concurrencyService != nil {
-		provider, _ = any(h.concurrencyService).(service.ClaudeSubscriptionConcurrency)
+	if h.carpoolConcurrency != nil {
+		return h.carpoolConcurrency
 	}
-	if provider == nil {
-		return nil, service.ErrTermConcurrencyUnavailable
+	if h.concurrencyService != nil {
+		return h.concurrencyService
 	}
+	return nil
+}
+
+func (h *ConcurrencyHelper) buildWaitingPingCallback(c *gin.Context, isStream bool, streamStarted *bool) func() error {
 	lastPing := time.Now()
-	onWaiting := func() error {
+	return func() error {
 		if !isStream || h.pingFormat == "" || time.Since(lastPing) < h.pingInterval {
 			return nil
 		}
@@ -278,6 +301,115 @@ func (h *ConcurrencyHelper) AcquireGatewayUserSlotWithWait(c *gin.Context, key *
 		lastPing = time.Now()
 		return nil
 	}
+}
+
+// AcquireCarpoolOrLegacyUserSlotWithWait routes GPT/Gemini carpool groups through
+// the scoped dual_carpool / gemini_carpool lease engine and falls back to the
+// legacy user concurrency pool when no scoped pool applies.
+func (h *ConcurrencyHelper) AcquireCarpoolOrLegacyUserSlotWithWait(c *gin.Context, key *service.APIKey, userID int64, legacyLimit int, isStream bool, streamStarted *bool) (func(), error) {
+	if h != nil && c != nil && c.Request != nil && carpoolConcurrencyGatewayKey(key) {
+		if provider := h.carpoolConcurrencyProvider(); provider != nil {
+			onWaiting := h.buildWaitingPingCallback(c, isStream, streamStarted)
+			lease, useLegacy, err := provider.AcquireCarpoolUserLease(c.Request.Context(), userID, key.Group.Platform, maxConcurrencyWait, onWaiting)
+			if err != nil {
+				if lease != nil {
+					lease.Release()
+				}
+				return nil, mapCarpoolConcurrencyError(err)
+			}
+			if !useLegacy {
+				if lease == nil {
+					return nil, service.ErrCarpoolConcurrencyUnavailable
+				}
+				c.Request = c.Request.WithContext(lease.Context())
+				release := h.withAPIKeySlotFromGin(c, lease.Release)
+				var once sync.Once
+				return func() { once.Do(release) }, nil
+			}
+		}
+	}
+	release, err := h.AcquireUserSlotWithWait(c, userID, legacyLimit, isStream, streamStarted)
+	if err != nil {
+		return nil, err
+	}
+	return wrapReleaseOnDone(c.Request.Context(), release), nil
+}
+
+// AcquireCarpoolOrLegacyUserSlotForAPIKeyWithWait routes non-SSE (e.g. OpenAI WebSocket)
+// carpool turns through the scoped dual_carpool / gemini_carpool lease engine and falls
+// back to the legacy user slot waiter when no scoped pool applies.
+func (h *ConcurrencyHelper) AcquireCarpoolOrLegacyUserSlotForAPIKeyWithWait(ctx context.Context, key *service.APIKey, userID int64, maxConcurrency int, apiKeyID int64, timeout time.Duration) (func(), error) {
+	if h != nil && carpoolConcurrencyGatewayKey(key) {
+		if provider := h.carpoolConcurrencyProvider(); provider != nil {
+			lease, useLegacy, err := provider.AcquireCarpoolUserLease(ctx, userID, key.Group.Platform, timeout, nil)
+			if err != nil {
+				if lease != nil {
+					lease.Release()
+				}
+				return nil, mapCarpoolConcurrencyError(err)
+			}
+			if !useLegacy {
+				if lease == nil {
+					return nil, service.ErrCarpoolConcurrencyUnavailable
+				}
+				release := h.withAPIKeySlot(ctx, apiKeyID, lease.Release)
+				var once sync.Once
+				return func() { once.Do(release) }, nil
+			}
+		}
+	}
+	return h.AcquireUserSlotForAPIKeyWithWait(ctx, userID, maxConcurrency, apiKeyID, timeout)
+}
+
+// TryAcquireCarpoolOrLegacyUserSlot attempts an immediate carpool or legacy user slot acquisition.
+func (h *ConcurrencyHelper) TryAcquireCarpoolOrLegacyUserSlot(ctx context.Context, key *service.APIKey, userID int64, maxConcurrency int) (func(), bool, error) {
+	if h != nil && carpoolConcurrencyGatewayKey(key) {
+		if provider := h.carpoolConcurrencyProvider(); provider != nil {
+			lease, useLegacy, err := provider.AcquireCarpoolUserLease(ctx, userID, key.Group.Platform, 0, nil)
+			if err != nil {
+				if lease != nil {
+					lease.Release()
+				}
+				if errors.Is(err, service.ErrCarpoolConcurrencyWaitTimeout) || errors.Is(err, service.ErrCarpoolConcurrencyQueueFull) {
+					return nil, false, nil
+				}
+				return nil, false, err
+			}
+			if !useLegacy {
+				if lease == nil {
+					return nil, false, service.ErrCarpoolConcurrencyUnavailable
+				}
+				return lease.Release, true, nil
+			}
+		}
+	}
+	return h.TryAcquireUserSlot(ctx, userID, maxConcurrency)
+}
+
+// AcquireGatewayUserSlotWithWait derives the pool from the authenticated group,
+// never from the route, model, or a client-supplied header.
+func (h *ConcurrencyHelper) AcquireGatewayUserSlotWithWait(c *gin.Context, key *service.APIKey, userID int64, legacyLimit int, isStream bool, streamStarted *bool) (func(), error) {
+	if key == nil || key.Group == nil || !key.Group.HasTermQuotaMode() {
+		if carpoolConcurrencyGatewayKey(key) {
+			return h.AcquireCarpoolOrLegacyUserSlotWithWait(c, key, userID, legacyLimit, isStream, streamStarted)
+		}
+		release, err := h.AcquireUserSlotWithWait(c, userID, legacyLimit, isStream, streamStarted)
+		if err != nil {
+			return nil, err
+		}
+		return wrapReleaseOnDone(c.Request.Context(), release), nil
+	}
+	if h == nil || c == nil || c.Request == nil || !key.Group.IsTermQuota() || userID <= 0 || key.UserID != userID || key.GroupID == nil || *key.GroupID != key.Group.ID {
+		return nil, service.ErrTermConcurrencyUnavailable
+	}
+	provider := h.claudeConcurrency
+	if provider == nil && h.concurrencyService != nil {
+		provider, _ = any(h.concurrencyService).(service.ClaudeSubscriptionConcurrency)
+	}
+	if provider == nil {
+		return nil, service.ErrTermConcurrencyUnavailable
+	}
+	onWaiting := h.buildWaitingPingCallback(c, isStream, streamStarted)
 	lease, err := provider.AcquireClaudeSubscriptionLease(c.Request.Context(), userID, maxConcurrencyWait, onWaiting)
 	if err != nil {
 		if lease != nil {

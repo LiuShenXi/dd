@@ -702,13 +702,18 @@
               </button>
 
               <button
-                v-for="product in (carpoolRoute?.query?.carpool === 'gemini' ? ['Gemini', 'GPT'] : ['GPT', 'Gemini'])"
+                v-for="product in carpoolMenuProducts"
                 :key="product"
-                @click="handleCarpoolTerm(user, product === 'Gemini'); closeActionMenu()"
+                @click="handleCarpoolProduct(user, product); closeActionMenu()"
                 class="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
               >
-                <Icon name="users" size="sm" :class="product === 'Gemini' ? 'text-blue-500' : 'text-primary-500'" :stroke-width="2" />
-                {{ product }} {{ t('admin.carpool.userDialog.menuItem') }}
+                <Icon
+                  name="users"
+                  size="sm"
+                  :class="product === 'dual' ? 'text-indigo-500' : product === 'gemini' ? 'text-blue-500' : 'text-primary-500'"
+                  :stroke-width="2"
+                />
+                {{ product === 'dual' ? t('admin.carpool.dual.menuItem') : `${product === 'gemini' ? 'Gemini' : 'GPT'} ${t('admin.carpool.userDialog.menuItem')}` }}
               </button>
 
               <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
@@ -799,6 +804,7 @@
     <GroupReplaceModal :show="showGroupReplaceModal" :user="groupReplaceUser" :old-group="groupReplaceOldGroup" :all-groups="allGroups" @close="closeGroupReplaceModal" @success="loadUsers" />
     <UserAttributesConfigModal :show="showAttributesModal" @close="handleAttributesModalClose" />
     <CarpoolTermModal :key="String(geminiCarpool)" :gemini="geminiCarpool" :show="showCarpoolTermModal" :user="carpoolTermUser" @close="closeCarpoolTermModal" @success="loadUsers" />
+    <DualCarpoolTermModal :show="showDualCarpoolModal" :user="dualCarpoolUser" @close="closeDualCarpoolModal" @success="loadUsers" />
     <SubscriptionQuotaTermModal v-if="showQuotaModal" :show="showQuotaModal" :user="quotaUser" @close="showQuotaModal = false; quotaUser = null" />
   </AppLayout>
 </template>
@@ -843,6 +849,7 @@ import UserBalanceHistoryModal from '@/components/admin/user/UserBalanceHistoryM
 import GroupReplaceModal from '@/components/admin/user/GroupReplaceModal.vue'
 import { useRoute } from 'vue-router'
 import CarpoolTermModal from '@/components/admin/user/CarpoolTermModal.vue'
+import DualCarpoolTermModal from '@/components/admin/user/DualCarpoolTermModal.vue'
 import SubscriptionQuotaTermModal from '@/components/admin/user/SubscriptionQuotaTermModal.vue'
 import UserConcurrencyScopes from '@/components/common/UserConcurrencyScopes.vue'
 
@@ -1539,12 +1546,22 @@ const showBalanceHistoryModal = ref(false)
 const balanceHistoryUser = ref<AdminUser | null>(null)
 
 const showCarpoolTermModal = ref(false)
+const showDualCarpoolModal = ref(false)
 const showQuotaModal = ref(false)
 const quotaUser = ref<AdminUser | null>(null)
 const carpoolTermUser = ref<AdminUser | null>(null)
+const dualCarpoolUser = ref<AdminUser | null>(null)
 
 const carpoolRoute = useRoute()
 const geminiCarpool = ref(false)
+type CarpoolProductKey = 'gpt' | 'gemini' | 'dual'
+const carpoolMenuProducts = computed<CarpoolProductKey[]>(() => {
+  const query = carpoolRoute?.query?.carpool
+  if (query === 'dual') return ['dual', 'gpt', 'gemini']
+  if (query === 'gemini') return ['gemini', 'gpt', 'dual']
+  return ['gpt', 'gemini', 'dual']
+})
+
 const handleCarpoolTerm = (user: AdminUser, gemini = false) => {
   geminiCarpool.value = gemini
   carpoolTermUser.value = user
@@ -1554,6 +1571,24 @@ const handleCarpoolTerm = (user: AdminUser, gemini = false) => {
 const closeCarpoolTermModal = () => {
   showCarpoolTermModal.value = false
   carpoolTermUser.value = null
+}
+
+const handleDualCarpoolTerm = (user: AdminUser) => {
+  dualCarpoolUser.value = user
+  showDualCarpoolModal.value = true
+}
+
+const closeDualCarpoolModal = () => {
+  showDualCarpoolModal.value = false
+  dualCarpoolUser.value = null
+}
+
+const handleCarpoolProduct = (user: AdminUser, product: CarpoolProductKey) => {
+  if (product === 'dual') {
+    handleDualCarpoolTerm(user)
+    return
+  }
+  handleCarpoolTerm(user, product === 'gemini')
 }
 
 // 计算剩余天数

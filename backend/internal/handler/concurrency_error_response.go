@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
 const statusClientClosedRequest = 499
@@ -16,7 +18,7 @@ const (
 
 func concurrencyErrorResponse(err error, slotType string) (int, string, string, string) {
 	var waitQueueFullErr *WaitQueueFullError
-	if errors.As(err, &waitQueueFullErr) {
+	if errors.As(err, &waitQueueFullErr) || errors.Is(err, service.ErrCarpoolConcurrencyQueueFull) {
 		return http.StatusTooManyRequests, "rate_limit_error", gatewayQueueFullCode,
 			"Too many pending requests, please retry later"
 	}
@@ -26,6 +28,10 @@ func concurrencyErrorResponse(err error, slotType string) (int, string, string, 
 		if concurrencyErr.SlotType != "" {
 			slotType = concurrencyErr.SlotType
 		}
+		return http.StatusTooManyRequests, "rate_limit_error", gatewayConcurrencyLimitCode,
+			fmt.Sprintf("Concurrency limit exceeded for %s, please retry later", slotType)
+	}
+	if errors.Is(err, service.ErrCarpoolConcurrencyWaitTimeout) {
 		return http.StatusTooManyRequests, "rate_limit_error", gatewayConcurrencyLimitCode,
 			fmt.Sprintf("Concurrency limit exceeded for %s, please retry later", slotType)
 	}

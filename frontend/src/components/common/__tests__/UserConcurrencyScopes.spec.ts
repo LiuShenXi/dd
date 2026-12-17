@@ -27,4 +27,57 @@ describe('independent user concurrency scopes', () => {
     expect(wrapper.get('[data-testid="claude-scope-stats"]').text()).toBe('1 / 3')
     wrapper.unmount()
   })
+  it('renders Gemini and Dual scope cards with active counts, waiting counts, defaults and overrides', () => {
+    const wrapper = mount(UserConcurrencyScopes, {
+      props: {
+        source: {
+          concurrency: 5,
+          legacy_current_concurrency: 1,
+          legacy_concurrency_status: 'available',
+          default_gemini_carpool_concurrency: 2,
+          gemini_carpool_concurrency: 3,
+          effective_gemini_carpool_concurrency: 3,
+          gemini_current_concurrency: 2,
+          gemini_waiting_count: 1,
+          gemini_concurrency_status: 'available',
+          default_dual_carpool_concurrency: 3,
+          dual_carpool_concurrency: null,
+          effective_dual_carpool_concurrency: 3,
+          dual_current_concurrency: 0,
+          dual_waiting_count: 0,
+          dual_concurrency_status: 'available',
+          default_claude_subscription_concurrency: 3,
+          effective_claude_subscription_concurrency: 3,
+          claude_current_concurrency: 0,
+          claude_waiting_count: 0,
+          claude_concurrency_status: 'available'
+        }
+      }
+    })
+    expect(wrapper.get('[data-testid="gemini-scope-stats"]').text()).toBe('2 / 3')
+    expect(wrapper.get('[data-testid="gemini-scope-policy"]').text()).toContain('2')
+    expect(wrapper.get('[data-testid="gemini-scope-policy"]').text()).toContain('3')
+    expect(wrapper.get('[data-testid="dual-scope-stats"]').text()).toBe('0 / 3')
+    expect(wrapper.get('[data-testid="dual-scope-policy"]').text()).toContain('3')
+    expect(wrapper.get('[data-testid="dual-scope-policy"]').text()).toContain('concurrencyScopes.inheritDual')
+    wrapper.unmount()
+  })
+  it('renders not_configured warnings for Gemini and Dual without leaking legacy cap', () => {
+    const wrapper = mount(UserConcurrencyScopes, {
+      props: {
+        source: {
+          concurrency: 99,
+          effective_gemini_carpool_concurrency: null,
+          gemini_concurrency_status: 'not_configured',
+          effective_dual_carpool_concurrency: null,
+          dual_concurrency_status: 'not_configured'
+        }
+      }
+    })
+    expect(wrapper.get('[data-testid="gemini-scope-stats"]').text()).not.toContain('99')
+    expect(wrapper.get('[data-testid="dual-scope-stats"]').text()).not.toContain('99')
+    expect(wrapper.text()).toContain('concurrencyScopes.notConfiguredGemini')
+    expect(wrapper.text()).toContain('concurrencyScopes.notConfiguredDual')
+    wrapper.unmount()
+  })
 })

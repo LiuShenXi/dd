@@ -61,6 +61,8 @@ func NewUserHandler(
 // CreateUserRequest represents admin create user request
 type CreateUserRequest struct {
 	ClaudeSubscriptionConcurrency optionalClaudeConcurrency `json:"claude_subscription_concurrency"`
+	GeminiCarpoolConcurrency      optionalGeminiConcurrency `json:"gemini_carpool_concurrency"`
+	DualCarpoolConcurrency        optionalDualConcurrency   `json:"dual_carpool_concurrency"`
 	Email                         string                    `json:"email" binding:"required,email"`
 	Password                      string                    `json:"password" binding:"required,min=6"`
 	Username                      string                    `json:"username"`
@@ -77,6 +79,8 @@ type CreateUserRequest struct {
 // 使用指针类型来区分"未提供"和"设置为0"
 type UpdateUserRequest struct {
 	ClaudeSubscriptionConcurrency optionalClaudeConcurrency `json:"claude_subscription_concurrency"`
+	GeminiCarpoolConcurrency      optionalGeminiConcurrency `json:"gemini_carpool_concurrency"`
+	DualCarpoolConcurrency        optionalDualConcurrency   `json:"dual_carpool_concurrency"`
 	Email                         string                    `json:"email" binding:"omitempty,email"`
 	Password                      string                    `json:"password" binding:"omitempty,min=6"`
 	Username                      *string                   `json:"username"`
@@ -285,6 +289,12 @@ func (h *UserHandler) BindAuthIdentity(c *gin.Context) {
 func (h *UserHandler) Create(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if errors.Is(err, service.ErrInvalidClaudeConcurrency) ||
+			errors.Is(err, service.ErrInvalidGeminiConcurrency) ||
+			errors.Is(err, service.ErrInvalidDualConcurrency) {
+			response.ErrorFrom(c, err)
+			return
+		}
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
@@ -298,6 +308,8 @@ func (h *UserHandler) Create(c *gin.Context) {
 
 	user, err := h.adminService.CreateUser(c.Request.Context(), &service.CreateUserInput{
 		ClaudeSubscriptionConcurrency: req.ClaudeSubscriptionConcurrency.value,
+		GeminiCarpoolConcurrency:      req.GeminiCarpoolConcurrency.value,
+		DualCarpoolConcurrency:        req.DualCarpoolConcurrency.value,
 		Email:                         req.Email,
 		Password:                      req.Password,
 		Username:                      req.Username,
@@ -329,6 +341,12 @@ func (h *UserHandler) Update(c *gin.Context) {
 
 	var req UpdateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		if errors.Is(err, service.ErrInvalidClaudeConcurrency) ||
+			errors.Is(err, service.ErrInvalidGeminiConcurrency) ||
+			errors.Is(err, service.ErrInvalidDualConcurrency) {
+			response.ErrorFrom(c, err)
+			return
+		}
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
@@ -358,6 +376,8 @@ func (h *UserHandler) Update(c *gin.Context) {
 	// 使用指针类型直接传递，nil 表示未提供该字段
 	user, err := h.adminService.UpdateUser(c.Request.Context(), userID, &service.UpdateUserInput{
 		ClaudeSubscriptionConcurrency: req.ClaudeSubscriptionConcurrency.value,
+		GeminiCarpoolConcurrency:      req.GeminiCarpoolConcurrency.value,
+		DualCarpoolConcurrency:        req.DualCarpoolConcurrency.value,
 		Email:                         req.Email,
 		Password:                      req.Password,
 		Username:                      req.Username,

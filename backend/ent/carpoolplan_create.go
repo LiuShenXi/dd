@@ -130,6 +130,20 @@ func (_c *CarpoolPlanCreate) SetNillableEnabled(v *bool) *CarpoolPlanCreate {
 	return _c
 }
 
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (_c *CarpoolPlanCreate) SetDefaultConcurrency(v int) *CarpoolPlanCreate {
+	_c.mutation.SetDefaultConcurrency(v)
+	return _c
+}
+
+// SetNillableDefaultConcurrency sets the "default_concurrency" field if the given value is not nil.
+func (_c *CarpoolPlanCreate) SetNillableDefaultConcurrency(v *int) *CarpoolPlanCreate {
+	if v != nil {
+		_c.SetDefaultConcurrency(*v)
+	}
+	return _c
+}
+
 // SetVersion sets the "version" field.
 func (_c *CarpoolPlanCreate) SetVersion(v int) *CarpoolPlanCreate {
 	_c.mutation.SetVersion(v)
@@ -231,6 +245,10 @@ func (_c *CarpoolPlanCreate) defaults() {
 		v := carpoolplan.DefaultEnabled
 		_c.mutation.SetEnabled(v)
 	}
+	if _, ok := _c.mutation.DefaultConcurrency(); !ok {
+		v := carpoolplan.DefaultDefaultConcurrency
+		_c.mutation.SetDefaultConcurrency(v)
+	}
 	if _, ok := _c.mutation.Version(); !ok {
 		v := carpoolplan.DefaultVersion
 		_c.mutation.SetVersion(v)
@@ -296,6 +314,14 @@ func (_c *CarpoolPlanCreate) check() error {
 	}
 	if _, ok := _c.mutation.Enabled(); !ok {
 		return &ValidationError{Name: "enabled", err: errors.New(`ent: missing required field "CarpoolPlan.enabled"`)}
+	}
+	if _, ok := _c.mutation.DefaultConcurrency(); !ok {
+		return &ValidationError{Name: "default_concurrency", err: errors.New(`ent: missing required field "CarpoolPlan.default_concurrency"`)}
+	}
+	if v, ok := _c.mutation.DefaultConcurrency(); ok {
+		if err := carpoolplan.DefaultConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "default_concurrency", err: fmt.Errorf(`ent: validator failed for field "CarpoolPlan.default_concurrency": %w`, err)}
+		}
 	}
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "CarpoolPlan.version"`)}
@@ -372,6 +398,10 @@ func (_c *CarpoolPlanCreate) createSpec() (*CarpoolPlan, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Enabled(); ok {
 		_spec.SetField(carpoolplan.FieldEnabled, field.TypeBool, value)
 		_node.Enabled = value
+	}
+	if value, ok := _c.mutation.DefaultConcurrency(); ok {
+		_spec.SetField(carpoolplan.FieldDefaultConcurrency, field.TypeInt, value)
+		_node.DefaultConcurrency = value
 	}
 	if value, ok := _c.mutation.Version(); ok {
 		_spec.SetField(carpoolplan.FieldVersion, field.TypeInt, value)
@@ -578,6 +608,24 @@ func (u *CarpoolPlanUpsert) SetEnabled(v bool) *CarpoolPlanUpsert {
 // UpdateEnabled sets the "enabled" field to the value that was provided on create.
 func (u *CarpoolPlanUpsert) UpdateEnabled() *CarpoolPlanUpsert {
 	u.SetExcluded(carpoolplan.FieldEnabled)
+	return u
+}
+
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (u *CarpoolPlanUpsert) SetDefaultConcurrency(v int) *CarpoolPlanUpsert {
+	u.Set(carpoolplan.FieldDefaultConcurrency, v)
+	return u
+}
+
+// UpdateDefaultConcurrency sets the "default_concurrency" field to the value that was provided on create.
+func (u *CarpoolPlanUpsert) UpdateDefaultConcurrency() *CarpoolPlanUpsert {
+	u.SetExcluded(carpoolplan.FieldDefaultConcurrency)
+	return u
+}
+
+// AddDefaultConcurrency adds v to the "default_concurrency" field.
+func (u *CarpoolPlanUpsert) AddDefaultConcurrency(v int) *CarpoolPlanUpsert {
+	u.Add(carpoolplan.FieldDefaultConcurrency, v)
 	return u
 }
 
@@ -824,6 +872,27 @@ func (u *CarpoolPlanUpsertOne) SetEnabled(v bool) *CarpoolPlanUpsertOne {
 func (u *CarpoolPlanUpsertOne) UpdateEnabled() *CarpoolPlanUpsertOne {
 	return u.Update(func(s *CarpoolPlanUpsert) {
 		s.UpdateEnabled()
+	})
+}
+
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (u *CarpoolPlanUpsertOne) SetDefaultConcurrency(v int) *CarpoolPlanUpsertOne {
+	return u.Update(func(s *CarpoolPlanUpsert) {
+		s.SetDefaultConcurrency(v)
+	})
+}
+
+// AddDefaultConcurrency adds v to the "default_concurrency" field.
+func (u *CarpoolPlanUpsertOne) AddDefaultConcurrency(v int) *CarpoolPlanUpsertOne {
+	return u.Update(func(s *CarpoolPlanUpsert) {
+		s.AddDefaultConcurrency(v)
+	})
+}
+
+// UpdateDefaultConcurrency sets the "default_concurrency" field to the value that was provided on create.
+func (u *CarpoolPlanUpsertOne) UpdateDefaultConcurrency() *CarpoolPlanUpsertOne {
+	return u.Update(func(s *CarpoolPlanUpsert) {
+		s.UpdateDefaultConcurrency()
 	})
 }
 
@@ -1241,6 +1310,27 @@ func (u *CarpoolPlanUpsertBulk) SetEnabled(v bool) *CarpoolPlanUpsertBulk {
 func (u *CarpoolPlanUpsertBulk) UpdateEnabled() *CarpoolPlanUpsertBulk {
 	return u.Update(func(s *CarpoolPlanUpsert) {
 		s.UpdateEnabled()
+	})
+}
+
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (u *CarpoolPlanUpsertBulk) SetDefaultConcurrency(v int) *CarpoolPlanUpsertBulk {
+	return u.Update(func(s *CarpoolPlanUpsert) {
+		s.SetDefaultConcurrency(v)
+	})
+}
+
+// AddDefaultConcurrency adds v to the "default_concurrency" field.
+func (u *CarpoolPlanUpsertBulk) AddDefaultConcurrency(v int) *CarpoolPlanUpsertBulk {
+	return u.Update(func(s *CarpoolPlanUpsert) {
+		s.AddDefaultConcurrency(v)
+	})
+}
+
+// UpdateDefaultConcurrency sets the "default_concurrency" field to the value that was provided on create.
+func (u *CarpoolPlanUpsertBulk) UpdateDefaultConcurrency() *CarpoolPlanUpsertBulk {
+	return u.Update(func(s *CarpoolPlanUpsert) {
+		s.UpdateDefaultConcurrency()
 	})
 }
 

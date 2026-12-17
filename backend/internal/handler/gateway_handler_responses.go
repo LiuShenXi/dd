@@ -161,7 +161,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
-	if claudeTermGatewayKey(apiKey) {
+	if claudeTermGatewayKey(apiKey) || carpoolConcurrencyGatewayKey(apiKey) {
 		requestCtx = c.Request.Context()
 	}
 

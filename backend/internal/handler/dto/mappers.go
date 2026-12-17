@@ -20,9 +20,17 @@ func UserFromServiceShallow(u *service.User) *User {
 	if view.LegacyConcurrencyStatus == "" {
 		view.LegacyConcurrencyStatus = "unavailable"
 	}
+	if view.GeminiConcurrencyStatus == "" {
+		view.GeminiConcurrencyStatus = "unavailable"
+	}
+	if view.DualConcurrencyStatus == "" {
+		view.DualConcurrencyStatus = "unavailable"
+	}
 	return &User{
 		ClaudeConcurrencyView:         view,
 		ClaudeSubscriptionConcurrency: u.ClaudeSubscriptionConcurrency,
+		GeminiCarpoolConcurrency:      u.GeminiCarpoolConcurrency,
+		DualCarpoolConcurrency:        u.DualCarpoolConcurrency,
 		ID:                            u.ID,
 		Email:                         u.Email,
 		Username:                      u.Username,

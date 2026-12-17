@@ -105,6 +105,16 @@ func ClaudeSubscriptionConcurrency(v int) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldClaudeSubscriptionConcurrency, v))
 }
 
+// GeminiCarpoolConcurrency applies equality check predicate on the "gemini_carpool_concurrency" field. It's identical to GeminiCarpoolConcurrencyEQ.
+func GeminiCarpoolConcurrency(v int) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldGeminiCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrency applies equality check predicate on the "dual_carpool_concurrency" field. It's identical to DualCarpoolConcurrencyEQ.
+func DualCarpoolConcurrency(v int) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldDualCarpoolConcurrency, v))
+}
+
 // Status applies equality check predicate on the "status" field. It's identical to StatusEQ.
 func Status(v string) predicate.User {
 	return predicate.User(sql.FieldEQ(FieldStatus, v))
@@ -678,6 +688,106 @@ func ClaudeSubscriptionConcurrencyIsNil() predicate.User {
 // ClaudeSubscriptionConcurrencyNotNil applies the NotNil predicate on the "claude_subscription_concurrency" field.
 func ClaudeSubscriptionConcurrencyNotNil() predicate.User {
 	return predicate.User(sql.FieldNotNull(FieldClaudeSubscriptionConcurrency))
+}
+
+// GeminiCarpoolConcurrencyEQ applies the EQ predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyEQ(v int) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldGeminiCarpoolConcurrency, v))
+}
+
+// GeminiCarpoolConcurrencyNEQ applies the NEQ predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyNEQ(v int) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldGeminiCarpoolConcurrency, v))
+}
+
+// GeminiCarpoolConcurrencyIn applies the In predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyIn(vs ...int) predicate.User {
+	return predicate.User(sql.FieldIn(FieldGeminiCarpoolConcurrency, vs...))
+}
+
+// GeminiCarpoolConcurrencyNotIn applies the NotIn predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyNotIn(vs ...int) predicate.User {
+	return predicate.User(sql.FieldNotIn(FieldGeminiCarpoolConcurrency, vs...))
+}
+
+// GeminiCarpoolConcurrencyGT applies the GT predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyGT(v int) predicate.User {
+	return predicate.User(sql.FieldGT(FieldGeminiCarpoolConcurrency, v))
+}
+
+// GeminiCarpoolConcurrencyGTE applies the GTE predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyGTE(v int) predicate.User {
+	return predicate.User(sql.FieldGTE(FieldGeminiCarpoolConcurrency, v))
+}
+
+// GeminiCarpoolConcurrencyLT applies the LT predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyLT(v int) predicate.User {
+	return predicate.User(sql.FieldLT(FieldGeminiCarpoolConcurrency, v))
+}
+
+// GeminiCarpoolConcurrencyLTE applies the LTE predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyLTE(v int) predicate.User {
+	return predicate.User(sql.FieldLTE(FieldGeminiCarpoolConcurrency, v))
+}
+
+// GeminiCarpoolConcurrencyIsNil applies the IsNil predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyIsNil() predicate.User {
+	return predicate.User(sql.FieldIsNull(FieldGeminiCarpoolConcurrency))
+}
+
+// GeminiCarpoolConcurrencyNotNil applies the NotNil predicate on the "gemini_carpool_concurrency" field.
+func GeminiCarpoolConcurrencyNotNil() predicate.User {
+	return predicate.User(sql.FieldNotNull(FieldGeminiCarpoolConcurrency))
+}
+
+// DualCarpoolConcurrencyEQ applies the EQ predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyEQ(v int) predicate.User {
+	return predicate.User(sql.FieldEQ(FieldDualCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrencyNEQ applies the NEQ predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyNEQ(v int) predicate.User {
+	return predicate.User(sql.FieldNEQ(FieldDualCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrencyIn applies the In predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyIn(vs ...int) predicate.User {
+	return predicate.User(sql.FieldIn(FieldDualCarpoolConcurrency, vs...))
+}
+
+// DualCarpoolConcurrencyNotIn applies the NotIn predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyNotIn(vs ...int) predicate.User {
+	return predicate.User(sql.FieldNotIn(FieldDualCarpoolConcurrency, vs...))
+}
+
+// DualCarpoolConcurrencyGT applies the GT predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyGT(v int) predicate.User {
+	return predicate.User(sql.FieldGT(FieldDualCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrencyGTE applies the GTE predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyGTE(v int) predicate.User {
+	return predicate.User(sql.FieldGTE(FieldDualCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrencyLT applies the LT predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyLT(v int) predicate.User {
+	return predicate.User(sql.FieldLT(FieldDualCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrencyLTE applies the LTE predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyLTE(v int) predicate.User {
+	return predicate.User(sql.FieldLTE(FieldDualCarpoolConcurrency, v))
+}
+
+// DualCarpoolConcurrencyIsNil applies the IsNil predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyIsNil() predicate.User {
+	return predicate.User(sql.FieldIsNull(FieldDualCarpoolConcurrency))
+}
+
+// DualCarpoolConcurrencyNotNil applies the NotNil predicate on the "dual_carpool_concurrency" field.
+func DualCarpoolConcurrencyNotNil() predicate.User {
+	return predicate.User(sql.FieldNotNull(FieldDualCarpoolConcurrency))
 }
 
 // StatusEQ applies the EQ predicate on the "status" field.

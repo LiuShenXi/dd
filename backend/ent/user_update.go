@@ -198,6 +198,60 @@ func (_u *UserUpdate) ClearClaudeSubscriptionConcurrency() *UserUpdate {
 	return _u
 }
 
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (_u *UserUpdate) SetGeminiCarpoolConcurrency(v int) *UserUpdate {
+	_u.mutation.ResetGeminiCarpoolConcurrency()
+	_u.mutation.SetGeminiCarpoolConcurrency(v)
+	return _u
+}
+
+// SetNillableGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableGeminiCarpoolConcurrency(v *int) *UserUpdate {
+	if v != nil {
+		_u.SetGeminiCarpoolConcurrency(*v)
+	}
+	return _u
+}
+
+// AddGeminiCarpoolConcurrency adds value to the "gemini_carpool_concurrency" field.
+func (_u *UserUpdate) AddGeminiCarpoolConcurrency(v int) *UserUpdate {
+	_u.mutation.AddGeminiCarpoolConcurrency(v)
+	return _u
+}
+
+// ClearGeminiCarpoolConcurrency clears the value of the "gemini_carpool_concurrency" field.
+func (_u *UserUpdate) ClearGeminiCarpoolConcurrency() *UserUpdate {
+	_u.mutation.ClearGeminiCarpoolConcurrency()
+	return _u
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (_u *UserUpdate) SetDualCarpoolConcurrency(v int) *UserUpdate {
+	_u.mutation.ResetDualCarpoolConcurrency()
+	_u.mutation.SetDualCarpoolConcurrency(v)
+	return _u
+}
+
+// SetNillableDualCarpoolConcurrency sets the "dual_carpool_concurrency" field if the given value is not nil.
+func (_u *UserUpdate) SetNillableDualCarpoolConcurrency(v *int) *UserUpdate {
+	if v != nil {
+		_u.SetDualCarpoolConcurrency(*v)
+	}
+	return _u
+}
+
+// AddDualCarpoolConcurrency adds value to the "dual_carpool_concurrency" field.
+func (_u *UserUpdate) AddDualCarpoolConcurrency(v int) *UserUpdate {
+	_u.mutation.AddDualCarpoolConcurrency(v)
+	return _u
+}
+
+// ClearDualCarpoolConcurrency clears the value of the "dual_carpool_concurrency" field.
+func (_u *UserUpdate) ClearDualCarpoolConcurrency() *UserUpdate {
+	_u.mutation.ClearDualCarpoolConcurrency()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *UserUpdate) SetStatus(v string) *UserUpdate {
 	_u.mutation.SetStatus(v)
@@ -1010,6 +1064,16 @@ func (_u *UserUpdate) check() error {
 			return &ValidationError{Name: "claude_subscription_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.claude_subscription_concurrency": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.GeminiCarpoolConcurrency(); ok {
+		if err := user.GeminiCarpoolConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "gemini_carpool_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.gemini_carpool_concurrency": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DualCarpoolConcurrency(); ok {
+		if err := user.DualCarpoolConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "dual_carpool_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.dual_carpool_concurrency": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := user.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "User.status": %w`, err)}
@@ -1084,6 +1148,24 @@ func (_u *UserUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.ClaudeSubscriptionConcurrencyCleared() {
 		_spec.ClearField(user.FieldClaudeSubscriptionConcurrency, field.TypeInt)
+	}
+	if value, ok := _u.mutation.GeminiCarpoolConcurrency(); ok {
+		_spec.SetField(user.FieldGeminiCarpoolConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedGeminiCarpoolConcurrency(); ok {
+		_spec.AddField(user.FieldGeminiCarpoolConcurrency, field.TypeInt, value)
+	}
+	if _u.mutation.GeminiCarpoolConcurrencyCleared() {
+		_spec.ClearField(user.FieldGeminiCarpoolConcurrency, field.TypeInt)
+	}
+	if value, ok := _u.mutation.DualCarpoolConcurrency(); ok {
+		_spec.SetField(user.FieldDualCarpoolConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDualCarpoolConcurrency(); ok {
+		_spec.AddField(user.FieldDualCarpoolConcurrency, field.TypeInt, value)
+	}
+	if _u.mutation.DualCarpoolConcurrencyCleared() {
+		_spec.ClearField(user.FieldDualCarpoolConcurrency, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(user.FieldStatus, field.TypeString, value)
@@ -1932,6 +2014,60 @@ func (_u *UserUpdateOne) ClearClaudeSubscriptionConcurrency() *UserUpdateOne {
 	return _u
 }
 
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (_u *UserUpdateOne) SetGeminiCarpoolConcurrency(v int) *UserUpdateOne {
+	_u.mutation.ResetGeminiCarpoolConcurrency()
+	_u.mutation.SetGeminiCarpoolConcurrency(v)
+	return _u
+}
+
+// SetNillableGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableGeminiCarpoolConcurrency(v *int) *UserUpdateOne {
+	if v != nil {
+		_u.SetGeminiCarpoolConcurrency(*v)
+	}
+	return _u
+}
+
+// AddGeminiCarpoolConcurrency adds value to the "gemini_carpool_concurrency" field.
+func (_u *UserUpdateOne) AddGeminiCarpoolConcurrency(v int) *UserUpdateOne {
+	_u.mutation.AddGeminiCarpoolConcurrency(v)
+	return _u
+}
+
+// ClearGeminiCarpoolConcurrency clears the value of the "gemini_carpool_concurrency" field.
+func (_u *UserUpdateOne) ClearGeminiCarpoolConcurrency() *UserUpdateOne {
+	_u.mutation.ClearGeminiCarpoolConcurrency()
+	return _u
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (_u *UserUpdateOne) SetDualCarpoolConcurrency(v int) *UserUpdateOne {
+	_u.mutation.ResetDualCarpoolConcurrency()
+	_u.mutation.SetDualCarpoolConcurrency(v)
+	return _u
+}
+
+// SetNillableDualCarpoolConcurrency sets the "dual_carpool_concurrency" field if the given value is not nil.
+func (_u *UserUpdateOne) SetNillableDualCarpoolConcurrency(v *int) *UserUpdateOne {
+	if v != nil {
+		_u.SetDualCarpoolConcurrency(*v)
+	}
+	return _u
+}
+
+// AddDualCarpoolConcurrency adds value to the "dual_carpool_concurrency" field.
+func (_u *UserUpdateOne) AddDualCarpoolConcurrency(v int) *UserUpdateOne {
+	_u.mutation.AddDualCarpoolConcurrency(v)
+	return _u
+}
+
+// ClearDualCarpoolConcurrency clears the value of the "dual_carpool_concurrency" field.
+func (_u *UserUpdateOne) ClearDualCarpoolConcurrency() *UserUpdateOne {
+	_u.mutation.ClearDualCarpoolConcurrency()
+	return _u
+}
+
 // SetStatus sets the "status" field.
 func (_u *UserUpdateOne) SetStatus(v string) *UserUpdateOne {
 	_u.mutation.SetStatus(v)
@@ -2757,6 +2893,16 @@ func (_u *UserUpdateOne) check() error {
 			return &ValidationError{Name: "claude_subscription_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.claude_subscription_concurrency": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.GeminiCarpoolConcurrency(); ok {
+		if err := user.GeminiCarpoolConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "gemini_carpool_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.gemini_carpool_concurrency": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.DualCarpoolConcurrency(); ok {
+		if err := user.DualCarpoolConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "dual_carpool_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.dual_carpool_concurrency": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := user.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "User.status": %w`, err)}
@@ -2848,6 +2994,24 @@ func (_u *UserUpdateOne) sqlSave(ctx context.Context) (_node *User, err error) {
 	}
 	if _u.mutation.ClaudeSubscriptionConcurrencyCleared() {
 		_spec.ClearField(user.FieldClaudeSubscriptionConcurrency, field.TypeInt)
+	}
+	if value, ok := _u.mutation.GeminiCarpoolConcurrency(); ok {
+		_spec.SetField(user.FieldGeminiCarpoolConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedGeminiCarpoolConcurrency(); ok {
+		_spec.AddField(user.FieldGeminiCarpoolConcurrency, field.TypeInt, value)
+	}
+	if _u.mutation.GeminiCarpoolConcurrencyCleared() {
+		_spec.ClearField(user.FieldGeminiCarpoolConcurrency, field.TypeInt)
+	}
+	if value, ok := _u.mutation.DualCarpoolConcurrency(); ok {
+		_spec.SetField(user.FieldDualCarpoolConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDualCarpoolConcurrency(); ok {
+		_spec.AddField(user.FieldDualCarpoolConcurrency, field.TypeInt, value)
+	}
+	if _u.mutation.DualCarpoolConcurrencyCleared() {
+		_spec.ClearField(user.FieldDualCarpoolConcurrency, field.TypeInt)
 	}
 	if value, ok := _u.mutation.Status(); ok {
 		_spec.SetField(user.FieldStatus, field.TypeString, value)

@@ -147,6 +147,10 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 	if err = validateOperation(operation, "plan_version"); err != nil {
 		return nil, err
 	}
+	scopeID := domain.CarpoolScope(ctx)
+	if !domain.ValidCarpoolPlanScope(scopeID) {
+		return nil, service.ErrCarpoolInvalidRelationship
+	}
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -164,12 +168,12 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 		}
 		return &cached, nil
 	}
-	old, err := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR UPDATE`, oldID, domain.CarpoolScope(ctx)))
+	old, err := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR UPDATE`, oldID, scopeID))
 	if err != nil {
 		return nil, err
 	}
 	var latestID int64
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1 FOR UPDATE`, old.Code, domain.CarpoolScope(ctx)).Scan(&latestID); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM carpool_plans WHERE code=$1 AND scope_id=$2 ORDER BY version DESC,id DESC LIMIT 1 FOR UPDATE`, old.Code, scopeID).Scan(&latestID); err != nil {
 		return nil, err
 	}
 	if latestID != old.ID {
@@ -178,6 +182,12 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 	if next.Name == "" {
 		next.Name = old.Name
 	}
+	if next.DefaultConcurrency <= 0 {
+		next.DefaultConcurrency = old.DefaultConcurrency
+		if next.DefaultConcurrency <= 0 {
+			next.DefaultConcurrency = domain.DefaultCarpoolConcurrency(scopeID, old.Code)
+		}
+	}
 	next.Code = old.Code
 	next.DurationDays = 28
 	next.CycleDays = 7
@@ -185,13 +195,13 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 	next.ListPriceCNY = next.ListPriceCNY.Round(2)
 	next.WeeklyQuotaUSD = next.WeeklyQuotaUSD.Round(8)
 	next.BoostRatio = next.BoostRatio.Round(8)
-	if !next.ListPriceCNY.IsPositive() || !next.WeeklyQuotaUSD.IsPositive() || !next.BoostRatio.Equal(decimal.New(1, -1)) || (next.BoostCount != 2 && next.BoostCount != 3) {
+	if !next.ListPriceCNY.IsPositive() || !next.WeeklyQuotaUSD.IsPositive() || !next.BoostRatio.Equal(decimal.New(1, -1)) || (next.BoostCount != 2 && next.BoostCount != 3) || !service.ValidScopedConcurrency(next.DefaultConcurrency) {
 		return nil, fmt.Errorf("invalid carpool plan values")
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE carpool_plans SET enabled=FALSE,updated_at=NOW() WHERE id=$1`, oldID); err != nil {
 		return nil, err
 	}
-	err = tx.QueryRowContext(ctx, `INSERT INTO carpool_plans(code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,enabled,version,scope_id) VALUES($1,$2,$3,$4,28,7,$5,$6,$7,$8,$9) RETURNING id`, next.Code, next.Name, next.ListPriceCNY.StringFixed(2), next.WeeklyQuotaUSD.StringFixed(8), next.BoostRatio.StringFixed(8), next.BoostCount, next.Enabled, next.Version, domain.CarpoolScope(ctx)).Scan(&next.ID)
+	err = tx.QueryRowContext(ctx, `INSERT INTO carpool_plans(code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,default_concurrency,enabled,version,scope_id) VALUES($1,$2,$3,$4,28,7,$5,$6,$7,$8,$9,$10) RETURNING id`, next.Code, next.Name, next.ListPriceCNY.StringFixed(2), next.WeeklyQuotaUSD.StringFixed(8), next.BoostRatio.StringFixed(8), next.BoostCount, next.DefaultConcurrency, next.Enabled, next.Version, scopeID).Scan(&next.ID)
 	if err != nil {
 		return nil, err
 	}

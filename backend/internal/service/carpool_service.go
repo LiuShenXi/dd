@@ -15,6 +15,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/shopspring/decimal"
 )
 
@@ -240,8 +241,11 @@ func (s *CarpoolService) Stop() {
 
 func scopedCarpoolFingerprint(ctx context.Context, kind string, actorID int64, target any, payload any) (string, error) {
 	// GPT must still match retries issued before this upgrade.
-	if domain.CarpoolScope(ctx) == domain.CarpoolGeminiScopeID {
+	switch domain.CarpoolScope(ctx) {
+	case domain.CarpoolGeminiScopeID:
 		kind = "gemini:" + kind
+	case domain.CarpoolDualScopeID:
+		kind = "dual:" + kind
 	}
 	return carpoolFingerprint(kind, actorID, target, payload)
 }
@@ -286,12 +290,13 @@ type CarpoolAdjustmentInput struct {
 	ReversesLedgerID *int64          `json:"reverses_ledger_id"`
 }
 type CarpoolPlanVersionInput struct {
-	Name           string          `json:"name"`
-	ListPriceCNY   decimal.Decimal `json:"list_price_cny"`
-	WeeklyQuotaUSD decimal.Decimal `json:"weekly_quota_usd"`
-	BoostRatio     decimal.Decimal `json:"boost_ratio"`
-	BoostCount     int             `json:"boost_count"`
-	Enabled        bool            `json:"enabled"`
+	Name               string          `json:"name"`
+	ListPriceCNY       decimal.Decimal `json:"list_price_cny"`
+	WeeklyQuotaUSD     decimal.Decimal `json:"weekly_quota_usd"`
+	BoostRatio         decimal.Decimal `json:"boost_ratio"`
+	BoostCount         int             `json:"boost_count"`
+	DefaultConcurrency int             `json:"default_concurrency"`
+	Enabled            bool            `json:"enabled"`
 }
 type CarpoolBillingReconcileInput struct {
 	Confirmed     bool             `json:"confirmed"`
@@ -397,7 +402,7 @@ func buildCarpoolPreview(now, start time.Time, snapshot domain.CarpoolPlanSnapsh
 	if cycleErr != nil {
 		return nil, ErrCarpoolInvalidNaturalReset
 	}
-	preview := &domain.CarpoolTermPreview{CalculatedAt: now, Mode: mode, Plan: snapshot, StartsAt: start, ExpiresAt: expiresAt, Warnings: []string{}, OrdinaryBalanceDeductionUSD: decimal.Zero}
+	preview := &domain.CarpoolTermPreview{CalculatedAt: now, Mode: mode, Plan: snapshot, StartsAt: start, ExpiresAt: expiresAt, Cycles: make([]domain.CarpoolPreviewCycle, 0, len(specs)), Warnings: []string{}, OrdinaryBalanceDeductionUSD: decimal.Zero}
 	if takeover != nil {
 		if takeover.HistoryComplete && (takeover.HistoricalUsedUSD == nil || takeover.StatisticsSince == nil) {
 			return nil, fmt.Errorf("complete takeover history requires historical fields")
@@ -493,6 +498,9 @@ func (s *CarpoolService) Terminate(ctx context.Context, termID, actorID int64, i
 	return adminTermFrom(term, term.OperationCycles), nil
 }
 func (s *CarpoolService) CreatePlanVersion(ctx context.Context, oldID, actorID int64, input CarpoolPlanVersionInput, key string) (*domain.CarpoolPlan, error) {
+	if input.DefaultConcurrency < 0 || input.DefaultConcurrency > MaxClaudeSubscriptionConcurrency {
+		return nil, infraerrors.BadRequest("CARPOOL_INVALID_PLAN_CONCURRENCY", "default_concurrency must be a positive integer")
+	}
 	input.ListPriceCNY = input.ListPriceCNY.Round(2)
 	input.WeeklyQuotaUSD = input.WeeklyQuotaUSD.Round(8)
 	input.BoostRatio = input.BoostRatio.Round(8)
@@ -500,7 +508,40 @@ func (s *CarpoolService) CreatePlanVersion(ctx context.Context, oldID, actorID i
 	if err != nil {
 		return nil, err
 	}
-	return s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: "plan_version", ActorID: actorID, Key: key, Fingerprint: fp})
+	return s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, DefaultConcurrency: input.DefaultConcurrency, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: "plan_version", ActorID: actorID, Key: key, Fingerprint: fp})
+}
+
+func (s *CarpoolService) UpdateUserConcurrency(ctx context.Context, userID, actorID int64, concurrency int) (*domain.CarpoolUserConcurrencyResult, error) {
+	if userID <= 0 || actorID <= 0 {
+		return nil, infraerrors.BadRequest("CARPOOL_INVALID_CONCURRENCY_REQUEST", "invalid user or actor id")
+	}
+	scopeID := domain.CarpoolScope(ctx)
+	switch scopeID {
+	case domain.CarpoolGlobalScopeID:
+		if concurrency < 0 || concurrency > MaxClaudeSubscriptionConcurrency {
+			return nil, infraerrors.BadRequest("INVALID_USER_CONCURRENCY", "concurrency must be a non-negative integer")
+		}
+	case domain.CarpoolGeminiScopeID:
+		if !ValidScopedConcurrency(concurrency) {
+			return nil, ErrInvalidGeminiConcurrency
+		}
+	case domain.CarpoolDualScopeID:
+		if !ValidScopedConcurrency(concurrency) {
+			return nil, ErrInvalidDualConcurrency
+		}
+	default:
+		return nil, infraerrors.BadRequest("INVALID_CARPOOL_SCOPE", "invalid carpool scope")
+	}
+	result, err := s.repo.UpdateUserCarpoolConcurrency(ctx, userID, scopeID, concurrency)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.refreshMembershipAuth(ctx, userID); err != nil {
+		return nil, err
+	}
+	logger.LegacyPrintf("service.admin", "audit: carpool user concurrency changed actor_admin_id=%d user_id=%d scope_id=%d new_concurrency=%d",
+		actorID, userID, scopeID, concurrency)
+	return result, nil
 }
 func (s *CarpoolService) RecordPayment(ctx context.Context, termID, actorID int64, input domain.CarpoolPaymentInput, key string) (*domain.CarpoolPayment, error) {
 	fp, err := scopedCarpoolFingerprint(ctx, "payment", actorID, termID, input)

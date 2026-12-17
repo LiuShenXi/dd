@@ -51,7 +51,7 @@ export default {
     },
     products: {
       title: '选择你的车次',
-      subtitle: '价格和规则一眼看清，按需上车',
+      subtitle: '同时开通任意两订阅享 9 折优惠',
       status: {
         available: '在售',
         pilot: '试点中',
@@ -95,8 +95,7 @@ export default {
           quota: '开通即发放 ${quota} 额度',
           term: '有效期 7 × 24 小时',
           models: '支持 Opus 5.5，不含 Fable 模型',
-          rate: '{rate} 倍率计费，无缓存',
-          tokens: '按 Kiro 计费折算，可用 Token 数因使用方式而异'
+          rate: '{rate} 倍率计费，无缓存'
         }
       },
       gemini: {
@@ -110,7 +109,22 @@ export default {
           term: '会员有效期 {days} 天，开通即发放首周额度',
           refill: '每 {cycle} 天自然补满一次额度',
           boost: '每期含 {boosts} 次加油，每次加当周额度的 {percent}%',
-          independent: '与 GPT 拼车分别计费，额度互不占用',
+          agyOnly: '只能在 AGY CLI 中使用',
+          noCarry: '当期未用完的额度不结转'
+        }
+      },
+      dual: {
+        mark: '双',
+        name: 'GPT + Gemini 双拼',
+        tagline: 'GPT + Gemini 双边同开，共享双拼并发池',
+        priceUnit: '起 / 28 天',
+        highlight: '每周最高 GPT ${quota} + Gemini ${quota}',
+        highlightPending: '价格加载中',
+        rules: {
+          term: '会员有效期 {days} 天，开通即同时发放 GPT 与 Gemini 首周额度',
+          refill: '每 {cycle} 天自然补满一次双边额度',
+          boost: '双边每期各含 {boosts} 次加油，每次加当周额度的 {percent}%',
+          agyOnly: 'Gemini 额度只能在 AGY CLI 中使用',
           noCarry: '当期未用完的额度不结转'
         }
       },

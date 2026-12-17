@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 
-vi.mock('@/api/client', () => ({ apiClient: { get, post } }))
+vi.mock('@/api/client', () => ({ apiClient: { get, post, put } }))
 
-import { carpoolAdminAPI, geminiCarpoolAdminAPI } from '@/api/admin/carpool'
+import { carpoolAdminAPI, dualCarpoolAdminAPI, geminiCarpoolAdminAPI } from '@/api/admin/carpool'
 
 describe('carpool admin API', () => {
   beforeEach(() => {
     get.mockReset()
     post.mockReset()
+    put.mockReset()
     get.mockResolvedValue({ data: { items: [], total: 0, page: 1, page_size: 20 } })
     post.mockResolvedValue({ data: {} })
+    put.mockResolvedValue({ data: {} })
   })
 
   it('scopes Gemini catalogs, lists and official resets to Gemini', async () => {
@@ -26,6 +28,91 @@ describe('carpool admin API', () => {
       grant, { headers: { 'Idempotency-Key': 'gemini-boost' } })
     expect(post).toHaveBeenCalledWith('/admin/carpool/reset-batches/official?scope_id=2',
       { scope_id: 2, confirmed: true }, { headers: { 'Idempotency-Key': 'gemini-reset' } })
+  })
+
+  it('scopes Dual carpool plans and plan versions to scope_id=3', async () => {
+    await dualCarpoolAdminAPI.listPlans()
+    expect(get).toHaveBeenCalledWith('/admin/carpool/plans?scope_id=3')
+
+    const input = {
+      name: 'Four-seat',
+      list_price_cny: '490.00',
+      weekly_quota_usd: '350.00000000',
+      default_concurrency: 3,
+      boost_ratio: '0.10000000',
+      boost_count: 2,
+      enabled: true
+    }
+    await dualCarpoolAdminAPI.createPlanVersion(9, input, 'dual-plan-key')
+    expect(post).toHaveBeenCalledWith('/admin/carpool/plans/9/versions?scope_id=3', input, {
+      headers: { 'Idempotency-Key': 'dual-plan-key' }
+    })
+  })
+
+  it('updates user concurrency for GPT, Gemini, and Dual scopes', async () => {
+    await carpoolAdminAPI.updateUserConcurrency(42, 0)
+    expect(put).toHaveBeenCalledWith('/admin/carpool/users/42/concurrency', { concurrency: 0 })
+
+    await geminiCarpoolAdminAPI.updateUserConcurrency(42, 3)
+    expect(put).toHaveBeenCalledWith('/admin/carpool/users/42/concurrency?scope_id=2', { concurrency: 3 })
+
+    await dualCarpoolAdminAPI.updateUserConcurrency(42, 4)
+    expect(put).toHaveBeenCalledWith('/admin/carpool/users/42/concurrency?scope_id=3', { concurrency: 4 })
+  })
+
+  it('implements dual carpool term lifecycle, preview, and payment contracts', async () => {
+    await dualCarpoolAdminAPI.listDualTerms({ page: 2, page_size: 10, user_id: 42, status: 'active' })
+    expect(get).toHaveBeenLastCalledWith('/admin/carpool/dual/terms', {
+      params: { page: 2, page_size: 10, user_id: 42, status: 'active' }
+    })
+
+    const previewReq = { plan_id: 9, renew_from_dual_term_id: 7, starts_at: '2026-10-01T00:00:00Z' }
+    await dualCarpoolAdminAPI.previewDualTerm(42, previewReq)
+    expect(post).toHaveBeenLastCalledWith('/admin/users/42/carpool/dual/preview', previewReq)
+
+    const openReq = {
+      plan_id: 9,
+      gpt_group_id: 5,
+      gemini_group_id: 6,
+      starts_at: null,
+      notes: 'dual open',
+      payment: null,
+    }
+    await dualCarpoolAdminAPI.openDualTerm(42, openReq, 'dual-open-key')
+    expect(post).toHaveBeenLastCalledWith('/admin/users/42/carpool/dual/terms', openReq, {
+      headers: { 'Idempotency-Key': 'dual-open-key' }
+    })
+
+    const renewReq = { plan_id: 10, notes: 'dual renew', payment: null }
+    await dualCarpoolAdminAPI.renewDualTerm(7, renewReq, 'dual-renew-key')
+    expect(post).toHaveBeenLastCalledWith('/admin/carpool/dual/terms/7/renew', renewReq, {
+      headers: { 'Idempotency-Key': 'dual-renew-key' }
+    })
+
+    await dualCarpoolAdminAPI.terminateDualTerm(7, 'cancel dual', 'dual-term-key')
+    expect(post).toHaveBeenLastCalledWith(
+      '/admin/carpool/dual/terms/7/terminate',
+      { reason: 'cancel dual', effective_at: null },
+      { headers: { 'Idempotency-Key': 'dual-term-key' } }
+    )
+
+    await dualCarpoolAdminAPI.listDualPayments(7, { page: 1, page_size: 50 })
+    expect(get).toHaveBeenLastCalledWith('/admin/carpool/dual/terms/7/payments', {
+      params: { page: 1, page_size: 50 }
+    })
+
+    const payment = {
+      amount_cny: '490.00',
+      payment_kind: 'payment' as const,
+      paid_at: '2026-09-06T12:00:00+08:00',
+      channel: 'manual',
+      external_order_no: 'ORD-1',
+      notes: 'paid',
+    }
+    await dualCarpoolAdminAPI.addDualPayment(7, payment, 'dual-pay-key')
+    expect(post).toHaveBeenLastCalledWith('/admin/carpool/dual/terms/7/payments', payment, {
+      headers: { 'Idempotency-Key': 'dual-pay-key' }
+    })
   })
 
   it('uses field-specific list filters without rewriting them', async () => {
@@ -124,6 +211,7 @@ describe('carpool admin API', () => {
       carpoolAdminAPI.listTerms(), carpoolAdminAPI.listCycles(), carpoolAdminAPI.listLedger(),
       carpoolAdminAPI.listBillingExceptions(), carpoolAdminAPI.listPayments(9),
       carpoolAdminAPI.listResetBatches(), carpoolAdminAPI.listResetObservations(),
+      dualCarpoolAdminAPI.listDualTerms(), dualCarpoolAdminAPI.listDualPayments(7),
     ])
     expect(responses.every((response) => Array.isArray(response.items) && response.items.length === 0)).toBe(true)
 

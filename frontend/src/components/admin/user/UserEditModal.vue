@@ -55,7 +55,21 @@
         <p class="input-hint">{{ t('admin.users.form.concurrencyHint') }}</p>
       </div>
       <UserConcurrencyScopes v-if="user" :source="user" />
-      <label class="block"><span class="input-label">{{ t('concurrencyScopes.editOverride') }}</span><input v-model="claudeOverride" type="text" inputmode="numeric" class="input" data-testid="claude-concurrency-input" /><span class="input-hint">{{ t('concurrencyScopes.editHint') }}</span></label>
+      <label class="block">
+        <span class="input-label">{{ t('concurrencyScopes.editGeminiOverride') }}</span>
+        <input v-model="geminiOverride" type="text" inputmode="numeric" class="input" data-testid="gemini-concurrency-input" />
+        <span class="input-hint">{{ t('concurrencyScopes.editGeminiHint') }}</span>
+      </label>
+      <label class="block">
+        <span class="input-label">{{ t('concurrencyScopes.editDualOverride') }}</span>
+        <input v-model="dualOverride" type="text" inputmode="numeric" class="input" data-testid="dual-concurrency-input" />
+        <span class="input-hint">{{ t('concurrencyScopes.editDualHint') }}</span>
+      </label>
+      <label class="block">
+        <span class="input-label">{{ t('concurrencyScopes.editOverride') }}</span>
+        <input v-model="claudeOverride" type="text" inputmode="numeric" class="input" data-testid="claude-concurrency-input" />
+        <span class="input-hint">{{ t('concurrencyScopes.editHint') }}</span>
+      </label>
       <div>
         <label class="input-label">{{ t('admin.users.form.rpmLimit') }}</label>
         <input
@@ -90,7 +104,7 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { useClipboard } from '@/composables/useClipboard'
 import { adminAPI } from '@/api/admin'
-import type { AdminUser, UserAttributeValuesMap } from '@/types'
+import type { AdminUser, UpdateUserRequest, UserAttributeValuesMap } from '@/types'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
 import UserAttributeForm from '@/components/user/UserAttributeForm.vue'
@@ -107,7 +121,10 @@ const emit = defineEmits(['close', 'success'])
 const { t } = useI18n(); const appStore = useAppStore(); const { copyToClipboard } = useClipboard()
 
 const passwordCopied = ref(false)
-const auth = useAuthStore(), claudeOverride = ref('')
+const auth = useAuthStore()
+const claudeOverride = ref('')
+const geminiOverride = ref('')
+const dualOverride = ref('')
 const mutex = useQuotaMutationMutex('admin-user-edit', () => JSON.stringify([auth.user?.id, props.user?.id]))
 const mutationBusy = mutex.busy
 const roleOptions = computed(() => [
@@ -124,13 +141,15 @@ const form = reactive({
   rpm_limit: 0,
   customAttributes: {} as UserAttributeValuesMap
 })
-const identity = useQuotaRequestIdentity(() => JSON.stringify([props.show, props.user?.id, auth.user?.id, form, claudeOverride.value]))
+const identity = useQuotaRequestIdentity(() => JSON.stringify([props.show, props.user?.id, auth.user?.id, form, claudeOverride.value, geminiOverride.value, dualOverride.value]))
 
 watch(() => props.user, (u) => {
   if (u) {
     Object.assign(form, { email: u.email, password: '', username: u.username || '', notes: u.notes || '', role: u.role || 'user', concurrency: u.concurrency, rpm_limit: u.rpm_limit ?? 0, customAttributes: {} })
     passwordCopied.value = false
     claudeOverride.value = ''
+    geminiOverride.value = ''
+    dualOverride.value = ''
   }
 }, { immediate: true })
 
@@ -146,6 +165,8 @@ const copyPassword = async () => {
 }
 const stepUp = useStepUp()
 
+const isValidPositiveInt = (raw: string) => /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw))
+
 const handleUpdateUser = async () => {
   if (!props.show || !props.user || mutationBusy.value) return
   if (!form.email.trim()) {
@@ -157,8 +178,16 @@ const handleUpdateUser = async () => {
     appStore.showError(t('admin.users.concurrencyNonNegative'))
     return
   }
-  if (claudeOverride.value !== '' && (!/^[1-9]\d*$/.test(claudeOverride.value) || !Number.isSafeInteger(Number(claudeOverride.value)))) {
+  if (claudeOverride.value !== '' && !isValidPositiveInt(claudeOverride.value)) {
     appStore.showError(t('concurrencyScopes.invalid'))
+    return
+  }
+  if (geminiOverride.value !== '' && !isValidPositiveInt(geminiOverride.value)) {
+    appStore.showError(t('concurrencyScopes.invalidGemini'))
+    return
+  }
+  if (dualOverride.value !== '' && !isValidPositiveInt(dualOverride.value)) {
+    appStore.showError(t('concurrencyScopes.invalidDual'))
     return
   }
   const userId = props.user.id
@@ -167,8 +196,10 @@ const handleUpdateUser = async () => {
   const releaseMutation = mutex.acquire()
   if (!releaseMutation) return
   try {
-    const data: any = { email: form.email, username: form.username, notes: form.notes, role: form.role, concurrency: form.concurrency, rpm_limit: form.rpm_limit }
+    const data: UpdateUserRequest = { email: form.email, username: form.username, notes: form.notes, role: form.role, concurrency: form.concurrency, rpm_limit: form.rpm_limit }
     if (claudeOverride.value !== '') data.claude_subscription_concurrency = Number(claudeOverride.value)
+    if (geminiOverride.value !== '') data.gemini_carpool_concurrency = Number(geminiOverride.value)
+    if (dualOverride.value !== '') data.dual_carpool_concurrency = Number(dualOverride.value)
     if (form.password.trim()) data.password = form.password.trim()
     // 提升为管理员属敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 验证并重试
     await stepUp.run(() => { if (!current()) throw new Error('STALE_USER_EDIT'); return adminAPI.users.update(userId, data) })

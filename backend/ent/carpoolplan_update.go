@@ -196,6 +196,27 @@ func (_u *CarpoolPlanUpdate) SetNillableEnabled(v *bool) *CarpoolPlanUpdate {
 	return _u
 }
 
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (_u *CarpoolPlanUpdate) SetDefaultConcurrency(v int) *CarpoolPlanUpdate {
+	_u.mutation.ResetDefaultConcurrency()
+	_u.mutation.SetDefaultConcurrency(v)
+	return _u
+}
+
+// SetNillableDefaultConcurrency sets the "default_concurrency" field if the given value is not nil.
+func (_u *CarpoolPlanUpdate) SetNillableDefaultConcurrency(v *int) *CarpoolPlanUpdate {
+	if v != nil {
+		_u.SetDefaultConcurrency(*v)
+	}
+	return _u
+}
+
+// AddDefaultConcurrency adds value to the "default_concurrency" field.
+func (_u *CarpoolPlanUpdate) AddDefaultConcurrency(v int) *CarpoolPlanUpdate {
+	_u.mutation.AddDefaultConcurrency(v)
+	return _u
+}
+
 // SetVersion sets the "version" field.
 func (_u *CarpoolPlanUpdate) SetVersion(v int) *CarpoolPlanUpdate {
 	_u.mutation.ResetVersion()
@@ -286,6 +307,11 @@ func (_u *CarpoolPlanUpdate) check() error {
 			return &ValidationError{Name: "boost_count", err: fmt.Errorf(`ent: validator failed for field "CarpoolPlan.boost_count": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DefaultConcurrency(); ok {
+		if err := carpoolplan.DefaultConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "default_concurrency", err: fmt.Errorf(`ent: validator failed for field "CarpoolPlan.default_concurrency": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -345,6 +371,12 @@ func (_u *CarpoolPlanUpdate) sqlSave(ctx context.Context) (_node int, err error)
 	}
 	if value, ok := _u.mutation.Enabled(); ok {
 		_spec.SetField(carpoolplan.FieldEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.DefaultConcurrency(); ok {
+		_spec.SetField(carpoolplan.FieldDefaultConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDefaultConcurrency(); ok {
+		_spec.AddField(carpoolplan.FieldDefaultConcurrency, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(carpoolplan.FieldVersion, field.TypeInt, value)
@@ -543,6 +575,27 @@ func (_u *CarpoolPlanUpdateOne) SetNillableEnabled(v *bool) *CarpoolPlanUpdateOn
 	return _u
 }
 
+// SetDefaultConcurrency sets the "default_concurrency" field.
+func (_u *CarpoolPlanUpdateOne) SetDefaultConcurrency(v int) *CarpoolPlanUpdateOne {
+	_u.mutation.ResetDefaultConcurrency()
+	_u.mutation.SetDefaultConcurrency(v)
+	return _u
+}
+
+// SetNillableDefaultConcurrency sets the "default_concurrency" field if the given value is not nil.
+func (_u *CarpoolPlanUpdateOne) SetNillableDefaultConcurrency(v *int) *CarpoolPlanUpdateOne {
+	if v != nil {
+		_u.SetDefaultConcurrency(*v)
+	}
+	return _u
+}
+
+// AddDefaultConcurrency adds value to the "default_concurrency" field.
+func (_u *CarpoolPlanUpdateOne) AddDefaultConcurrency(v int) *CarpoolPlanUpdateOne {
+	_u.mutation.AddDefaultConcurrency(v)
+	return _u
+}
+
 // SetVersion sets the "version" field.
 func (_u *CarpoolPlanUpdateOne) SetVersion(v int) *CarpoolPlanUpdateOne {
 	_u.mutation.ResetVersion()
@@ -646,6 +699,11 @@ func (_u *CarpoolPlanUpdateOne) check() error {
 			return &ValidationError{Name: "boost_count", err: fmt.Errorf(`ent: validator failed for field "CarpoolPlan.boost_count": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.DefaultConcurrency(); ok {
+		if err := carpoolplan.DefaultConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "default_concurrency", err: fmt.Errorf(`ent: validator failed for field "CarpoolPlan.default_concurrency": %w`, err)}
+		}
+	}
 	return nil
 }
 
@@ -722,6 +780,12 @@ func (_u *CarpoolPlanUpdateOne) sqlSave(ctx context.Context) (_node *CarpoolPlan
 	}
 	if value, ok := _u.mutation.Enabled(); ok {
 		_spec.SetField(carpoolplan.FieldEnabled, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.DefaultConcurrency(); ok {
+		_spec.SetField(carpoolplan.FieldDefaultConcurrency, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedDefaultConcurrency(); ok {
+		_spec.AddField(carpoolplan.FieldDefaultConcurrency, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Version(); ok {
 		_spec.SetField(carpoolplan.FieldVersion, field.TypeInt, value)

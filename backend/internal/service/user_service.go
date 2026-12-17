@@ -103,6 +103,8 @@ type UserUpdateFields struct {
 	Status                        bool
 	Concurrency                   bool
 	ClaudeSubscriptionConcurrency bool
+	GeminiCarpoolConcurrency      bool
+	DualCarpoolConcurrency        bool
 	RPMLimit                      bool
 	SignupSource                  bool
 	LastLoginAt                   bool

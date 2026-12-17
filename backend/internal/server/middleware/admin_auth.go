@@ -158,6 +158,8 @@ func validateAdminAPIKey(
 		UserID:                        admin.ID,
 		Concurrency:                   admin.Concurrency,
 		ClaudeSubscriptionConcurrency: admin.ClaudeSubscriptionConcurrency,
+		GeminiCarpoolConcurrency:      admin.GeminiCarpoolConcurrency,
+		DualCarpoolConcurrency:        admin.DualCarpoolConcurrency,
 	})
 	c.Set(string(ContextKeyUserRole), admin.Role)
 	c.Set(ContextKeyAuthEmail, admin.Email)
@@ -223,6 +225,8 @@ func validateJWTForAdmin(
 		UserID:                        user.ID,
 		Concurrency:                   user.Concurrency,
 		ClaudeSubscriptionConcurrency: user.ClaudeSubscriptionConcurrency,
+		GeminiCarpoolConcurrency:      user.GeminiCarpoolConcurrency,
+		DualCarpoolConcurrency:        user.DualCarpoolConcurrency,
 	})
 	c.Set(string(ContextKeyUserRole), user.Role)
 	c.Set(ContextKeyAuthEmail, user.Email)
@@ -252,7 +256,13 @@ func authenticateScopedAdminRequest(c *gin.Context, key string, settings *servic
 	}
 	principal := &adminaccess.Principal{KeyID: item.ID, KeyName: item.Name, CreatorID: item.CreatedBy, Policy: item.Policy}
 	c.Request = c.Request.WithContext(adminaccess.WithPrincipal(c.Request.Context(), principal))
-	c.Set(string(ContextKeyUser), AuthSubject{UserID: user.ID, Concurrency: user.Concurrency})
+	c.Set(string(ContextKeyUser), AuthSubject{
+		UserID:                        user.ID,
+		Concurrency:                   user.Concurrency,
+		ClaudeSubscriptionConcurrency: user.ClaudeSubscriptionConcurrency,
+		GeminiCarpoolConcurrency:      user.GeminiCarpoolConcurrency,
+		DualCarpoolConcurrency:        user.DualCarpoolConcurrency,
+	})
 	c.Set(string(ContextKeyUserRole), user.Role)
 	c.Set(ContextKeyAuthEmail, user.Email)
 	c.Set("auth_method", service.AuditAuthMethodAdminAPIKey)

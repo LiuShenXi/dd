@@ -78,6 +78,12 @@ func (s *concurrencyI4Admin) UpdateUser(_ context.Context, _ int64, in *service.
 	if in.ClaudeSubscriptionConcurrency != nil {
 		s.user.ClaudeSubscriptionConcurrency = in.ClaudeSubscriptionConcurrency
 	}
+	if in.GeminiCarpoolConcurrency != nil {
+		s.user.GeminiCarpoolConcurrency = in.GeminiCarpoolConcurrency
+	}
+	if in.DualCarpoolConcurrency != nil {
+		s.user.DualCarpoolConcurrency = in.DualCarpoolConcurrency
+	}
 	user := s.user
 	return &user, nil
 }
@@ -279,4 +285,98 @@ func TestClaudeSubscriptionConcurrencyI4ActualAdminUpdatePresenceAndLegacyCompat
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Nil(t, admin.input.ClaudeSubscriptionConcurrency)
 	require.Equal(t, 3, *admin.user.ClaudeSubscriptionConcurrency)
+}
+
+func TestCarpoolConcurrencyI4ActualAdminUpdateReasonAndProjections(t *testing.T) {
+	cache := &concurrencyI4Cache{}
+	gin.SetMode(gin.TestMode)
+	claudeVal, geminiVal, dualVal := 2, 3, 4
+	user := service.User{
+		ID:                            42,
+		Concurrency:                   5,
+		ClaudeSubscriptionConcurrency: &claudeVal,
+		GeminiCarpoolConcurrency:      &geminiVal,
+		DualCarpoolConcurrency:        &dualVal,
+		Status:                        service.StatusActive,
+		Role:                          service.RoleUser,
+		Email:                         "synthetic@example.test",
+	}
+	scope := service.NewConcurrencyService(cache)
+	scope.ConfigureClaudeSubscriptionConcurrency(nil, 3)
+	scope.ConfigureCarpoolConcurrency(nil, 2, 3)
+	userRepo := &concurrencyI4Users{user: user}
+	users := service.ProvideUserService(userRepo, nil, nil, nil, scope)
+	admin := &concurrencyI4Admin{user: user}
+	h := &handler.Handlers{
+		User:  handler.NewUserHandler(users, nil, nil, nil, nil, nil),
+		Admin: &handler.AdminHandlers{User: adminhandler.NewUserHandler(admin, scope, nil, nil, nil, users, nil)},
+	}
+	h.Auth = handler.NewAuthHandler(nil, nil, users, nil, nil, nil, nil, nil)
+	auth := func(c *gin.Context) {
+		role := c.GetHeader("X-Test-Role")
+		if role == "" {
+			c.AbortWithStatus(401)
+			return
+		}
+		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 42})
+		c.Set(string(middleware.ContextKeyUserRole), role)
+		c.Next()
+	}
+	audit := middleware.AuditLogMiddleware(func(c *gin.Context) { c.Next() })
+	r := gin.New()
+	RegisterUserRoutes(r.Group("/api/v1"), h, middleware.JWTAuthMiddleware(auth), audit, nil, nil)
+	RegisterAdminRoutes(r.Group("/api/v1"), h, middleware.AdminAuthMiddleware(auth), audit, middleware.StepUpAuthMiddleware(func(c *gin.Context) { c.Next() }), nil, nil)
+
+	// Invalid gemini_carpool_concurrency returns 400 with INVALID_GEMINI_CARPOOL_CONCURRENCY.
+	for _, raw := range []string{`null`, `0`, `-1`, `1.5`, `"3"`, `2147483648`} {
+		w := quotaRouteRequest(r, "PUT", "/api/v1/admin/users/42", `{"gemini_carpool_concurrency":`+raw+`}`, service.RoleAdmin, "")
+		require.Equal(t, 400, w.Code, w.Body.String())
+		var env map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+		require.Equal(t, "INVALID_GEMINI_CARPOOL_CONCURRENCY", env["reason"])
+		require.Zero(t, admin.updates)
+	}
+	// Invalid dual_carpool_concurrency returns 400 with INVALID_DUAL_CARPOOL_CONCURRENCY.
+	for _, raw := range []string{`null`, `0`, `-1`, `1.5`, `"4"`, `2147483648`} {
+		w := quotaRouteRequest(r, "PUT", "/api/v1/admin/users/42", `{"dual_carpool_concurrency":`+raw+`}`, service.RoleAdmin, "")
+		require.Equal(t, 400, w.Code, w.Body.String())
+		var env map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &env))
+		require.Equal(t, "INVALID_DUAL_CARPOOL_CONCURRENCY", env["reason"])
+		require.Zero(t, admin.updates)
+	}
+
+	// Valid update writes only provided fields and projects all 4 scopes.
+	w := quotaRouteRequest(r, "PUT", "/api/v1/admin/users/42", `{"gemini_carpool_concurrency":5,"dual_carpool_concurrency":6}`, service.RoleAdmin, "")
+	require.Equal(t, 200, w.Code, w.Body.String())
+	require.Equal(t, 5, *admin.input.GeminiCarpoolConcurrency)
+	require.Equal(t, 6, *admin.input.DualCarpoolConcurrency)
+	var data map[string]any
+	require.NoError(t, json.Unmarshal(quotaRouteData(t, w), &data))
+	require.Equal(t, float64(5), data["gemini_carpool_concurrency"])
+	require.Equal(t, float64(2), data["default_gemini_carpool_concurrency"])
+	require.Equal(t, float64(5), data["effective_gemini_carpool_concurrency"])
+	require.Equal(t, float64(2), data["gemini_current_concurrency"])
+	require.Equal(t, float64(1), data["gemini_waiting_count"])
+	require.Equal(t, "available", data["gemini_concurrency_status"])
+
+	require.Equal(t, float64(6), data["dual_carpool_concurrency"])
+	require.Equal(t, float64(3), data["default_dual_carpool_concurrency"])
+	require.Equal(t, float64(6), data["effective_dual_carpool_concurrency"])
+	require.Equal(t, float64(2), data["dual_current_concurrency"])
+	require.Equal(t, float64(1), data["dual_waiting_count"])
+	require.Equal(t, "available", data["dual_concurrency_status"])
+
+	// Self profile projects gemini & dual fields too.
+	w = quotaRouteRequest(r, "GET", "/api/v1/user/profile", "", service.RoleUser, "")
+	require.Equal(t, 200, w.Code, w.Body.String())
+	require.NoError(t, json.Unmarshal(quotaRouteData(t, w), &data))
+	require.Equal(t, float64(3), data["gemini_carpool_concurrency"])
+	require.Equal(t, float64(2), data["default_gemini_carpool_concurrency"])
+	require.Equal(t, float64(3), data["effective_gemini_carpool_concurrency"])
+	require.Equal(t, "available", data["gemini_concurrency_status"])
+	require.Equal(t, float64(4), data["dual_carpool_concurrency"])
+	require.Equal(t, float64(3), data["default_dual_carpool_concurrency"])
+	require.Equal(t, float64(4), data["effective_dual_carpool_concurrency"])
+	require.Equal(t, "available", data["dual_concurrency_status"])
 }

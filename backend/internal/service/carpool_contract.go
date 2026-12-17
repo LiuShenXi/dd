@@ -58,6 +58,13 @@ type CarpoolRepositoryAPI interface {
 	ReconcileBillingException(context.Context, int64, int64, string, *decimal.Decimal, string, domain.CarpoolOperation) (*domain.CarpoolBillingException, error)
 	ApplyUsageDebitTx(context.Context, *sql.Tx, *domain.CarpoolUsageDebit) ([]domain.CarpoolLedgerEntry, error)
 	MarkBillingSettledTx(context.Context, *sql.Tx, int64, decimal.Decimal) error
+	UpdateUserCarpoolConcurrency(context.Context, int64, int64, int) (*domain.CarpoolUserConcurrencyResult, error)
+	GetDualTerm(context.Context, int64) (*domain.CarpoolDualTerm, error)
+	CreateDualTerm(context.Context, domain.CreateCarpoolDualTermParams) (*domain.CarpoolDualAdminTerm, error)
+	TerminateDualTerm(context.Context, int64, int64, string, *time.Time, domain.CarpoolOperation) (*domain.CarpoolDualAdminTerm, error)
+	ListDualTerms(context.Context, domain.CarpoolDualTermFilters) ([]domain.CarpoolDualAdminTerm, int64, error)
+	RecordDualPayment(context.Context, int64, int64, domain.CarpoolPaymentInput, domain.CarpoolOperation) (*domain.CarpoolPayment, error)
+	ListDualPayments(context.Context, int64, int, int) ([]domain.CarpoolPayment, int64, error)
 }
 
 type CarpoolResetWindowReader interface {

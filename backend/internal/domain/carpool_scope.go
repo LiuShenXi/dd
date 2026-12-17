@@ -2,7 +2,10 @@ package domain
 
 import "context"
 
-const CarpoolGeminiScopeID int64 = 2
+const (
+	CarpoolGeminiScopeID int64 = 2
+	CarpoolDualScopeID   int64 = 3
+)
 
 type carpoolScopeKey struct{}
 
@@ -27,6 +30,27 @@ func MatchesCarpoolScope(ctx context.Context, id int64) bool {
 
 func ValidCarpoolScope(id int64) bool {
 	return id == CarpoolGlobalScopeID || id == CarpoolGeminiScopeID
+}
+
+func ValidCarpoolPlanScope(id int64) bool {
+	return id == CarpoolGlobalScopeID || id == CarpoolGeminiScopeID || id == CarpoolDualScopeID
+}
+
+func DefaultCarpoolConcurrency(scopeID int64, code string) int {
+	switch scopeID {
+	case CarpoolDualScopeID:
+		if code == "four_seat" {
+			return 3
+		}
+		return 4
+	case CarpoolGlobalScopeID, CarpoolGeminiScopeID:
+		if code == "four_seat" {
+			return 2
+		}
+		return 3
+	default:
+		return 2
+	}
 }
 
 func CarpoolPlatform(scopeID int64) string {

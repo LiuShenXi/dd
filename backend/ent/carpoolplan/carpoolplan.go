@@ -33,6 +33,8 @@ const (
 	FieldBoostCount = "boost_count"
 	// FieldEnabled holds the string denoting the enabled field in the database.
 	FieldEnabled = "enabled"
+	// FieldDefaultConcurrency holds the string denoting the default_concurrency field in the database.
+	FieldDefaultConcurrency = "default_concurrency"
 	// FieldVersion holds the string denoting the version field in the database.
 	FieldVersion = "version"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
@@ -56,6 +58,7 @@ var Columns = []string{
 	FieldBoostRatio,
 	FieldBoostCount,
 	FieldEnabled,
+	FieldDefaultConcurrency,
 	FieldVersion,
 	FieldCreatedAt,
 	FieldUpdatedAt,
@@ -92,6 +95,10 @@ var (
 	BoostCountValidator func(int) error
 	// DefaultEnabled holds the default value on creation for the "enabled" field.
 	DefaultEnabled bool
+	// DefaultDefaultConcurrency holds the default value on creation for the "default_concurrency" field.
+	DefaultDefaultConcurrency int
+	// DefaultConcurrencyValidator is a validator for the "default_concurrency" field. It is called by the builders before save.
+	DefaultConcurrencyValidator func(int) error
 	// DefaultVersion holds the default value on creation for the "version" field.
 	DefaultVersion int
 	// DefaultCreatedAt holds the default value on creation for the "created_at" field.
@@ -158,6 +165,11 @@ func ByBoostCount(opts ...sql.OrderTermOption) OrderOption {
 // ByEnabled orders the results by the enabled field.
 func ByEnabled(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldEnabled, opts...).ToFunc()
+}
+
+// ByDefaultConcurrency orders the results by the default_concurrency field.
+func ByDefaultConcurrency(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDefaultConcurrency, opts...).ToFunc()
 }
 
 // ByVersion orders the results by the version field.

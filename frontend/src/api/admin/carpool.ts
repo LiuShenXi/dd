@@ -7,6 +7,11 @@ import type {
   CarpoolBillingReconcileRequest,
   CarpoolBoostGrantRequest,
   CarpoolBoostGrantResult,
+  CarpoolDualAdminTerm,
+  CarpoolDualOpenTermRequest,
+  CarpoolDualPreview,
+  CarpoolDualPreviewRequest,
+  CarpoolDualRenewTermRequest,
   CarpoolLedgerEntry,
   CarpoolListParams,
   CarpoolListResponse,
@@ -21,6 +26,7 @@ import type {
   CarpoolResetBatch,
   CarpoolResetObservation,
   CarpoolResetScanResult,
+  CarpoolUserConcurrencyResult,
 } from '@/types/carpool'
 
 const idempotencyHeaders = (key: string) => ({ 'Idempotency-Key': key })
@@ -31,8 +37,8 @@ function normalizeListResponse<T>(data: NullableCarpoolListResponse<T>): Carpool
   return { ...data, items: Array.isArray(data.items) ? data.items : [] }
 }
 
-function createCarpoolAdminAPI(scope: 1 | 2) {
-  const url = (path: string) => scope === 2 ? `${path}?scope_id=2` : path
+function createCarpoolAdminAPI(scope: 1 | 2 | 3) {
+  const url = (path: string) => scope === 1 ? path : `${path}?scope_id=${scope}`
 
   async function listPlans(): Promise<CarpoolPlan[]> {
     const { data } = await apiClient.get<CarpoolPlan[] | null>(url('/admin/carpool/plans'))
@@ -194,6 +200,14 @@ function createCarpoolAdminAPI(scope: 1 | 2) {
     return data
   }
 
+  async function updateUserConcurrency(userId: number, concurrency: number): Promise<CarpoolUserConcurrencyResult> {
+    const { data } = await apiClient.put<CarpoolUserConcurrencyResult>(
+      url(`/admin/carpool/users/${userId}/concurrency`),
+      { concurrency }
+    )
+    return data
+  }
+
   return {
     listPlans,
     createPlanVersion,
@@ -217,11 +231,70 @@ function createCarpoolAdminAPI(scope: 1 | 2) {
     executeResetBatch,
     listResetObservations,
     scanResetObservations,
+    updateUserConcurrency,
   }
 }
 
+const dualBaseAPI = createCarpoolAdminAPI(3)
+
 export const carpoolAdminAPI = createCarpoolAdminAPI(1)
 export const geminiCarpoolAdminAPI = createCarpoolAdminAPI(2)
+export const dualCarpoolAdminAPI = {
+  ...dualBaseAPI,
+  async listDualTerms(params: CarpoolListParams = {}): Promise<CarpoolListResponse<CarpoolDualAdminTerm>> {
+    const { data } = await apiClient.get<NullableCarpoolListResponse<CarpoolDualAdminTerm>>(
+      '/admin/carpool/dual/terms',
+      { params }
+    )
+    return normalizeListResponse(data)
+  },
+  async previewDualTerm(userId: number, input: CarpoolDualPreviewRequest): Promise<CarpoolDualPreview> {
+    const { data } = await apiClient.post<CarpoolDualPreview>(
+      `/admin/users/${userId}/carpool/dual/preview`,
+      input
+    )
+    return data
+  },
+  async openDualTerm(userId: number, input: CarpoolDualOpenTermRequest, key: string): Promise<CarpoolDualAdminTerm> {
+    const { data } = await apiClient.post<CarpoolDualAdminTerm>(
+      `/admin/users/${userId}/carpool/dual/terms`,
+      input,
+      { headers: idempotencyHeaders(key) }
+    )
+    return data
+  },
+  async renewDualTerm(dualTermId: number, input: CarpoolDualRenewTermRequest, key: string): Promise<CarpoolDualAdminTerm> {
+    const { data } = await apiClient.post<CarpoolDualAdminTerm>(
+      `/admin/carpool/dual/terms/${dualTermId}/renew`,
+      input,
+      { headers: idempotencyHeaders(key) }
+    )
+    return data
+  },
+  async terminateDualTerm(dualTermId: number, reason: string, key: string): Promise<CarpoolDualAdminTerm> {
+    const { data } = await apiClient.post<CarpoolDualAdminTerm>(
+      `/admin/carpool/dual/terms/${dualTermId}/terminate`,
+      { reason, effective_at: null },
+      { headers: idempotencyHeaders(key) }
+    )
+    return data
+  },
+  async listDualPayments(dualTermId: number, params: CarpoolListParams = {}): Promise<CarpoolListResponse<CarpoolPaymentRecord>> {
+    const { data } = await apiClient.get<NullableCarpoolListResponse<CarpoolPaymentRecord>>(
+      `/admin/carpool/dual/terms/${dualTermId}/payments`,
+      { params }
+    )
+    return normalizeListResponse(data)
+  },
+  async addDualPayment(dualTermId: number, input: CarpoolPaymentInput, key: string): Promise<CarpoolPaymentRecord> {
+    const { data } = await apiClient.post<CarpoolPaymentRecord>(
+      `/admin/carpool/dual/terms/${dualTermId}/payments`,
+      input,
+      { headers: idempotencyHeaders(key) }
+    )
+    return data
+  },
+}
 export const {
   listPlans,
   createPlanVersion,
@@ -245,6 +318,7 @@ export const {
   executeResetBatch,
   listResetObservations,
   scanResetObservations,
+  updateUserConcurrency,
 } = carpoolAdminAPI
 
 export default carpoolAdminAPI

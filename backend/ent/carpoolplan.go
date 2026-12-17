@@ -37,6 +37,8 @@ type CarpoolPlan struct {
 	BoostCount int `json:"boost_count,omitempty"`
 	// Enabled holds the value of the "enabled" field.
 	Enabled bool `json:"enabled,omitempty"`
+	// DefaultConcurrency holds the value of the "default_concurrency" field.
+	DefaultConcurrency int `json:"default_concurrency,omitempty"`
 	// Version holds the value of the "version" field.
 	Version int `json:"version,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -55,7 +57,7 @@ func (*CarpoolPlan) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case carpoolplan.FieldListPriceCny, carpoolplan.FieldWeeklyQuotaUsd, carpoolplan.FieldBoostRatio:
 			values[i] = new(sql.NullFloat64)
-		case carpoolplan.FieldID, carpoolplan.FieldScopeID, carpoolplan.FieldDurationDays, carpoolplan.FieldCycleDays, carpoolplan.FieldBoostCount, carpoolplan.FieldVersion:
+		case carpoolplan.FieldID, carpoolplan.FieldScopeID, carpoolplan.FieldDurationDays, carpoolplan.FieldCycleDays, carpoolplan.FieldBoostCount, carpoolplan.FieldDefaultConcurrency, carpoolplan.FieldVersion:
 			values[i] = new(sql.NullInt64)
 		case carpoolplan.FieldCode, carpoolplan.FieldName:
 			values[i] = new(sql.NullString)
@@ -142,6 +144,12 @@ func (_m *CarpoolPlan) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Enabled = value.Bool
 			}
+		case carpoolplan.FieldDefaultConcurrency:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field default_concurrency", values[i])
+			} else if value.Valid {
+				_m.DefaultConcurrency = int(value.Int64)
+			}
 		case carpoolplan.FieldVersion:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field version", values[i])
@@ -225,6 +233,9 @@ func (_m *CarpoolPlan) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("enabled=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Enabled))
+	builder.WriteString(", ")
+	builder.WriteString("default_concurrency=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DefaultConcurrency))
 	builder.WriteString(", ")
 	builder.WriteString("version=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Version))

@@ -165,6 +165,8 @@ func ValidateSimpleModeGroupOperation(cfg *config.Config, operation AdminGroupOp
 // CreateUserInput represents input for creating a new user via admin operations.
 type CreateUserInput struct {
 	ClaudeSubscriptionConcurrency *int
+	GeminiCarpoolConcurrency      *int
+	DualCarpoolConcurrency        *int
 	Email                         string
 	Password                      string
 	Username                      string
@@ -181,6 +183,8 @@ type CreateUserInput struct {
 
 type UpdateUserInput struct {
 	ClaudeSubscriptionConcurrency *int
+	GeminiCarpoolConcurrency      *int
+	DualCarpoolConcurrency        *int
 	Email                         string
 	Password                      string
 	Username                      *string

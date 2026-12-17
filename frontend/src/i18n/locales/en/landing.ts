@@ -51,7 +51,7 @@ export default {
     },
     products: {
       title: 'Pick your train',
-      subtitle: 'Clear prices and rules at a glance. Hop on what fits you.',
+      subtitle: '10% off when subscribing to any two plans together',
       status: {
         available: 'Available',
         pilot: 'Pilot',
@@ -95,8 +95,7 @@ export default {
           quota: '${quota} quota on activation',
           term: 'Valid for 7 × 24 hours',
           models: 'Opus 5.5 supported, Fable models not included',
-          rate: 'Billed at {rate}x, no prompt caching',
-          tokens: 'Billed via Kiro, so usable tokens vary by usage pattern'
+          rate: 'Billed at {rate}x, no prompt caching'
         }
       },
       gemini: {
@@ -110,7 +109,22 @@ export default {
           term: '{days}-day membership, first week of quota on activation',
           refill: 'Quota refills every {cycle} days',
           boost: '{boosts} boosts per term, each adds {percent}% of the weekly quota',
-          independent: 'Your GPT and Gemini quotas are separate',
+          agyOnly: 'Available only in AGY CLI',
+          noCarry: 'Unused quota does not carry over'
+        }
+      },
+      dual: {
+        mark: 'G+✦',
+        name: 'GPT + Gemini Dual Carpool',
+        tagline: 'GPT + Gemini combined with a shared dual concurrency pool',
+        priceUnit: 'from / 28 days',
+        highlight: 'Up to GPT ${quota} + Gemini ${quota} / week',
+        highlightPending: 'Loading prices',
+        rules: {
+          term: '{days}-day membership, first week of GPT and Gemini quota on activation',
+          refill: 'Both quotas refill every {cycle} days',
+          boost: '{boosts} boosts per term on each side, each adds {percent}% of the weekly quota',
+          agyOnly: 'Gemini quota is available only in AGY CLI',
           noCarry: 'Unused quota does not carry over'
         }
       },

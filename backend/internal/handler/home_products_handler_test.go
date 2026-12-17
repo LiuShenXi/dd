@@ -24,10 +24,14 @@ import (
 
 type homeProductsCarpoolRepo struct {
 	service.CarpoolRepositoryAPI
-	plans []domain.CarpoolPlan
+	plans        []domain.CarpoolPlan
+	plansByScope map[int64][]domain.CarpoolPlan
 }
 
-func (r *homeProductsCarpoolRepo) ListPlans(context.Context, bool) ([]domain.CarpoolPlan, error) {
+func (r *homeProductsCarpoolRepo) ListPlans(ctx context.Context, _ bool) ([]domain.CarpoolPlan, error) {
+	if r.plansByScope != nil {
+		return r.plansByScope[domain.CarpoolScope(ctx)], nil
+	}
 	return r.plans, nil
 }
 
@@ -69,9 +73,18 @@ func TestGetHomeProductsReadsRealPlans(t *testing.T) {
 		SetValidityDays(30).SetValidityUnit("days").Save(ctx)
 	require.NoError(t, err)
 
-	carpool := service.NewCarpoolService(&homeProductsCarpoolRepo{plans: []domain.CarpoolPlan{
-		{ID: 16, Code: "four_seat", Name: "Four-seat", ListPriceCNY: decimal.NewFromInt(330), WeeklyQuotaUSD: decimal.NewFromInt(500), DurationDays: 28, CycleDays: 7, BoostRatio: decimal.RequireFromString("0.1"), BoostCount: 2, Enabled: true},
-		{ID: 19, Code: "solo", Name: "Solo", ListPriceCNY: decimal.NewFromInt(999), WeeklyQuotaUSD: decimal.NewFromInt(2000), Enabled: false},
+	carpool := service.NewCarpoolService(&homeProductsCarpoolRepo{plansByScope: map[int64][]domain.CarpoolPlan{
+		domain.CarpoolGlobalScopeID: {
+			{ID: 16, Code: "four_seat", Name: "Four-seat", ListPriceCNY: decimal.NewFromInt(330), WeeklyQuotaUSD: decimal.NewFromInt(500), DurationDays: 28, CycleDays: 7, BoostRatio: decimal.RequireFromString("0.1"), BoostCount: 2, DefaultConcurrency: 2, Enabled: true},
+			{ID: 19, Code: "solo", Name: "Solo", ListPriceCNY: decimal.NewFromInt(999), WeeklyQuotaUSD: decimal.NewFromInt(2000), Enabled: false},
+		},
+		domain.CarpoolGeminiScopeID: {
+			{ID: 26, Code: "three_seat", Name: "Three-seat", ListPriceCNY: decimal.NewFromInt(455), WeeklyQuotaUSD: decimal.NewFromInt(650), DurationDays: 28, CycleDays: 7, BoostRatio: decimal.RequireFromString("0.1"), BoostCount: 2, DefaultConcurrency: 3, Enabled: true},
+		},
+		domain.CarpoolDualScopeID: {
+			{ID: 36, Code: "four_seat", Name: "Four-seat", ListPriceCNY: decimal.NewFromInt(490), WeeklyQuotaUSD: decimal.NewFromInt(350), DurationDays: 28, CycleDays: 7, BoostRatio: decimal.RequireFromString("0.1"), BoostCount: 2, DefaultConcurrency: 3, Enabled: true},
+			{ID: 37, Code: "three_seat", Name: "Three-seat", ListPriceCNY: decimal.NewFromInt(637), WeeklyQuotaUSD: decimal.NewFromInt(455), DurationDays: 28, CycleDays: 7, BoostRatio: decimal.RequireFromString("0.1"), BoostCount: 2, Enabled: true},
+		},
 	}})
 	payments := service.NewPaymentConfigService(client, nil, []byte("0123456789abcdef0123456789abcdef"))
 
@@ -100,6 +113,22 @@ func TestGetHomeProductsReadsRealPlans(t *testing.T) {
 	require.Equal(t, float64(4), tier["seats"])
 	require.Equal(t, "330", tier["price_cny"])
 	require.Equal(t, "500", tier["weekly_quota_usd"])
+	require.Equal(t, float64(2), tier["default_concurrency"])
+
+	gemini := data["gemini_carpool"].(map[string]any)
+	geminiTiers := gemini["tiers"].([]any)
+	require.Len(t, geminiTiers, 1)
+	require.Equal(t, float64(3), geminiTiers[0].(map[string]any)["default_concurrency"])
+
+	dual := data["dual_carpool"].(map[string]any)
+	require.Equal(t, true, dual["enabled"])
+	require.Equal(t, service.HomeProductStatusPilot, dual["status"])
+	dualTiers := dual["tiers"].([]any)
+	require.Len(t, dualTiers, 2)
+	require.Equal(t, "490", dualTiers[0].(map[string]any)["price_cny"])
+	require.Equal(t, "350", dualTiers[0].(map[string]any)["weekly_quota_usd"])
+	require.Equal(t, float64(3), dualTiers[0].(map[string]any)["default_concurrency"])
+	require.Equal(t, float64(4), dualTiers[1].(map[string]any)["default_concurrency"])
 
 	weekly := data["claude_weekly"].(map[string]any)
 	require.Equal(t, float64(100), weekly["price_cny"])

@@ -71,6 +71,12 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 	if userIn.ClaudeSubscriptionConcurrency != nil && !service.ValidClaudeSubscriptionConcurrency(*userIn.ClaudeSubscriptionConcurrency) {
 		return service.ErrInvalidClaudeConcurrency
 	}
+	if userIn.GeminiCarpoolConcurrency != nil && !service.ValidScopedConcurrency(*userIn.GeminiCarpoolConcurrency) {
+		return service.ErrInvalidGeminiConcurrency
+	}
+	if userIn.DualCarpoolConcurrency != nil && !service.ValidScopedConcurrency(*userIn.DualCarpoolConcurrency) {
+		return service.ErrInvalidDualConcurrency
+	}
 
 	// 统一使用 ent 的事务：保证用户与允许分组的更新原子化，
 	// 并避免基于 *sql.Tx 手动构造 ent client 导致的 ExecQuerier 断言错误。
@@ -153,6 +159,8 @@ func (r *userRepository) create(ctx context.Context, userIn *service.User, guard
 		SetBalance(userIn.Balance).
 		SetConcurrency(userIn.Concurrency).
 		SetNillableClaudeSubscriptionConcurrency(userIn.ClaudeSubscriptionConcurrency).
+		SetNillableGeminiCarpoolConcurrency(userIn.GeminiCarpoolConcurrency).
+		SetNillableDualCarpoolConcurrency(userIn.DualCarpoolConcurrency).
 		SetStatus(userIn.Status).
 		SetSignupSource(userSignupSourceOrDefault(userIn.SignupSource)).
 		SetNillableLastLoginAt(userIn.LastLoginAt).
@@ -321,6 +329,18 @@ func (r *userRepository) Update(ctx context.Context, userIn *service.User, field
 			return service.ErrInvalidClaudeConcurrency
 		}
 		updateOp = updateOp.SetClaudeSubscriptionConcurrency(*userIn.ClaudeSubscriptionConcurrency)
+	}
+	if fields.GeminiCarpoolConcurrency {
+		if userIn.GeminiCarpoolConcurrency == nil || !service.ValidScopedConcurrency(*userIn.GeminiCarpoolConcurrency) {
+			return service.ErrInvalidGeminiConcurrency
+		}
+		updateOp = updateOp.SetGeminiCarpoolConcurrency(*userIn.GeminiCarpoolConcurrency)
+	}
+	if fields.DualCarpoolConcurrency {
+		if userIn.DualCarpoolConcurrency == nil || !service.ValidScopedConcurrency(*userIn.DualCarpoolConcurrency) {
+			return service.ErrInvalidDualConcurrency
+		}
+		updateOp = updateOp.SetDualCarpoolConcurrency(*userIn.DualCarpoolConcurrency)
 	}
 	if fields.RPMLimit {
 		updateOp = updateOp.SetRpmLimit(userIn.RPMLimit)

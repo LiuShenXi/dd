@@ -158,6 +158,34 @@ func (_c *UserCreate) SetNillableClaudeSubscriptionConcurrency(v *int) *UserCrea
 	return _c
 }
 
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (_c *UserCreate) SetGeminiCarpoolConcurrency(v int) *UserCreate {
+	_c.mutation.SetGeminiCarpoolConcurrency(v)
+	return _c
+}
+
+// SetNillableGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field if the given value is not nil.
+func (_c *UserCreate) SetNillableGeminiCarpoolConcurrency(v *int) *UserCreate {
+	if v != nil {
+		_c.SetGeminiCarpoolConcurrency(*v)
+	}
+	return _c
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (_c *UserCreate) SetDualCarpoolConcurrency(v int) *UserCreate {
+	_c.mutation.SetDualCarpoolConcurrency(v)
+	return _c
+}
+
+// SetNillableDualCarpoolConcurrency sets the "dual_carpool_concurrency" field if the given value is not nil.
+func (_c *UserCreate) SetNillableDualCarpoolConcurrency(v *int) *UserCreate {
+	if v != nil {
+		_c.SetDualCarpoolConcurrency(*v)
+	}
+	return _c
+}
+
 // SetStatus sets the "status" field.
 func (_c *UserCreate) SetStatus(v string) *UserCreate {
 	_c.mutation.SetStatus(v)
@@ -737,6 +765,16 @@ func (_c *UserCreate) check() error {
 			return &ValidationError{Name: "claude_subscription_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.claude_subscription_concurrency": %w`, err)}
 		}
 	}
+	if v, ok := _c.mutation.GeminiCarpoolConcurrency(); ok {
+		if err := user.GeminiCarpoolConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "gemini_carpool_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.gemini_carpool_concurrency": %w`, err)}
+		}
+	}
+	if v, ok := _c.mutation.DualCarpoolConcurrency(); ok {
+		if err := user.DualCarpoolConcurrencyValidator(v); err != nil {
+			return &ValidationError{Name: "dual_carpool_concurrency", err: fmt.Errorf(`ent: validator failed for field "User.dual_carpool_concurrency": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Status(); !ok {
 		return &ValidationError{Name: "status", err: errors.New(`ent: missing required field "User.status"`)}
 	}
@@ -851,6 +889,14 @@ func (_c *UserCreate) createSpec() (*User, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.ClaudeSubscriptionConcurrency(); ok {
 		_spec.SetField(user.FieldClaudeSubscriptionConcurrency, field.TypeInt, value)
 		_node.ClaudeSubscriptionConcurrency = &value
+	}
+	if value, ok := _c.mutation.GeminiCarpoolConcurrency(); ok {
+		_spec.SetField(user.FieldGeminiCarpoolConcurrency, field.TypeInt, value)
+		_node.GeminiCarpoolConcurrency = &value
+	}
+	if value, ok := _c.mutation.DualCarpoolConcurrency(); ok {
+		_spec.SetField(user.FieldDualCarpoolConcurrency, field.TypeInt, value)
+		_node.DualCarpoolConcurrency = &value
 	}
 	if value, ok := _c.mutation.Status(); ok {
 		_spec.SetField(user.FieldStatus, field.TypeString, value)
@@ -1324,6 +1370,54 @@ func (u *UserUpsert) ClearClaudeSubscriptionConcurrency() *UserUpsert {
 	return u
 }
 
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (u *UserUpsert) SetGeminiCarpoolConcurrency(v int) *UserUpsert {
+	u.Set(user.FieldGeminiCarpoolConcurrency, v)
+	return u
+}
+
+// UpdateGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field to the value that was provided on create.
+func (u *UserUpsert) UpdateGeminiCarpoolConcurrency() *UserUpsert {
+	u.SetExcluded(user.FieldGeminiCarpoolConcurrency)
+	return u
+}
+
+// AddGeminiCarpoolConcurrency adds v to the "gemini_carpool_concurrency" field.
+func (u *UserUpsert) AddGeminiCarpoolConcurrency(v int) *UserUpsert {
+	u.Add(user.FieldGeminiCarpoolConcurrency, v)
+	return u
+}
+
+// ClearGeminiCarpoolConcurrency clears the value of the "gemini_carpool_concurrency" field.
+func (u *UserUpsert) ClearGeminiCarpoolConcurrency() *UserUpsert {
+	u.SetNull(user.FieldGeminiCarpoolConcurrency)
+	return u
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (u *UserUpsert) SetDualCarpoolConcurrency(v int) *UserUpsert {
+	u.Set(user.FieldDualCarpoolConcurrency, v)
+	return u
+}
+
+// UpdateDualCarpoolConcurrency sets the "dual_carpool_concurrency" field to the value that was provided on create.
+func (u *UserUpsert) UpdateDualCarpoolConcurrency() *UserUpsert {
+	u.SetExcluded(user.FieldDualCarpoolConcurrency)
+	return u
+}
+
+// AddDualCarpoolConcurrency adds v to the "dual_carpool_concurrency" field.
+func (u *UserUpsert) AddDualCarpoolConcurrency(v int) *UserUpsert {
+	u.Add(user.FieldDualCarpoolConcurrency, v)
+	return u
+}
+
+// ClearDualCarpoolConcurrency clears the value of the "dual_carpool_concurrency" field.
+func (u *UserUpsert) ClearDualCarpoolConcurrency() *UserUpsert {
+	u.SetNull(user.FieldDualCarpoolConcurrency)
+	return u
+}
+
 // SetStatus sets the "status" field.
 func (u *UserUpsert) SetStatus(v string) *UserUpsert {
 	u.Set(user.FieldStatus, v)
@@ -1774,6 +1868,62 @@ func (u *UserUpsertOne) UpdateClaudeSubscriptionConcurrency() *UserUpsertOne {
 func (u *UserUpsertOne) ClearClaudeSubscriptionConcurrency() *UserUpsertOne {
 	return u.Update(func(s *UserUpsert) {
 		s.ClearClaudeSubscriptionConcurrency()
+	})
+}
+
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (u *UserUpsertOne) SetGeminiCarpoolConcurrency(v int) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetGeminiCarpoolConcurrency(v)
+	})
+}
+
+// AddGeminiCarpoolConcurrency adds v to the "gemini_carpool_concurrency" field.
+func (u *UserUpsertOne) AddGeminiCarpoolConcurrency(v int) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.AddGeminiCarpoolConcurrency(v)
+	})
+}
+
+// UpdateGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateGeminiCarpoolConcurrency() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateGeminiCarpoolConcurrency()
+	})
+}
+
+// ClearGeminiCarpoolConcurrency clears the value of the "gemini_carpool_concurrency" field.
+func (u *UserUpsertOne) ClearGeminiCarpoolConcurrency() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearGeminiCarpoolConcurrency()
+	})
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (u *UserUpsertOne) SetDualCarpoolConcurrency(v int) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.SetDualCarpoolConcurrency(v)
+	})
+}
+
+// AddDualCarpoolConcurrency adds v to the "dual_carpool_concurrency" field.
+func (u *UserUpsertOne) AddDualCarpoolConcurrency(v int) *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.AddDualCarpoolConcurrency(v)
+	})
+}
+
+// UpdateDualCarpoolConcurrency sets the "dual_carpool_concurrency" field to the value that was provided on create.
+func (u *UserUpsertOne) UpdateDualCarpoolConcurrency() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateDualCarpoolConcurrency()
+	})
+}
+
+// ClearDualCarpoolConcurrency clears the value of the "dual_carpool_concurrency" field.
+func (u *UserUpsertOne) ClearDualCarpoolConcurrency() *UserUpsertOne {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearDualCarpoolConcurrency()
 	})
 }
 
@@ -2433,6 +2583,62 @@ func (u *UserUpsertBulk) UpdateClaudeSubscriptionConcurrency() *UserUpsertBulk {
 func (u *UserUpsertBulk) ClearClaudeSubscriptionConcurrency() *UserUpsertBulk {
 	return u.Update(func(s *UserUpsert) {
 		s.ClearClaudeSubscriptionConcurrency()
+	})
+}
+
+// SetGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field.
+func (u *UserUpsertBulk) SetGeminiCarpoolConcurrency(v int) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetGeminiCarpoolConcurrency(v)
+	})
+}
+
+// AddGeminiCarpoolConcurrency adds v to the "gemini_carpool_concurrency" field.
+func (u *UserUpsertBulk) AddGeminiCarpoolConcurrency(v int) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.AddGeminiCarpoolConcurrency(v)
+	})
+}
+
+// UpdateGeminiCarpoolConcurrency sets the "gemini_carpool_concurrency" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateGeminiCarpoolConcurrency() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateGeminiCarpoolConcurrency()
+	})
+}
+
+// ClearGeminiCarpoolConcurrency clears the value of the "gemini_carpool_concurrency" field.
+func (u *UserUpsertBulk) ClearGeminiCarpoolConcurrency() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearGeminiCarpoolConcurrency()
+	})
+}
+
+// SetDualCarpoolConcurrency sets the "dual_carpool_concurrency" field.
+func (u *UserUpsertBulk) SetDualCarpoolConcurrency(v int) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.SetDualCarpoolConcurrency(v)
+	})
+}
+
+// AddDualCarpoolConcurrency adds v to the "dual_carpool_concurrency" field.
+func (u *UserUpsertBulk) AddDualCarpoolConcurrency(v int) *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.AddDualCarpoolConcurrency(v)
+	})
+}
+
+// UpdateDualCarpoolConcurrency sets the "dual_carpool_concurrency" field to the value that was provided on create.
+func (u *UserUpsertBulk) UpdateDualCarpoolConcurrency() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.UpdateDualCarpoolConcurrency()
+	})
+}
+
+// ClearDualCarpoolConcurrency clears the value of the "dual_carpool_concurrency" field.
+func (u *UserUpsertBulk) ClearDualCarpoolConcurrency() *UserUpsertBulk {
+	return u.Update(func(s *UserUpsert) {
+		s.ClearDualCarpoolConcurrency()
 	})
 }
 

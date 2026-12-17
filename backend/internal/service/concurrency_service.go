@@ -232,6 +232,9 @@ type ConcurrencyService struct {
 	cache         ConcurrencyCache
 	claudePolicy  ClaudeConcurrencyPolicyRepository
 	claudeDefault int
+	carpoolPolicy CarpoolConcurrencyPolicyRepository
+	geminiDefault int
+	dualDefault   int
 
 	accountLoadCacheTTL atomic.Int64
 	accountLoadCacheMu  sync.RWMutex

@@ -855,6 +855,7 @@ var (
 		{Name: "boost_ratio", Type: field.TypeFloat64, Default: 0.1, SchemaType: map[string]string{"postgres": "numeric(10,8)"}},
 		{Name: "boost_count", Type: field.TypeInt, Default: 3},
 		{Name: "enabled", Type: field.TypeBool, Default: true},
+		{Name: "default_concurrency", Type: field.TypeInt, Default: 2},
 		{Name: "version", Type: field.TypeInt, Default: 1},
 		{Name: "created_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
 		{Name: "updated_at", Type: field.TypeTime, SchemaType: map[string]string{"postgres": "timestamptz"}},
@@ -868,7 +869,7 @@ var (
 			{
 				Name:    "carpoolplan_scope_id_code_version",
 				Unique:  true,
-				Columns: []*schema.Column{CarpoolPlansColumns[1], CarpoolPlansColumns[2], CarpoolPlansColumns[11]},
+				Columns: []*schema.Column{CarpoolPlansColumns[1], CarpoolPlansColumns[2], CarpoolPlansColumns[12]},
 			},
 			{
 				Name:    "carpoolplan_enabled",
@@ -2361,6 +2362,8 @@ var (
 		{Name: "frozen_balance", Type: field.TypeFloat64, Default: 0, SchemaType: map[string]string{"postgres": "decimal(20,8)"}},
 		{Name: "concurrency", Type: field.TypeInt, Default: 5},
 		{Name: "claude_subscription_concurrency", Type: field.TypeInt, Nullable: true},
+		{Name: "gemini_carpool_concurrency", Type: field.TypeInt, Nullable: true},
+		{Name: "dual_carpool_concurrency", Type: field.TypeInt, Nullable: true},
 		{Name: "status", Type: field.TypeString, Size: 20, Default: "active"},
 		{Name: "username", Type: field.TypeString, Size: 100, Default: ""},
 		{Name: "notes", Type: field.TypeString, Default: "", SchemaType: map[string]string{"postgres": "text"}},
@@ -2387,7 +2390,7 @@ var (
 			{
 				Name:    "user_status",
 				Unique:  false,
-				Columns: []*schema.Column{UsersColumns[11]},
+				Columns: []*schema.Column{UsersColumns[13]},
 			},
 			{
 				Name:    "user_deleted_at",

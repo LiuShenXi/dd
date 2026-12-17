@@ -31,6 +31,8 @@ type APIKeyAuthSnapshot struct {
 // APIKeyAuthUserSnapshot 用户快照
 type APIKeyAuthUserSnapshot struct {
 	ClaudeSubscriptionConcurrency *int    `json:"claude_subscription_concurrency"`
+	GeminiCarpoolConcurrency      *int    `json:"gemini_carpool_concurrency"`
+	DualCarpoolConcurrency        *int    `json:"dual_carpool_concurrency"`
 	ID                            int64   `json:"id"`
 	Status                        string  `json:"status"`
 	Role                          string  `json:"role"`

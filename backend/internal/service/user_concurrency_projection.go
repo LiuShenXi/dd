@@ -50,6 +50,16 @@ type ClaudeConcurrencyView struct {
 	ClaudeCurrentConcurrency               *int   `json:"claude_current_concurrency"`
 	ClaudeWaitingCount                     *int   `json:"claude_waiting_count"`
 	ClaudeConcurrencyStatus                string `json:"claude_concurrency_status"`
+	DefaultGeminiCarpoolConcurrency        int    `json:"default_gemini_carpool_concurrency"`
+	EffectiveGeminiCarpoolConcurrency      *int   `json:"effective_gemini_carpool_concurrency"`
+	GeminiCurrentConcurrency               *int   `json:"gemini_current_concurrency"`
+	GeminiWaitingCount                     *int   `json:"gemini_waiting_count"`
+	GeminiConcurrencyStatus                string `json:"gemini_concurrency_status"`
+	DefaultDualCarpoolConcurrency          int    `json:"default_dual_carpool_concurrency"`
+	EffectiveDualCarpoolConcurrency        *int   `json:"effective_dual_carpool_concurrency"`
+	DualCurrentConcurrency                 *int   `json:"dual_current_concurrency"`
+	DualWaitingCount                       *int   `json:"dual_waiting_count"`
+	DualConcurrencyStatus                  string `json:"dual_concurrency_status"`
 }
 
 func claudeConcurrencyAuditValue(value *int) string {
@@ -60,45 +70,108 @@ func claudeConcurrencyAuditValue(value *int) string {
 }
 
 func (s *ConcurrencyService) ClaudeConcurrencyView(ctx context.Context, user *User) ClaudeConcurrencyView {
-	out := ClaudeConcurrencyView{ClaudeConcurrencyStatus: "unavailable", LegacyConcurrencyStatus: "unavailable"}
+	out := ClaudeConcurrencyView{
+		LegacyConcurrencyStatus: "unavailable",
+		ClaudeConcurrencyStatus: "unavailable",
+		GeminiConcurrencyStatus: "unavailable",
+		DualConcurrencyStatus:   "unavailable",
+	}
 	if s == nil || user == nil {
 		return out
 	}
 	ctx, cancel := context.WithTimeout(ctx, ClaudeConcurrencyOperationTimeout)
 	defer cancel()
+
 	var reads sync.WaitGroup
+
+	var legacyCurrent *int
+	legacyStatus := "unavailable"
 	if legacy, ok := s.cache.(BoundedLegacyUserConcurrencyReader); ok {
 		reads.Add(1)
 		go func() {
 			defer reads.Done()
 			count, err := legacy.GetLegacyUserConcurrencyBounded(ctx, user.ID)
 			if err == nil {
-				out.LegacyCurrentConcurrency = &count
-				out.LegacyConcurrencyStatus = "available"
+				legacyCurrent = &count
+				legacyStatus = "available"
 			}
 		}()
 	}
-	finish := func() ClaudeConcurrencyView { reads.Wait(); return out }
+
+	scopedCache, hasScopedCache := s.cache.(UserScopedConcurrencyCache)
+
+	resolveScope := func(
+		scope UserConcurrencyScope,
+		defaultLimit int,
+		override *int,
+		effectiveOut **int,
+		currentOut **int,
+		waitingOut **int,
+		statusOut *string,
+	) {
+		limit := defaultLimit
+		if override != nil {
+			limit = *override
+		}
+		if !ValidScopedConcurrency(limit) {
+			*statusOut = "not_configured"
+			return
+		}
+		eff := limit
+		*effectiveOut = &eff
+		if !hasScopedCache {
+			return
+		}
+		reads.Add(1)
+		go func() {
+			defer reads.Done()
+			stats, err := scopedCache.GetScopeStats(ctx, scope, user.ID)
+			if err != nil {
+				return
+			}
+			active := stats.Active
+			waiting := stats.Waiting
+			*currentOut = &active
+			*waitingOut = &waiting
+			*statusOut = "available"
+		}()
+	}
+
 	out.DefaultClaudeSubscriptionConcurrency = s.claudeDefault
-	limit := s.claudeDefault
-	if user.ClaudeSubscriptionConcurrency != nil {
-		limit = *user.ClaudeSubscriptionConcurrency
-	}
-	if !ValidClaudeSubscriptionConcurrency(limit) {
-		out.ClaudeConcurrencyStatus = "not_configured"
-		return finish()
-	}
-	out.EffectiveClaudeSubscriptionConcurrency = &limit
-	cache, ok := s.cache.(UserScopedConcurrencyCache)
-	if !ok {
-		return finish()
-	}
-	stats, err := cache.GetScopeStats(ctx, UserConcurrencyClaudeSubscription, user.ID)
-	if err != nil {
-		return finish()
-	}
-	out.ClaudeConcurrencyStatus = "available"
-	out.ClaudeCurrentConcurrency = &stats.Active
-	out.ClaudeWaitingCount = &stats.Waiting
-	return finish()
+	out.DefaultGeminiCarpoolConcurrency = s.geminiDefault
+	out.DefaultDualCarpoolConcurrency = s.dualDefault
+
+	var claudeEffective, claudeCurrent, claudeWaiting *int
+	claudeStatus := "unavailable"
+	resolveScope(UserConcurrencyClaudeSubscription, s.claudeDefault, user.ClaudeSubscriptionConcurrency, &claudeEffective, &claudeCurrent, &claudeWaiting, &claudeStatus)
+
+	var geminiEffective, geminiCurrent, geminiWaiting *int
+	geminiStatus := "unavailable"
+	resolveScope(UserConcurrencyGeminiCarpool, s.geminiDefault, user.GeminiCarpoolConcurrency, &geminiEffective, &geminiCurrent, &geminiWaiting, &geminiStatus)
+
+	var dualEffective, dualCurrent, dualWaiting *int
+	dualStatus := "unavailable"
+	resolveScope(UserConcurrencyDualCarpool, s.dualDefault, user.DualCarpoolConcurrency, &dualEffective, &dualCurrent, &dualWaiting, &dualStatus)
+
+	reads.Wait()
+
+	out.LegacyCurrentConcurrency = legacyCurrent
+	out.LegacyConcurrencyStatus = legacyStatus
+
+	out.EffectiveClaudeSubscriptionConcurrency = claudeEffective
+	out.ClaudeCurrentConcurrency = claudeCurrent
+	out.ClaudeWaitingCount = claudeWaiting
+	out.ClaudeConcurrencyStatus = claudeStatus
+
+	out.EffectiveGeminiCarpoolConcurrency = geminiEffective
+	out.GeminiCurrentConcurrency = geminiCurrent
+	out.GeminiWaitingCount = geminiWaiting
+	out.GeminiConcurrencyStatus = geminiStatus
+
+	out.EffectiveDualCarpoolConcurrency = dualEffective
+	out.DualCurrentConcurrency = dualCurrent
+	out.DualWaitingCount = dualWaiting
+	out.DualConcurrencyStatus = dualStatus
+
+	return out
 }

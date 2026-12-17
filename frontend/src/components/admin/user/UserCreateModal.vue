@@ -42,7 +42,21 @@
           <input v-model.number="form.concurrency" type="number" class="input" />
         </div>
       </div>
-      <label class="block"><span class="input-label">{{ t('concurrencyScopes.editOverride') }}</span><input v-model="claudeOverride" type="text" inputmode="numeric" class="input" data-testid="claude-concurrency-input" /><span class="input-hint">{{ t('concurrencyScopes.createHint') }}</span></label>
+      <label class="block">
+        <span class="input-label">{{ t('concurrencyScopes.editGeminiOverride') }}</span>
+        <input v-model="geminiOverride" type="text" inputmode="numeric" class="input" data-testid="gemini-concurrency-input" />
+        <span class="input-hint">{{ t('concurrencyScopes.createGeminiHint') }}</span>
+      </label>
+      <label class="block">
+        <span class="input-label">{{ t('concurrencyScopes.editDualOverride') }}</span>
+        <input v-model="dualOverride" type="text" inputmode="numeric" class="input" data-testid="dual-concurrency-input" />
+        <span class="input-hint">{{ t('concurrencyScopes.createDualHint') }}</span>
+      </label>
+      <label class="block">
+        <span class="input-label">{{ t('concurrencyScopes.editOverride') }}</span>
+        <input v-model="claudeOverride" type="text" inputmode="numeric" class="input" data-testid="claude-concurrency-input" />
+        <span class="input-hint">{{ t('concurrencyScopes.createHint') }}</span>
+      </label>
       <div>
         <label class="input-label">{{ t('admin.users.form.rpmLimit') }}</label>
         <input
@@ -85,25 +99,38 @@ import { useQuotaMutationMutex } from '@/composables/useQuotaMutationMutex'
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits(['close', 'success']); const { t } = useI18n()
 const appStore = useAppStore()
-const auth = useAuthStore(), claudeOverride = ref('')
+const auth = useAuthStore()
+const claudeOverride = ref('')
+const geminiOverride = ref('')
+const dualOverride = ref('')
 
 const form = reactive({ email: '', password: '', username: '', notes: '', role: 'user' as 'user' | 'admin', balance: '', concurrency: 1, rpm_limit: 0 })
-const identity = useQuotaRequestIdentity(() => JSON.stringify([props.show, auth.user?.id, form, claudeOverride.value]))
+const identity = useQuotaRequestIdentity(() => JSON.stringify([props.show, auth.user?.id, form, claudeOverride.value, geminiOverride.value, dualOverride.value]))
 const mutex = useQuotaMutationMutex('admin-user-create', () => String(auth.user?.id))
 const mutationBusy = mutex.busy
 
 const stepUp = useStepUp()
+const isValidPositiveInt = (raw: string) => /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw))
 const submit = async () => {
   if (!props.show || mutationBusy.value) return
-  if (claudeOverride.value !== '' && (!/^[1-9]\d*$/.test(claudeOverride.value) || !Number.isSafeInteger(Number(claudeOverride.value)))) { appStore.showError(t('concurrencyScopes.invalid')); return }
+  if (claudeOverride.value !== '' && !isValidPositiveInt(claudeOverride.value)) { appStore.showError(t('concurrencyScopes.invalid')); return }
+  if (geminiOverride.value !== '' && !isValidPositiveInt(geminiOverride.value)) { appStore.showError(t('concurrencyScopes.invalidGemini')); return }
+  if (dualOverride.value !== '' && !isValidPositiveInt(dualOverride.value)) { appStore.showError(t('concurrencyScopes.invalidDual')); return }
   const current = identity.capture()
   const releaseMutation = mutex.acquire()
   if (!releaseMutation) return
   try {
     const { balance: rawBalance, ...rest } = { ...form }
     const balance = String(rawBalance).trim()
-    const payload: typeof rest & { balance?: number; claude_subscription_concurrency?: number } = { ...rest }
+    const payload: typeof rest & {
+      balance?: number
+      claude_subscription_concurrency?: number
+      gemini_carpool_concurrency?: number
+      dual_carpool_concurrency?: number
+    } = { ...rest }
     if (claudeOverride.value !== '') payload.claude_subscription_concurrency = Number(claudeOverride.value)
+    if (geminiOverride.value !== '') payload.gemini_carpool_concurrency = Number(geminiOverride.value)
+    if (dualOverride.value !== '') payload.dual_carpool_concurrency = Number(dualOverride.value)
     if (balance !== '') {
       payload.balance = Number(balance)
     }
@@ -128,7 +155,14 @@ const submit = async () => {
   } finally { releaseMutation() }
 }
 
-watch(() => props.show, (v) => { if(v) { Object.assign(form, { email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0 }); claudeOverride.value = '' } })
+watch(() => props.show, (v) => {
+  if (v) {
+    Object.assign(form, { email: '', password: '', username: '', notes: '', role: 'user', balance: '', concurrency: 1, rpm_limit: 0 })
+    claudeOverride.value = ''
+    geminiOverride.value = ''
+    dualOverride.value = ''
+  }
+})
 
 const generateRandomPassword = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%^&*'

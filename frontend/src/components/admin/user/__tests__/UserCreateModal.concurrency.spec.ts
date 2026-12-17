@@ -13,11 +13,31 @@ let wrapper: VueWrapper
 beforeEach(() => { setActivePinia(createPinia()); useAuthStore().user = { id: 1 } as User; vi.clearAllMocks(); api.create.mockResolvedValue({}); wrapper = mount(UserCreateModal, { props: { show: true }, global: { stubs: { BaseDialog: { props: ['show'], template: '<div v-if="show"><slot /><slot name="footer" /></div>' }, Icon: true, TotpStepUpDialog: true } } }) })
 afterEach(() => wrapper.unmount())
 describe('creating a user with independent Claude policy', () => {
-  it('omits a blank Claude override and validates a separate positive override', async () => {
+  it('omits blank Claude, Gemini, and Dual overrides and validates separate positive overrides', async () => {
     await wrapper.get('input[type="email"]').setValue('user@example.invalid'); await wrapper.get('form').trigger('submit'); await flushPromises()
     expect(api.create.mock.calls[0][0]).not.toHaveProperty('claude_subscription_concurrency')
+    expect(api.create.mock.calls[0][0]).not.toHaveProperty('gemini_carpool_concurrency')
+    expect(api.create.mock.calls[0][0]).not.toHaveProperty('dual_carpool_concurrency')
+
     await wrapper.get('[data-testid="claude-concurrency-input"]').setValue('0'); await wrapper.get('form').trigger('submit'); expect(api.create).toHaveBeenCalledTimes(1)
-    await wrapper.get('[data-testid="claude-concurrency-input"]').setValue('2'); await wrapper.get('form').trigger('submit'); await flushPromises(); expect(api.create.mock.calls[1][0]).toMatchObject({ concurrency: 1, claude_subscription_concurrency: 2 })
+    await wrapper.get('[data-testid="claude-concurrency-input"]').setValue('2')
+    await wrapper.get('[data-testid="gemini-concurrency-input"]').setValue('-1'); await wrapper.get('form').trigger('submit')
+    expect(api.create).toHaveBeenCalledTimes(1)
+    expect(api.showError).toHaveBeenLastCalledWith('concurrencyScopes.invalidGemini')
+
+    await wrapper.get('[data-testid="gemini-concurrency-input"]').setValue('3')
+    await wrapper.get('[data-testid="dual-concurrency-input"]').setValue('1.5'); await wrapper.get('form').trigger('submit')
+    expect(api.create).toHaveBeenCalledTimes(1)
+    expect(api.showError).toHaveBeenLastCalledWith('concurrencyScopes.invalidDual')
+
+    await wrapper.get('[data-testid="dual-concurrency-input"]').setValue('4')
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(api.create.mock.calls[1][0]).toMatchObject({
+      concurrency: 1,
+      claude_subscription_concurrency: 2,
+      gemini_carpool_concurrency: 3,
+      dual_carpool_concurrency: 4
+    })
   })
   it('does not release an in-flight create mutex when the form changes', async () => {
     const pending = deferred<unknown>(); api.create.mockReturnValueOnce(pending.promise)

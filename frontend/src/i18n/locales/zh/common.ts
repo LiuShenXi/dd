@@ -201,6 +201,7 @@ export default {
     carpoolDetails: '拼车详情',
     carpoolManagement: 'GPT 拼车管理',
     geminiCarpoolManagement: 'Gemini 拼车管理',
+    dualCarpoolManagement: '双拼拼车管理',
     productConfig: '车次配置',
     buySubscription: '充值/订阅',
     recharge: '充值',

@@ -104,6 +104,11 @@ func Enabled(v bool) predicate.CarpoolPlan {
 	return predicate.CarpoolPlan(sql.FieldEQ(FieldEnabled, v))
 }
 
+// DefaultConcurrency applies equality check predicate on the "default_concurrency" field. It's identical to DefaultConcurrencyEQ.
+func DefaultConcurrency(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldEQ(FieldDefaultConcurrency, v))
+}
+
 // Version applies equality check predicate on the "version" field. It's identical to VersionEQ.
 func Version(v int) predicate.CarpoolPlan {
 	return predicate.CarpoolPlan(sql.FieldEQ(FieldVersion, v))
@@ -537,6 +542,46 @@ func EnabledEQ(v bool) predicate.CarpoolPlan {
 // EnabledNEQ applies the NEQ predicate on the "enabled" field.
 func EnabledNEQ(v bool) predicate.CarpoolPlan {
 	return predicate.CarpoolPlan(sql.FieldNEQ(FieldEnabled, v))
+}
+
+// DefaultConcurrencyEQ applies the EQ predicate on the "default_concurrency" field.
+func DefaultConcurrencyEQ(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldEQ(FieldDefaultConcurrency, v))
+}
+
+// DefaultConcurrencyNEQ applies the NEQ predicate on the "default_concurrency" field.
+func DefaultConcurrencyNEQ(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldNEQ(FieldDefaultConcurrency, v))
+}
+
+// DefaultConcurrencyIn applies the In predicate on the "default_concurrency" field.
+func DefaultConcurrencyIn(vs ...int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldIn(FieldDefaultConcurrency, vs...))
+}
+
+// DefaultConcurrencyNotIn applies the NotIn predicate on the "default_concurrency" field.
+func DefaultConcurrencyNotIn(vs ...int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldNotIn(FieldDefaultConcurrency, vs...))
+}
+
+// DefaultConcurrencyGT applies the GT predicate on the "default_concurrency" field.
+func DefaultConcurrencyGT(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldGT(FieldDefaultConcurrency, v))
+}
+
+// DefaultConcurrencyGTE applies the GTE predicate on the "default_concurrency" field.
+func DefaultConcurrencyGTE(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldGTE(FieldDefaultConcurrency, v))
+}
+
+// DefaultConcurrencyLT applies the LT predicate on the "default_concurrency" field.
+func DefaultConcurrencyLT(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldLT(FieldDefaultConcurrency, v))
+}
+
+// DefaultConcurrencyLTE applies the LTE predicate on the "default_concurrency" field.
+func DefaultConcurrencyLTE(v int) predicate.CarpoolPlan {
+	return predicate.CarpoolPlan(sql.FieldLTE(FieldDefaultConcurrency, v))
 }
 
 // VersionEQ applies the EQ predicate on the "version" field.

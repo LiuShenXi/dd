@@ -2188,6 +2188,8 @@ export interface ApiKeyUsageTrendPoint {
 
 export interface UpdateUserRequest {
   claude_subscription_concurrency?: number
+  gemini_carpool_concurrency?: number
+  dual_carpool_concurrency?: number
   email?: string
   password?: string
   username?: string

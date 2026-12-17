@@ -802,16 +802,22 @@ func init() {
 	carpoolplanDescEnabled := carpoolplanFields[9].Descriptor()
 	// carpoolplan.DefaultEnabled holds the default value on creation for the enabled field.
 	carpoolplan.DefaultEnabled = carpoolplanDescEnabled.Default.(bool)
+	// carpoolplanDescDefaultConcurrency is the schema descriptor for default_concurrency field.
+	carpoolplanDescDefaultConcurrency := carpoolplanFields[10].Descriptor()
+	// carpoolplan.DefaultDefaultConcurrency holds the default value on creation for the default_concurrency field.
+	carpoolplan.DefaultDefaultConcurrency = carpoolplanDescDefaultConcurrency.Default.(int)
+	// carpoolplan.DefaultConcurrencyValidator is a validator for the "default_concurrency" field. It is called by the builders before save.
+	carpoolplan.DefaultConcurrencyValidator = carpoolplanDescDefaultConcurrency.Validators[0].(func(int) error)
 	// carpoolplanDescVersion is the schema descriptor for version field.
-	carpoolplanDescVersion := carpoolplanFields[10].Descriptor()
+	carpoolplanDescVersion := carpoolplanFields[11].Descriptor()
 	// carpoolplan.DefaultVersion holds the default value on creation for the version field.
 	carpoolplan.DefaultVersion = carpoolplanDescVersion.Default.(int)
 	// carpoolplanDescCreatedAt is the schema descriptor for created_at field.
-	carpoolplanDescCreatedAt := carpoolplanFields[11].Descriptor()
+	carpoolplanDescCreatedAt := carpoolplanFields[12].Descriptor()
 	// carpoolplan.DefaultCreatedAt holds the default value on creation for the created_at field.
 	carpoolplan.DefaultCreatedAt = carpoolplanDescCreatedAt.Default.(func() time.Time)
 	// carpoolplanDescUpdatedAt is the schema descriptor for updated_at field.
-	carpoolplanDescUpdatedAt := carpoolplanFields[12].Descriptor()
+	carpoolplanDescUpdatedAt := carpoolplanFields[13].Descriptor()
 	// carpoolplan.DefaultUpdatedAt holds the default value on creation for the updated_at field.
 	carpoolplan.DefaultUpdatedAt = carpoolplanDescUpdatedAt.Default.(func() time.Time)
 	// carpoolplan.UpdateDefaultUpdatedAt holds the default value on update for the updated_at field.
@@ -2709,54 +2715,62 @@ func init() {
 	userDescClaudeSubscriptionConcurrency := userFields[6].Descriptor()
 	// user.ClaudeSubscriptionConcurrencyValidator is a validator for the "claude_subscription_concurrency" field. It is called by the builders before save.
 	user.ClaudeSubscriptionConcurrencyValidator = userDescClaudeSubscriptionConcurrency.Validators[0].(func(int) error)
+	// userDescGeminiCarpoolConcurrency is the schema descriptor for gemini_carpool_concurrency field.
+	userDescGeminiCarpoolConcurrency := userFields[7].Descriptor()
+	// user.GeminiCarpoolConcurrencyValidator is a validator for the "gemini_carpool_concurrency" field. It is called by the builders before save.
+	user.GeminiCarpoolConcurrencyValidator = userDescGeminiCarpoolConcurrency.Validators[0].(func(int) error)
+	// userDescDualCarpoolConcurrency is the schema descriptor for dual_carpool_concurrency field.
+	userDescDualCarpoolConcurrency := userFields[8].Descriptor()
+	// user.DualCarpoolConcurrencyValidator is a validator for the "dual_carpool_concurrency" field. It is called by the builders before save.
+	user.DualCarpoolConcurrencyValidator = userDescDualCarpoolConcurrency.Validators[0].(func(int) error)
 	// userDescStatus is the schema descriptor for status field.
-	userDescStatus := userFields[7].Descriptor()
+	userDescStatus := userFields[9].Descriptor()
 	// user.DefaultStatus holds the default value on creation for the status field.
 	user.DefaultStatus = userDescStatus.Default.(string)
 	// user.StatusValidator is a validator for the "status" field. It is called by the builders before save.
 	user.StatusValidator = userDescStatus.Validators[0].(func(string) error)
 	// userDescUsername is the schema descriptor for username field.
-	userDescUsername := userFields[8].Descriptor()
+	userDescUsername := userFields[10].Descriptor()
 	// user.DefaultUsername holds the default value on creation for the username field.
 	user.DefaultUsername = userDescUsername.Default.(string)
 	// user.UsernameValidator is a validator for the "username" field. It is called by the builders before save.
 	user.UsernameValidator = userDescUsername.Validators[0].(func(string) error)
 	// userDescNotes is the schema descriptor for notes field.
-	userDescNotes := userFields[9].Descriptor()
+	userDescNotes := userFields[11].Descriptor()
 	// user.DefaultNotes holds the default value on creation for the notes field.
 	user.DefaultNotes = userDescNotes.Default.(string)
 	// userDescTotpEnabled is the schema descriptor for totp_enabled field.
-	userDescTotpEnabled := userFields[11].Descriptor()
+	userDescTotpEnabled := userFields[13].Descriptor()
 	// user.DefaultTotpEnabled holds the default value on creation for the totp_enabled field.
 	user.DefaultTotpEnabled = userDescTotpEnabled.Default.(bool)
 	// userDescSignupSource is the schema descriptor for signup_source field.
-	userDescSignupSource := userFields[13].Descriptor()
+	userDescSignupSource := userFields[15].Descriptor()
 	// user.DefaultSignupSource holds the default value on creation for the signup_source field.
 	user.DefaultSignupSource = userDescSignupSource.Default.(string)
 	// user.SignupSourceValidator is a validator for the "signup_source" field. It is called by the builders before save.
 	user.SignupSourceValidator = userDescSignupSource.Validators[0].(func(string) error)
 	// userDescRestrictPublicGroups is the schema descriptor for restrict_public_groups field.
-	userDescRestrictPublicGroups := userFields[16].Descriptor()
+	userDescRestrictPublicGroups := userFields[18].Descriptor()
 	// user.DefaultRestrictPublicGroups holds the default value on creation for the restrict_public_groups field.
 	user.DefaultRestrictPublicGroups = userDescRestrictPublicGroups.Default.(bool)
 	// userDescBalanceNotifyEnabled is the schema descriptor for balance_notify_enabled field.
-	userDescBalanceNotifyEnabled := userFields[17].Descriptor()
+	userDescBalanceNotifyEnabled := userFields[19].Descriptor()
 	// user.DefaultBalanceNotifyEnabled holds the default value on creation for the balance_notify_enabled field.
 	user.DefaultBalanceNotifyEnabled = userDescBalanceNotifyEnabled.Default.(bool)
 	// userDescBalanceNotifyThresholdType is the schema descriptor for balance_notify_threshold_type field.
-	userDescBalanceNotifyThresholdType := userFields[18].Descriptor()
+	userDescBalanceNotifyThresholdType := userFields[20].Descriptor()
 	// user.DefaultBalanceNotifyThresholdType holds the default value on creation for the balance_notify_threshold_type field.
 	user.DefaultBalanceNotifyThresholdType = userDescBalanceNotifyThresholdType.Default.(string)
 	// userDescBalanceNotifyExtraEmails is the schema descriptor for balance_notify_extra_emails field.
-	userDescBalanceNotifyExtraEmails := userFields[20].Descriptor()
+	userDescBalanceNotifyExtraEmails := userFields[22].Descriptor()
 	// user.DefaultBalanceNotifyExtraEmails holds the default value on creation for the balance_notify_extra_emails field.
 	user.DefaultBalanceNotifyExtraEmails = userDescBalanceNotifyExtraEmails.Default.(string)
 	// userDescTotalRecharged is the schema descriptor for total_recharged field.
-	userDescTotalRecharged := userFields[21].Descriptor()
+	userDescTotalRecharged := userFields[23].Descriptor()
 	// user.DefaultTotalRecharged holds the default value on creation for the total_recharged field.
 	user.DefaultTotalRecharged = userDescTotalRecharged.Default.(float64)
 	// userDescRpmLimit is the schema descriptor for rpm_limit field.
-	userDescRpmLimit := userFields[22].Descriptor()
+	userDescRpmLimit := userFields[24].Descriptor()
 	// user.DefaultRpmLimit holds the default value on creation for the rpm_limit field.
 	user.DefaultRpmLimit = userDescRpmLimit.Default.(int)
 	userallowedgroupFields := schema.UserAllowedGroup{}.Fields()

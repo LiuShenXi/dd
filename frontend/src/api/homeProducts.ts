@@ -17,10 +17,12 @@ export interface HomeCarpoolTier {
   cycle_days: number
   boost_ratio: string
   boost_count: number
+  default_concurrency?: number
 }
 
 export interface HomeProducts {
   gemini_carpool?: HomeProducts['gpt_carpool']
+  dual_carpool?: HomeProducts['gpt_carpool']
   gpt_carpool: {
     enabled: boolean
     status: HomeProductStatus
@@ -44,6 +46,7 @@ export interface HomeProducts {
 
 export interface HomeProductsSettings {
   gemini_carpool: HomeProductsSettings['gpt_carpool']
+  dual_carpool: HomeProductsSettings['gpt_carpool']
   gpt_carpool: {
     enabled: boolean
     status: HomeProductStatus

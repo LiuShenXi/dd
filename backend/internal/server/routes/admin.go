@@ -154,6 +154,17 @@ func carpoolScope(c *gin.Context) {
 			return
 		}
 		id = domain.CarpoolGeminiScopeID
+	case "3":
+		fullPath := c.FullPath()
+		allowed := strings.HasSuffix(fullPath, "/carpool/plans") ||
+			strings.HasSuffix(fullPath, "/carpool/plans/:id/versions") ||
+			strings.HasSuffix(fullPath, "/carpool/users/:id/concurrency")
+		if !allowed {
+			response.BadRequest(c, "Dual carpool scope is only supported on plan and concurrency endpoints")
+			c.Abort()
+			return
+		}
+		id = domain.CarpoolDualScopeID
 	default:
 		response.BadRequest(c, "Invalid carpool scope")
 		c.Abort()
@@ -168,6 +179,7 @@ func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	{
 		carpool.GET("/plans", h.Admin.Carpool.Plans)
 		carpool.POST("/plans/:id/versions", h.Admin.Carpool.CreatePlanVersion)
+		carpool.PUT("/users/:id/concurrency", h.Admin.Carpool.UpdateUserConcurrency)
 		carpool.GET("/terms", h.Admin.Carpool.Terms)
 		carpool.POST("/terms/:id/renew", h.Admin.Carpool.Renew)
 		carpool.POST("/terms/:id/boosts", h.Admin.Carpool.GrantBoosts)
@@ -187,8 +199,18 @@ func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		carpool.GET("/reset-observations", h.Admin.CarpoolReset.Observations)
 		carpool.POST("/reset-observations/scan", h.Admin.CarpoolReset.ScanObservations)
 	}
+	dual := admin.Group("/carpool/dual")
+	{
+		dual.GET("/terms", h.Admin.Carpool.DualTerms)
+		dual.POST("/terms/:id/renew", h.Admin.Carpool.RenewDual)
+		dual.POST("/terms/:id/terminate", h.Admin.Carpool.TerminateDual)
+		dual.GET("/terms/:id/payments", h.Admin.Carpool.DualPayments)
+		dual.POST("/terms/:id/payments", h.Admin.Carpool.AddDualPayment)
+	}
 	admin.POST("/users/:id/carpool/preview", carpoolScope, h.Admin.Carpool.Preview)
 	admin.POST("/users/:id/carpool/terms", carpoolScope, h.Admin.Carpool.Open)
+	admin.POST("/users/:id/carpool/dual/preview", h.Admin.Carpool.PreviewDual)
+	admin.POST("/users/:id/carpool/dual/terms", h.Admin.Carpool.OpenDual)
 }
 
 func registerPromptAuditRoutes(admin *gin.RouterGroup, h *handler.Handlers) {

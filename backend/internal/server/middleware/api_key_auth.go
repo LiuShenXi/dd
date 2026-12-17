@@ -202,6 +202,8 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 				UserID:                        apiKey.User.ID,
 				Concurrency:                   apiKey.User.Concurrency,
 				ClaudeSubscriptionConcurrency: apiKey.User.ClaudeSubscriptionConcurrency,
+				GeminiCarpoolConcurrency:      apiKey.User.GeminiCarpoolConcurrency,
+				DualCarpoolConcurrency:        apiKey.User.DualCarpoolConcurrency,
 			})
 			c.Set(string(ContextKeyUserRole), apiKey.User.Role)
 			setGroupContext(c, apiKey.Group)
@@ -302,6 +304,8 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 			UserID:                        apiKey.User.ID,
 			Concurrency:                   apiKey.User.Concurrency,
 			ClaudeSubscriptionConcurrency: apiKey.User.ClaudeSubscriptionConcurrency,
+			GeminiCarpoolConcurrency:      apiKey.User.GeminiCarpoolConcurrency,
+			DualCarpoolConcurrency:        apiKey.User.DualCarpoolConcurrency,
 		})
 		c.Set(string(ContextKeyUserRole), apiKey.User.Role)
 		setGroupContext(c, apiKey.Group)

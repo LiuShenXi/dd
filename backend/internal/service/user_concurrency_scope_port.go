@@ -13,6 +13,8 @@ type UserConcurrencyScope string
 const (
 	UserConcurrencyLegacy             UserConcurrencyScope = "legacy_user"
 	UserConcurrencyClaudeSubscription UserConcurrencyScope = "claude_subscription"
+	UserConcurrencyGeminiCarpool      UserConcurrencyScope = "gemini_carpool"
+	UserConcurrencyDualCarpool        UserConcurrencyScope = "dual_carpool"
 )
 
 type UserScopeMemberKind string
@@ -74,8 +76,12 @@ type BoundedLegacyUserConcurrencyReader interface {
 
 const MaxClaudeSubscriptionConcurrency = 2147483647
 
-func ValidClaudeSubscriptionConcurrency(value int) bool {
+func ValidScopedConcurrency(value int) bool {
 	return value > 0 && value <= MaxClaudeSubscriptionConcurrency
+}
+
+func ValidClaudeSubscriptionConcurrency(value int) bool {
+	return ValidScopedConcurrency(value)
 }
 
 // Holds a user policy read lock only around one bounded Redis operation, never
@@ -84,12 +90,24 @@ type ClaudeConcurrencyPolicyRepository interface {
 	WithClaudeConcurrencyLimit(context.Context, int64, int, func(context.Context, int) error) error
 }
 
+// CarpoolConcurrencyPolicyRepository resolves whether a GPT or Gemini carpool
+// request uses the shared dual_carpool pool, the independent gemini_carpool pool,
+// or falls back to the legacy GPT user concurrency pool.
+type CarpoolConcurrencyPolicyRepository interface {
+	WithCarpoolConcurrencyLimit(ctx context.Context, userID int64, platform string, defaultGemini int, defaultDual int, apply func(ctx context.Context, scope UserConcurrencyScope, limit int) error) error
+}
+
 var (
-	ErrInvalidClaudeConcurrency     = infraerrors.BadRequest("INVALID_CLAUDE_SUBSCRIPTION_CONCURRENCY", "Claude concurrency must be a positive integer")
-	ErrTermConcurrencyNotConfigured = infraerrors.ServiceUnavailable("TERM_CONCURRENCY_NOT_CONFIGURED", "Claude subscription concurrency is not configured")
-	ErrTermConcurrencyUnavailable   = infraerrors.ServiceUnavailable("TERM_CONCURRENCY_UNAVAILABLE", "Claude subscription concurrency is unavailable")
-	ErrTermConcurrencyQueueFull     = infraerrors.TooManyRequests("TERM_CONCURRENCY_QUEUE_FULL", "Claude subscription concurrency queue is full")
-	ErrTermConcurrencyWaitTimeout   = infraerrors.TooManyRequests("TERM_CONCURRENCY_WAIT_TIMEOUT", "Claude subscription concurrency wait timed out")
+	ErrInvalidClaudeConcurrency      = infraerrors.BadRequest("INVALID_CLAUDE_SUBSCRIPTION_CONCURRENCY", "Claude concurrency must be a positive integer")
+	ErrInvalidGeminiConcurrency      = infraerrors.BadRequest("INVALID_GEMINI_CARPOOL_CONCURRENCY", "Gemini carpool concurrency must be a positive integer")
+	ErrInvalidDualConcurrency        = infraerrors.BadRequest("INVALID_DUAL_CARPOOL_CONCURRENCY", "Dual carpool concurrency must be a positive integer")
+	ErrTermConcurrencyNotConfigured  = infraerrors.ServiceUnavailable("TERM_CONCURRENCY_NOT_CONFIGURED", "Claude subscription concurrency is not configured")
+	ErrTermConcurrencyUnavailable    = infraerrors.ServiceUnavailable("TERM_CONCURRENCY_UNAVAILABLE", "Claude subscription concurrency is unavailable")
+	ErrTermConcurrencyQueueFull      = infraerrors.TooManyRequests("TERM_CONCURRENCY_QUEUE_FULL", "Claude subscription concurrency queue is full")
+	ErrTermConcurrencyWaitTimeout    = infraerrors.TooManyRequests("TERM_CONCURRENCY_WAIT_TIMEOUT", "Claude subscription concurrency wait timed out")
+	ErrCarpoolConcurrencyUnavailable = infraerrors.ServiceUnavailable("CARPOOL_CONCURRENCY_UNAVAILABLE", "Carpool concurrency is unavailable")
+	ErrCarpoolConcurrencyQueueFull   = infraerrors.TooManyRequests("CARPOOL_CONCURRENCY_QUEUE_FULL", "Carpool concurrency queue is full")
+	ErrCarpoolConcurrencyWaitTimeout = infraerrors.TooManyRequests("CARPOOL_CONCURRENCY_WAIT_TIMEOUT", "Carpool concurrency wait timed out")
 )
 
 type UserScopeLease struct {
@@ -122,4 +140,8 @@ func (l *UserScopeLease) Release() {
 // ping error cancels waiting and reclaims only this request's ticket/lease.
 type ClaudeSubscriptionConcurrency interface {
 	AcquireClaudeSubscriptionLease(context.Context, int64, time.Duration, func() error) (*UserScopeLease, error)
+}
+
+type CarpoolUserConcurrency interface {
+	AcquireCarpoolUserLease(parent context.Context, userID int64, platform string, waitTimeout time.Duration, onWaiting func() error) (*UserScopeLease, bool, error)
 }

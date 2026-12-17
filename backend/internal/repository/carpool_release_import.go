@@ -254,7 +254,7 @@ func (r *CarpoolRepository) ImportRelease(ctx context.Context, input CarpoolRele
 		if conflicts != 0 {
 			return nil, fmt.Errorf("release member %d already has carpool records", u.id)
 		}
-		plan, planErr := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,enabled,version FROM carpool_plans WHERE scope_id=1 AND code=$1 ORDER BY version DESC,id DESC LIMIT 1`, member.PlanCode))
+		plan, planErr := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE scope_id=1 AND code=$1 ORDER BY version DESC,id DESC LIMIT 1`, member.PlanCode))
 		if planErr != nil {
 			return nil, planErr
 		}

@@ -184,6 +184,28 @@ func (h *CarpoolHandler) CreatePlanVersion(c *gin.Context) {
 	}
 	response.Created(c, result.AdminProjection())
 }
+
+func (h *CarpoolHandler) UpdateUserConcurrency(c *gin.Context) {
+	userID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	var req struct {
+		Concurrency *int `json:"concurrency"`
+	}
+	if !bindJSON(c, &req) {
+		return
+	}
+	if req.Concurrency == nil {
+		response.BadRequest(c, "concurrency is required")
+		return
+	}
+	result, err := h.service.UpdateUserConcurrency(c.Request.Context(), userID, getAdminIDFromContext(c), *req.Concurrency)
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, result)
+}
 func (h *CarpoolHandler) AddPayment(c *gin.Context) {
 	termID, ok := parseID(c, "id")
 	if !ok {

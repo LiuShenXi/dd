@@ -88,6 +88,7 @@ export interface CarpoolPlan {
   duration_customized?: boolean
   boost_amount_usd: DecimalString
   boost_count: number
+  default_concurrency?: number
   rounding_mode: string
   enabled: boolean
   is_latest: boolean
@@ -198,6 +199,8 @@ export interface CarpoolAdminTerm {
   history_complete: boolean
   statistics_since: string | null
   payment_net_cny: DecimalString
+  user_concurrency?: number
+  dual_term_id?: number | null
   current_cycle: CarpoolAdminCycle | null
   cycles?: CarpoolAdminCycle[]
   payments?: CarpoolPaymentRecord[]
@@ -344,5 +347,64 @@ export interface CarpoolPlanVersionRequest {
   weekly_quota_usd: DecimalString
   boost_ratio: DecimalString
   boost_count: number
+  default_concurrency?: number
   enabled: boolean
+}
+
+export interface CarpoolUserConcurrencyResult {
+  user_id: number
+  scope_id: number
+  concurrency: number
+}
+
+export interface CarpoolDualPreviewRequest {
+  plan_id: number
+  renew_from_dual_term_id?: number
+  starts_at: string | null
+}
+
+export interface CarpoolDualPreview {
+  calculated_at: string
+  plan: CarpoolPlan
+  starts_at: string
+  expires_at: string
+  default_concurrency: number
+  gpt_preview: CarpoolPreview
+  gemini_preview: CarpoolPreview
+}
+
+export interface CarpoolDualOpenTermRequest {
+  plan_id: number
+  gpt_group_id: number
+  gemini_group_id: number
+  starts_at: string | null
+  notes: string | null
+  payment: CarpoolPaymentInput | null
+}
+
+export interface CarpoolDualRenewTermRequest {
+  plan_id: number
+  notes: string | null
+  payment: CarpoolPaymentInput | null
+}
+
+export interface CarpoolDualAdminTerm {
+  id: number
+  user_id: number
+  user_email?: string
+  plan_id: number
+  plan_snapshot: CarpoolPlan
+  gpt_term_id: number
+  gemini_term_id: number
+  gpt_group_id: number
+  gemini_group_id: number
+  starts_at: string
+  expires_at: string
+  status: CarpoolTermStatus
+  payment_net_cny: DecimalString
+  user_concurrency: number
+  notes?: string | null
+  created_at: string
+  gpt_term?: CarpoolAdminTerm | null
+  gemini_term?: CarpoolAdminTerm | null
 }

@@ -17,7 +17,9 @@ func TestClaudeSubscriptionConcurrencyNativeAPIKeyUserProjections(t *testing.T) 
 			builder := client.User.Create().SetEmail(fmt.Sprintf("claude-auth-projection-%t@example.test", hasOverride)).
 				SetPasswordHash("synthetic-hash").SetRole(service.RoleUser).SetStatus(service.StatusActive).SetConcurrency(5)
 			if hasOverride {
-				builder.SetClaudeSubscriptionConcurrency(2)
+				builder.SetClaudeSubscriptionConcurrency(2).
+					SetGeminiCarpoolConcurrency(3).
+					SetDualCarpoolConcurrency(4)
 			}
 			user, err := builder.Save(ctx)
 			require.NoError(t, err)
@@ -37,8 +39,14 @@ func TestClaudeSubscriptionConcurrencyNativeAPIKeyUserProjections(t *testing.T) 
 					if hasOverride {
 						require.NotNil(t, loaded.User.ClaudeSubscriptionConcurrency)
 						require.Equal(t, 2, *loaded.User.ClaudeSubscriptionConcurrency)
+						require.NotNil(t, loaded.User.GeminiCarpoolConcurrency)
+						require.Equal(t, 3, *loaded.User.GeminiCarpoolConcurrency)
+						require.NotNil(t, loaded.User.DualCarpoolConcurrency)
+						require.Equal(t, 4, *loaded.User.DualCarpoolConcurrency)
 					} else {
 						require.Nil(t, loaded.User.ClaudeSubscriptionConcurrency)
+						require.Nil(t, loaded.User.GeminiCarpoolConcurrency)
+						require.Nil(t, loaded.User.DualCarpoolConcurrency)
 					}
 				})
 			}

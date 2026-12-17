@@ -90,12 +90,14 @@ describe('UserEditModal concurrency', () => {
     expect(showError).toHaveBeenCalledWith('admin.users.concurrencyNonNegative')
     expect(update).not.toHaveBeenCalled()
   })
-  it('does not alter Claude policy when only the legacy setting changes', async () => {
+  it('does not alter Claude, Gemini, or Dual policies when only the legacy setting changes', async () => {
     const wrapper = mountModal(5)
     await wrapper.get('[data-test="concurrency-input"]').setValue('8')
     await wrapper.get('form').trigger('submit'); await flushPromises()
     expect(update.mock.calls[0][1].concurrency).toBe(8)
     expect(update.mock.calls[0][1]).not.toHaveProperty('claude_subscription_concurrency')
+    expect(update.mock.calls[0][1]).not.toHaveProperty('gemini_carpool_concurrency')
+    expect(update.mock.calls[0][1]).not.toHaveProperty('dual_carpool_concurrency')
     wrapper.unmount()
   })
   it.each(['0', '-1', '1.5', '9007199254740993'])('rejects an invalid Claude-only override %s', async value => {
@@ -105,11 +107,36 @@ describe('UserEditModal concurrency', () => {
     expect(update).not.toHaveBeenCalled(); expect(showError).toHaveBeenCalledWith('concurrencyScopes.invalid')
     wrapper.unmount()
   })
-  it('submits an explicit Claude override without deriving it from GPT concurrency', async () => {
+  it.each(['0', '-1', '1.5', '9007199254740993'])('rejects an invalid Gemini override %s', async value => {
+    const wrapper = mountModal(5)
+    await wrapper.get('[data-testid="gemini-concurrency-input"]').setValue(value)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(update).not.toHaveBeenCalled(); expect(showError).toHaveBeenCalledWith('concurrencyScopes.invalidGemini')
+    wrapper.unmount()
+  })
+  it.each(['0', '-1', '1.5', '9007199254740993'])('rejects an invalid Dual override %s', async value => {
+    const wrapper = mountModal(5)
+    await wrapper.get('[data-testid="dual-concurrency-input"]').setValue(value)
+    await wrapper.get('form').trigger('submit'); await flushPromises()
+    expect(update).not.toHaveBeenCalled(); expect(showError).toHaveBeenCalledWith('concurrencyScopes.invalidDual')
+    wrapper.unmount()
+  })
+  it('submits explicit Claude, Gemini, and Dual overrides independently and resets them on user switch', async () => {
     const wrapper = mountModal(5)
     await wrapper.get('[data-testid="claude-concurrency-input"]').setValue('2')
+    await wrapper.get('[data-testid="gemini-concurrency-input"]').setValue('3')
+    await wrapper.get('[data-testid="dual-concurrency-input"]').setValue('4')
     await wrapper.get('form').trigger('submit'); await flushPromises()
-    expect(update.mock.calls[0][1]).toMatchObject({ concurrency: 5, claude_subscription_concurrency: 2 })
+    expect(update.mock.calls[0][1]).toMatchObject({
+      concurrency: 5,
+      claude_subscription_concurrency: 2,
+      gemini_carpool_concurrency: 3,
+      dual_carpool_concurrency: 4
+    })
+
+    await wrapper.setProps({ user: { id: 9, email: 'next@example.test', username: 'next', notes: '', role: 'user', concurrency: 5, rpm_limit: 0 } as never })
+    expect((wrapper.get('[data-testid="gemini-concurrency-input"]').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('[data-testid="dual-concurrency-input"]').element as HTMLInputElement).value).toBe('')
     wrapper.unmount()
   })
   it('keeps the same target mutation locked after edits until the original update finishes', async () => {

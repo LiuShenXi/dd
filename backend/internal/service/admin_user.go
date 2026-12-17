@@ -121,6 +121,12 @@ func (s *adminServiceImpl) CreateUser(ctx context.Context, input *CreateUserInpu
 	if input.ClaudeSubscriptionConcurrency != nil && !ValidClaudeSubscriptionConcurrency(*input.ClaudeSubscriptionConcurrency) {
 		return nil, ErrInvalidClaudeConcurrency
 	}
+	if input.GeminiCarpoolConcurrency != nil && !ValidScopedConcurrency(*input.GeminiCarpoolConcurrency) {
+		return nil, ErrInvalidGeminiConcurrency
+	}
+	if input.DualCarpoolConcurrency != nil && !ValidScopedConcurrency(*input.DualCarpoolConcurrency) {
+		return nil, ErrInvalidDualConcurrency
+	}
 	balance := 0.0
 	if input.Balance != nil {
 		balance = *input.Balance
@@ -136,6 +142,8 @@ func (s *adminServiceImpl) CreateUser(ctx context.Context, input *CreateUserInpu
 
 	user := &User{
 		ClaudeSubscriptionConcurrency: input.ClaudeSubscriptionConcurrency,
+		GeminiCarpoolConcurrency:      input.GeminiCarpoolConcurrency,
+		DualCarpoolConcurrency:        input.DualCarpoolConcurrency,
 		Email:                         input.Email,
 		Username:                      input.Username,
 		Notes:                         input.Notes,
@@ -156,6 +164,12 @@ func (s *adminServiceImpl) CreateUser(ctx context.Context, input *CreateUserInpu
 	}
 	if user.ClaudeSubscriptionConcurrency != nil {
 		logger.LegacyPrintf("service.admin", "audit: user Claude concurrency created actor_admin_id=%d target_user_id=%d old_override=default new_override=%d", input.ActorAdminID, user.ID, *user.ClaudeSubscriptionConcurrency)
+	}
+	if user.GeminiCarpoolConcurrency != nil {
+		logger.LegacyPrintf("service.admin", "audit: user Gemini carpool concurrency created actor_admin_id=%d target_user_id=%d old_override=default new_override=%d", input.ActorAdminID, user.ID, *user.GeminiCarpoolConcurrency)
+	}
+	if user.DualCarpoolConcurrency != nil {
+		logger.LegacyPrintf("service.admin", "audit: user Dual carpool concurrency created actor_admin_id=%d target_user_id=%d old_override=default new_override=%d", input.ActorAdminID, user.ID, *user.DualCarpoolConcurrency)
 	}
 	// 创建管理员属权限敏感操作，落审计日志（含操作者），便于事后追溯。
 	if user.Role == RoleAdmin {
@@ -220,6 +234,12 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	if input.ClaudeSubscriptionConcurrency != nil && !ValidClaudeSubscriptionConcurrency(*input.ClaudeSubscriptionConcurrency) {
 		return nil, ErrInvalidClaudeConcurrency
 	}
+	if input.GeminiCarpoolConcurrency != nil && !ValidScopedConcurrency(*input.GeminiCarpoolConcurrency) {
+		return nil, ErrInvalidGeminiConcurrency
+	}
+	if input.DualCarpoolConcurrency != nil && !ValidScopedConcurrency(*input.DualCarpoolConcurrency) {
+		return nil, ErrInvalidDualConcurrency
+	}
 	// 校验用户专属分组倍率：必须 > 0（nil 合法，表示清除专属倍率）
 	if input.GroupRates != nil {
 		for groupID, rate := range input.GroupRates {
@@ -241,6 +261,8 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 
 	oldConcurrency := user.Concurrency
 	oldClaudeConcurrency := user.ClaudeSubscriptionConcurrency
+	oldGeminiConcurrency := user.GeminiCarpoolConcurrency
+	oldDualConcurrency := user.DualCarpoolConcurrency
 	oldStatus := user.Status
 	oldRole := user.Role
 	oldRPMLimit := user.RPMLimit
@@ -253,6 +275,16 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 		value := *input.ClaudeSubscriptionConcurrency
 		user.ClaudeSubscriptionConcurrency = &value
 		fields.ClaudeSubscriptionConcurrency = true
+	}
+	if input.GeminiCarpoolConcurrency != nil {
+		value := *input.GeminiCarpoolConcurrency
+		user.GeminiCarpoolConcurrency = &value
+		fields.GeminiCarpoolConcurrency = true
+	}
+	if input.DualCarpoolConcurrency != nil {
+		value := *input.DualCarpoolConcurrency
+		user.DualCarpoolConcurrency = &value
+		fields.DualCarpoolConcurrency = true
 	}
 
 	if input.Email != "" {
@@ -338,13 +370,21 @@ func (s *adminServiceImpl) UpdateUser(ctx context.Context, id int64, input *Upda
 	if s.authCacheInvalidator != nil {
 		// RPMLimit 直接参与 billing_cache_service.checkRPM 的三级级联，
 		// allowed_groups 参与 API Key 专属分组授权判断；不失效缓存会让修改在一个 L2 TTL 内失去效果。
-		if fields.ClaudeSubscriptionConcurrency || user.Concurrency != oldConcurrency || user.Status != oldStatus || user.Role != oldRole || user.RPMLimit != oldRPMLimit || user.RestrictPublicGroups != oldRestrictPublicGroups || !sameInt64Set(user.AllowedGroups, oldAllowedGroups) {
+		if fields.ClaudeSubscriptionConcurrency || fields.GeminiCarpoolConcurrency || fields.DualCarpoolConcurrency || user.Concurrency != oldConcurrency || user.Status != oldStatus || user.Role != oldRole || user.RPMLimit != oldRPMLimit || user.RestrictPublicGroups != oldRestrictPublicGroups || !sameInt64Set(user.AllowedGroups, oldAllowedGroups) {
 			s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, user.ID)
 		}
 	}
 	if fields.ClaudeSubscriptionConcurrency {
 		logger.LegacyPrintf("service.admin", "audit: user Claude concurrency changed actor_admin_id=%d target_user_id=%d old_override=%s new_override=%d",
 			input.ActorAdminID, user.ID, claudeConcurrencyAuditValue(oldClaudeConcurrency), *user.ClaudeSubscriptionConcurrency)
+	}
+	if fields.GeminiCarpoolConcurrency {
+		logger.LegacyPrintf("service.admin", "audit: user Gemini carpool concurrency changed actor_admin_id=%d target_user_id=%d old_override=%s new_override=%d",
+			input.ActorAdminID, user.ID, claudeConcurrencyAuditValue(oldGeminiConcurrency), *user.GeminiCarpoolConcurrency)
+	}
+	if fields.DualCarpoolConcurrency {
+		logger.LegacyPrintf("service.admin", "audit: user Dual carpool concurrency changed actor_admin_id=%d target_user_id=%d old_override=%s new_override=%d",
+			input.ActorAdminID, user.ID, claudeConcurrencyAuditValue(oldDualConcurrency), *user.DualCarpoolConcurrency)
 	}
 
 	concurrencyDiff := user.Concurrency - oldConcurrency

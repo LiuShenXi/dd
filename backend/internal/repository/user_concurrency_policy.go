@@ -54,3 +54,96 @@ func (r *claudeConcurrencyPolicyRepository) WithClaudeConcurrencyLimit(ctx conte
 	}
 	return tx.Commit()
 }
+
+var _ service.CarpoolConcurrencyPolicyRepository = (*claudeConcurrencyPolicyRepository)(nil)
+
+func (r *claudeConcurrencyPolicyRepository) WithCarpoolConcurrencyLimit(
+	ctx context.Context,
+	userID int64,
+	platform string,
+	defaultGemini int,
+	defaultDual int,
+	apply func(ctx context.Context, scope service.UserConcurrencyScope, limit int) error,
+) error {
+	if r == nil || r.db == nil || userID <= 0 || apply == nil {
+		return service.ErrCarpoolConcurrencyUnavailable
+	}
+	if platform != service.PlatformOpenAI && platform != service.PlatformGemini {
+		return apply(ctx, service.UserConcurrencyLegacy, 0)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	var geminiOverride, dualOverride sql.NullInt64
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT gemini_carpool_concurrency, dual_carpool_concurrency
+		   FROM users
+		  WHERE id = $1 AND deleted_at IS NULL AND status = 'active'
+		    FOR SHARE`,
+		userID,
+	).Scan(&geminiOverride, &dualOverride)
+	if err != nil {
+		return service.ErrCarpoolConcurrencyUnavailable
+	}
+
+	var hasActiveDual bool
+	err = tx.QueryRowContext(
+		ctx,
+		`SELECT EXISTS (
+			SELECT 1
+			  FROM carpool_dual_terms dt
+			  JOIN carpool_terms gt ON gt.id = dt.gpt_term_id
+			  JOIN carpool_terms mt ON mt.id = dt.gemini_term_id
+			 WHERE dt.user_id = $1
+			   AND dt.status IN ('pending', 'active')
+			   AND dt.terminated_at IS NULL
+			   AND dt.starts_at <= clock_timestamp()
+			   AND dt.expires_at > clock_timestamp()
+			   AND gt.status <> 'terminated'
+			   AND gt.terminated_at IS NULL
+			   AND mt.status <> 'terminated'
+			   AND mt.terminated_at IS NULL
+		)`,
+		userID,
+	).Scan(&hasActiveDual)
+	if err != nil {
+		return service.ErrCarpoolConcurrencyUnavailable.WithCause(err)
+	}
+
+	if hasActiveDual {
+		limit := defaultDual
+		if dualOverride.Valid {
+			limit = int(dualOverride.Int64)
+		}
+		if !service.ValidScopedConcurrency(limit) {
+			return service.ErrCarpoolConcurrencyUnavailable
+		}
+		if err = apply(ctx, service.UserConcurrencyDualCarpool, limit); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+
+	if platform == service.PlatformOpenAI {
+		if err = apply(ctx, service.UserConcurrencyLegacy, 0); err != nil {
+			return err
+		}
+		return tx.Commit()
+	}
+
+	limit := defaultGemini
+	if geminiOverride.Valid {
+		limit = int(geminiOverride.Int64)
+	}
+	if !service.ValidScopedConcurrency(limit) {
+		return service.ErrCarpoolConcurrencyUnavailable
+	}
+	if err = apply(ctx, service.UserConcurrencyGeminiCarpool, limit); err != nil {
+		return err
+	}
+	return tx.Commit()
+}

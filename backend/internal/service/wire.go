@@ -499,6 +499,11 @@ func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountReposi
 	}
 	if cfg != nil {
 		svc.ConfigureClaudeSubscriptionConcurrency(policy, cfg.Default.ClaudeSubscriptionConcurrency)
+		var carpoolPolicy CarpoolConcurrencyPolicyRepository
+		if cp, ok := policy.(CarpoolConcurrencyPolicyRepository); ok {
+			carpoolPolicy = cp
+		}
+		svc.ConfigureCarpoolConcurrency(carpoolPolicy, cfg.Default.GeminiCarpoolConcurrency, cfg.Default.DualCarpoolConcurrency)
 		svc.SetAccountLoadBatchCacheTTL(time.Duration(cfg.Gateway.Scheduling.LoadBatchCacheTTLMS) * time.Millisecond)
 		svc.StartSlotCleanupWorker(accountRepo, cfg.Gateway.Scheduling.SlotCleanupInterval)
 	}

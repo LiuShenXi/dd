@@ -7,12 +7,13 @@ enableAutoUnmount(afterEach)
 
 const carpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
 const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
+const dualCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
 const homeProducts = vi.hoisted(() => ({ getHomeProductsSettings: vi.fn(), updateHomeProductsSettings: vi.fn() }))
 const toast = vi.hoisted(() => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
-vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, groups } }))
+vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, dualCarpool, groups } }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: payment }))
 vi.mock('@/api/homeProducts', () => homeProducts)
 vi.mock('@/stores/app', () => ({ useAppStore: () => toast }))
@@ -35,6 +36,16 @@ const stubs = {
 const fourSeat: CarpoolPlan = {
   plan_id: 16, code: 'four_seat', name: 'Four-seat', version: 5, list_price_cny: '330.00', weekly_quota_usd: '500.00000000',
   duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_amount_usd: '50.00000000', boost_count: 2,
+  default_concurrency: 2, rounding_mode: 'half_up', enabled: true, is_latest: true
+}
+const dualFourSeat: CarpoolPlan = {
+  plan_id: 90, code: 'four_seat', name: 'Four-seat', version: 1, list_price_cny: '490.00', weekly_quota_usd: '350.00000000',
+  duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_amount_usd: '35.00000000', boost_count: 2,
+  default_concurrency: 3, rounding_mode: 'half_up', enabled: true, is_latest: true
+}
+const dualThreeSeatNoConcurrency: CarpoolPlan = {
+  plan_id: 91, code: 'three_seat', name: 'Three-seat', version: 1, list_price_cny: '637.00', weekly_quota_usd: '455.00000000',
+  duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_amount_usd: '45.50000000', boost_count: 2,
   rounding_mode: 'half_up', enabled: true, is_latest: true
 }
 const termGroup = { id: 7, name: 'Claude 周卡', platform: 'anthropic', subscription_quota_mode: 'term', rate_multiplier: 0.2 }
@@ -50,36 +61,115 @@ beforeEach(() => {
   vi.clearAllMocks()
   homeProducts.getHomeProductsSettings.mockResolvedValue({
     gpt_carpool: { enabled: true, status: 'available', rules: [] },
+    gemini_carpool: { enabled: true, status: 'pilot', rules: [] },
+    dual_carpool: { enabled: true, status: 'pilot', rules: [] },
     claude_weekly: { enabled: true, status: 'pilot', plan_id: 0, rules: [] },
     contact: ''
   })
   carpool.listPlans.mockResolvedValue([fourSeat])
   geminiCarpool.listPlans.mockResolvedValue([{ ...fourSeat, plan_id: 50 }])
+  dualCarpool.listPlans.mockResolvedValue([dualFourSeat, dualThreeSeatNoConcurrency])
   groups.getAll.mockResolvedValue([termGroup])
   payment.getPlans.mockResolvedValue({ data: [termPlan] })
 })
 
 describe('ProductConfigView', () => {
-  it('saves a GPT tier as a new real carpool plan version after confirmation', async () => {
-    carpool.createPlanVersion.mockResolvedValue({ ...fourSeat, version: 6, list_price_cny: '350.00', weekly_quota_usd: '520.00000000' })
+  it('saves a GPT tier as a new real carpool plan version with default_concurrency after confirmation', async () => {
+    carpool.createPlanVersion.mockResolvedValue({
+      ...fourSeat,
+      version: 6,
+      list_price_cny: '350.00',
+      weekly_quota_usd: '520.00000000',
+      default_concurrency: 3
+    })
     const wrapper = mount(ProductConfigView, { global: { stubs } })
     await flushPromises()
 
     const row = wrapper.get('[data-testid="pc-tier-four_seat"]')
     const [price, quota] = row.findAll('input[inputmode="decimal"]')
+    const concurrency = row.get('[data-testid="pc-concurrency-gpt-four_seat"]')
+    expect((concurrency.element as HTMLInputElement).value).toBe('2')
     await price.setValue('350')
     await quota.setValue('520')
+    await concurrency.setValue('3')
     await row.get('button').trigger('click')
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
+    expect(wrapper.get('.confirm').text()).toContain('"concurrency":3')
 
     await wrapper.get('.do-confirm').trigger('click')
     await flushPromises()
     expect(carpool.createPlanVersion).toHaveBeenCalledWith(
       16,
-      { name: 'Four-seat', list_price_cny: '350', weekly_quota_usd: '520', boost_ratio: '0.10000000', boost_count: 2, enabled: true },
+      {
+        name: 'Four-seat',
+        list_price_cny: '350',
+        weekly_quota_usd: '520',
+        default_concurrency: 3,
+        boost_ratio: '0.10000000',
+        boost_count: 2,
+        enabled: true
+      },
       expect.any(String)
     )
     expect(row.text()).toContain('v6')
+  })
+
+  it('renders the Dual carpool section, initializes fallback default_concurrency, and saves dual plan versions', async () => {
+    dualCarpool.createPlanVersion.mockResolvedValue({
+      ...dualFourSeat,
+      plan_id: 92,
+      version: 2,
+      list_price_cny: '510.00',
+      weekly_quota_usd: '360.00000000',
+      default_concurrency: 5
+    })
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="product-config-dual"]').exists()).toBe(true)
+    expect((wrapper.get('[data-testid="pc-concurrency-dual-three_seat"]').element as HTMLInputElement).value).toBe('4')
+
+    const row = wrapper.get('[data-testid="pc-tier-dual-four_seat"]')
+    const [price, quota] = row.findAll('input[inputmode="decimal"]')
+    const concurrency = row.get('[data-testid="pc-concurrency-dual-four_seat"]')
+    expect((concurrency.element as HTMLInputElement).value).toBe('3')
+    await price.setValue('510')
+    await quota.setValue('360')
+    await concurrency.setValue('5')
+    await row.get('button').trigger('click')
+    expect(wrapper.get('.confirm').text()).toContain('admin.productConfig.confirmCarpoolDual')
+    expect(wrapper.get('.confirm').text()).toContain('"concurrency":5')
+
+    await wrapper.get('.do-confirm').trigger('click')
+    await flushPromises()
+    expect(dualCarpool.createPlanVersion).toHaveBeenCalledWith(
+      90,
+      {
+        name: 'Four-seat',
+        list_price_cny: '510',
+        weekly_quota_usd: '360',
+        default_concurrency: 5,
+        boost_ratio: '0.10000000',
+        boost_count: 2,
+        enabled: true
+      },
+      expect.any(String)
+    )
+    expect(carpool.createPlanVersion).not.toHaveBeenCalled()
+    expect(geminiCarpool.createPlanVersion).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="pc-tier-dual-four_seat"]').text()).toContain('v2')
+  })
+
+  it('rejects non-positive or non-integer default_concurrency before opening confirmation', async () => {
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+
+    const row = wrapper.get('[data-testid="pc-tier-dual-four_seat"]')
+    await row.get('[data-testid="pc-concurrency-dual-four_seat"]').setValue('0')
+    await row.get('button').trigger('click')
+    expect(toast.showError).toHaveBeenCalledWith('admin.productConfig.invalidCarpool')
+    expect(wrapper.find('.confirm').exists()).toBe(false)
+    expect(dualCarpool.createPlanVersion).not.toHaveBeenCalled()
   })
 
   it('updates the Gemini plan without touching the matching GPT tier', async () => {
@@ -155,7 +245,13 @@ describe('ProductConfigView', () => {
     await wrapper.get('[data-testid="pc-display-save"]').trigger('click')
     await flushPromises()
 
-    expect(homeProducts.updateHomeProductsSettings).toHaveBeenCalledWith(expect.objectContaining({ contact: '微信 abc', claude_weekly: expect.objectContaining({ plan_id: 3 }) }))
+    expect(homeProducts.updateHomeProductsSettings).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contact: '微信 abc',
+        dual_carpool: expect.objectContaining({ enabled: true, status: 'pilot' }),
+        claude_weekly: expect.objectContaining({ plan_id: 3 })
+      })
+    )
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
     expect(payment.updatePlan).not.toHaveBeenCalled()
   })

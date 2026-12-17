@@ -23,6 +23,8 @@ type User struct {
 	FrozenBalance                 float64
 	Concurrency                   int
 	ClaudeSubscriptionConcurrency *int
+	GeminiCarpoolConcurrency      *int
+	DualCarpoolConcurrency        *int
 	Status                        string
 	AllowedGroups                 []int64
 	// RestrictPublicGroups narrows the public groups this user may bind to the

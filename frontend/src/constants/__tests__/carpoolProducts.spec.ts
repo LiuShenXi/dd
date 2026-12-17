@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { HomeProducts } from '@/api/homeProducts'
 import { buildCarpoolProducts, carpoolProductRules } from '../carpoolProducts'
+import zhLanding from '@/i18n/locales/zh/landing'
+import enLanding from '@/i18n/locales/en/landing'
 
 const t = (key: string, params?: Record<string, string | number>) =>
   params && Object.keys(params).length ? `${key}:${JSON.stringify(params)}` : key
@@ -12,8 +14,8 @@ function payload(overrides: Partial<HomeProducts> = {}): HomeProducts {
       status: 'available',
       rules: [],
       tiers: [
-        { code: 'two_seat', name: 'Two-seat', seats: 2, price_cny: '655.00', weekly_quota_usd: '1000.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2 },
-        { code: 'four_seat', name: 'Four-seat', seats: 4, price_cny: '330.00', weekly_quota_usd: '500.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2 }
+        { code: 'two_seat', name: 'Two-seat', seats: 2, price_cny: '655.00', weekly_quota_usd: '1000.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 3 },
+        { code: 'four_seat', name: 'Four-seat', seats: 4, price_cny: '330.00', weekly_quota_usd: '500.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 2 }
       ]
     },
     claude_weekly: {
@@ -48,7 +50,7 @@ describe('buildCarpoolProducts', () => {
     expect(monthly.id).toBe('claude-monthly')
   })
 
-  it('shows TBD when the weekly card has no linked plan', () => {
+  it('shows TBD when the weekly card has no linked plan and omits the removed Kiro tokens rule', () => {
     const weekly = buildCarpoolProducts(
       payload({ claude_weekly: { ...payload().claude_weekly, price_cny: null, quota_usd: null, rate_multiplier: null } })
     )[1]
@@ -56,25 +58,86 @@ describe('buildCarpoolProducts', () => {
     expect(weekly.highlight).toBeUndefined()
     expect(carpoolProductRules(weekly, t)).toEqual([
       'home.products.claudeWeekly.rules.term',
-      'home.products.claudeWeekly.rules.models',
-      'home.products.claudeWeekly.rules.tokens'
+      'home.products.claudeWeekly.rules.models'
     ])
+    expect(weekly.ruleKeys).toEqual(['quota', 'term', 'models', 'rate'])
+    expect('tokens' in zhLanding.home.products.claudeWeekly.rules).toBe(false)
+    expect('tokens' in enLanding.home.products.claudeWeekly.rules).toBe(false)
   })
 
-  it('hides disabled products and falls back to TBD cards without data', () => {
+  it('hides disabled products and falls back to TBD cards in exact order without data', () => {
     const ids = buildCarpoolProducts(payload({ gpt_carpool: { ...payload().gpt_carpool, enabled: false } })).map((p) => p.id)
     expect(ids).toEqual(['claude-weekly', 'claude-monthly'])
-    expect(buildCarpoolProducts(null).every((p) => p.priceCny === null)).toBe(true)
+
+    const fallback = buildCarpoolProducts(null)
+    expect(fallback.map((p) => p.id)).toEqual([
+      'gpt-carpool',
+      'gemini-carpool',
+      'dual-carpool',
+      'claude-weekly',
+      'claude-monthly'
+    ])
+    expect(fallback.every((p) => p.priceCny === null)).toBe(true)
   })
 
-  it('places the independent Gemini pilot just before Claude Monthly', () => {
+  it('orders GPT, Gemini, Dual, Claude Weekly, and Claude Monthly and parses dual tiers', () => {
     const data = payload()
-    const gemini = { ...data.gpt_carpool, status: 'pilot' as const, tiers: [{ ...data.gpt_carpool.tiers[1], price_cny: '355' }] }
-    const products = buildCarpoolProducts({ ...data, gemini_carpool: gemini })
-    expect(products.map(p => p.id)).toEqual(['gpt-carpool', 'claude-weekly', 'gemini-carpool', 'claude-monthly'])
+    const gemini = {
+      ...data.gpt_carpool,
+      status: 'pilot' as const,
+      tiers: [{ ...data.gpt_carpool.tiers[1], price_cny: '355.00', default_concurrency: 2 }]
+    }
+    const dual = {
+      enabled: true,
+      status: 'pilot' as const,
+      rules: [],
+      tiers: [
+        { code: 'two_seat', name: 'Two-seat', seats: 2, price_cny: '973.00', weekly_quota_usd: '700.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 4 },
+        { code: 'three_seat', name: 'Three-seat', seats: 3, price_cny: '637.00', weekly_quota_usd: '455.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 4 },
+        { code: 'four_seat', name: 'Four-seat', seats: 4, price_cny: '490.00', weekly_quota_usd: '350.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 3 }
+      ]
+    }
+    const products = buildCarpoolProducts({ ...data, gemini_carpool: gemini, dual_carpool: dual })
+    expect(products.map((p) => p.id)).toEqual([
+      'gpt-carpool',
+      'gemini-carpool',
+      'dual-carpool',
+      'claude-weekly',
+      'claude-monthly'
+    ])
     expect(products[0].priceCny).toBe(330)
-    expect(products[2]).toMatchObject({ priceCny: 355, status: 'pilot', accent: 'gemini' })
-    expect(buildCarpoolProducts({ ...data, gemini_carpool: { ...gemini, enabled: false } })).toHaveLength(3)
+    expect(products[1]).toMatchObject({ priceCny: 355, status: 'pilot', accent: 'gemini' })
+    expect(products[1].ruleKeys).toEqual(['term', 'refill', 'boost', 'agyOnly', 'noCarry'])
+    expect('independent' in zhLanding.home.products.gemini.rules).toBe(false)
+    expect(zhLanding.home.products.gemini.rules.agyOnly).toBe('只能在 AGY CLI 中使用')
+    expect(enLanding.home.products.gemini.rules.agyOnly).toBe('Available only in AGY CLI')
+    expect(zhLanding.home.products.subtitle).toBe('同时开通任意两订阅享 9 折优惠')
+    expect(enLanding.home.products.subtitle).toBe('10% off when subscribing to any two plans together')
+
+    expect(products[2]).toMatchObject({
+      id: 'dual-carpool',
+      i18nKey: 'dual',
+      priceCny: 490,
+      status: 'pilot',
+      accent: 'dual',
+      quotaFormat: 'dual',
+      highlight: { quota: 700 }
+    })
+    expect(products[2].tiers?.map((tier) => [tier.seats, tier.priceCny, tier.weeklyQuotaUsd, tier.defaultConcurrency])).toEqual([
+      [4, 490, 350, 3],
+      [3, 637, 455, 4],
+      [2, 973, 700, 4]
+    ])
+    expect(carpoolProductRules(products[2], t)).toEqual([
+      'home.products.dual.rules.term:{"days":28,"cycle":7,"boosts":2,"percent":10}',
+      'home.products.dual.rules.refill:{"days":28,"cycle":7,"boosts":2,"percent":10}',
+      'home.products.dual.rules.boost:{"days":28,"cycle":7,"boosts":2,"percent":10}',
+      'home.products.dual.rules.agyOnly:{"days":28,"cycle":7,"boosts":2,"percent":10}',
+      'home.products.dual.rules.noCarry:{"days":28,"cycle":7,"boosts":2,"percent":10}'
+    ])
+    expect(
+      buildCarpoolProducts({ ...data, gemini_carpool: { ...gemini, enabled: false }, dual_carpool: { ...dual, enabled: false } })
+    ).toHaveLength(3)
   })
 
   it('prefers admin-configured rules over defaults', () => {

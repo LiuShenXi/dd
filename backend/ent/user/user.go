@@ -35,6 +35,10 @@ const (
 	FieldConcurrency = "concurrency"
 	// FieldClaudeSubscriptionConcurrency holds the string denoting the claude_subscription_concurrency field in the database.
 	FieldClaudeSubscriptionConcurrency = "claude_subscription_concurrency"
+	// FieldGeminiCarpoolConcurrency holds the string denoting the gemini_carpool_concurrency field in the database.
+	FieldGeminiCarpoolConcurrency = "gemini_carpool_concurrency"
+	// FieldDualCarpoolConcurrency holds the string denoting the dual_carpool_concurrency field in the database.
+	FieldDualCarpoolConcurrency = "dual_carpool_concurrency"
 	// FieldStatus holds the string denoting the status field in the database.
 	FieldStatus = "status"
 	// FieldUsername holds the string denoting the username field in the database.
@@ -208,6 +212,8 @@ var Columns = []string{
 	FieldFrozenBalance,
 	FieldConcurrency,
 	FieldClaudeSubscriptionConcurrency,
+	FieldGeminiCarpoolConcurrency,
+	FieldDualCarpoolConcurrency,
 	FieldStatus,
 	FieldUsername,
 	FieldNotes,
@@ -272,6 +278,10 @@ var (
 	DefaultConcurrency int
 	// ClaudeSubscriptionConcurrencyValidator is a validator for the "claude_subscription_concurrency" field. It is called by the builders before save.
 	ClaudeSubscriptionConcurrencyValidator func(int) error
+	// GeminiCarpoolConcurrencyValidator is a validator for the "gemini_carpool_concurrency" field. It is called by the builders before save.
+	GeminiCarpoolConcurrencyValidator func(int) error
+	// DualCarpoolConcurrencyValidator is a validator for the "dual_carpool_concurrency" field. It is called by the builders before save.
+	DualCarpoolConcurrencyValidator func(int) error
 	// DefaultStatus holds the default value on creation for the "status" field.
 	DefaultStatus string
 	// StatusValidator is a validator for the "status" field. It is called by the builders before save.
@@ -358,6 +368,16 @@ func ByConcurrency(opts ...sql.OrderTermOption) OrderOption {
 // ByClaudeSubscriptionConcurrency orders the results by the claude_subscription_concurrency field.
 func ByClaudeSubscriptionConcurrency(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldClaudeSubscriptionConcurrency, opts...).ToFunc()
+}
+
+// ByGeminiCarpoolConcurrency orders the results by the gemini_carpool_concurrency field.
+func ByGeminiCarpoolConcurrency(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldGeminiCarpoolConcurrency, opts...).ToFunc()
+}
+
+// ByDualCarpoolConcurrency orders the results by the dual_carpool_concurrency field.
+func ByDualCarpoolConcurrency(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDualCarpoolConcurrency, opts...).ToFunc()
 }
 
 // ByStatus orders the results by the status field.

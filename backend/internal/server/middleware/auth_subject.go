@@ -8,6 +8,8 @@ type AuthSubject struct {
 	UserID                        int64
 	Concurrency                   int
 	ClaudeSubscriptionConcurrency *int
+	GeminiCarpoolConcurrency      *int
+	DualCarpoolConcurrency        *int
 }
 
 func GetAuthSubjectFromContext(c *gin.Context) (AuthSubject, bool) {

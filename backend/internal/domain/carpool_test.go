@@ -130,3 +130,40 @@ func TestBuildCarpoolCyclesSupportsLegacyOneCycleWithoutBoosts(t *testing.T) {
 	require.True(t, cycles[0].BaseQuotaUSD.Equal(decimal.NewFromInt(550)))
 	require.Zero(t, snapshot.BoostCount)
 }
+
+func TestCarpoolPlanScopeAndDefaultConcurrency(t *testing.T) {
+	require.True(t, ValidCarpoolScope(CarpoolGlobalScopeID))
+	require.True(t, ValidCarpoolScope(CarpoolGeminiScopeID))
+	require.False(t, ValidCarpoolScope(CarpoolDualScopeID))
+	require.False(t, ValidCarpoolScope(0))
+
+	require.True(t, ValidCarpoolPlanScope(CarpoolGlobalScopeID))
+	require.True(t, ValidCarpoolPlanScope(CarpoolGeminiScopeID))
+	require.True(t, ValidCarpoolPlanScope(CarpoolDualScopeID))
+	require.False(t, ValidCarpoolPlanScope(0))
+	require.False(t, ValidCarpoolPlanScope(4))
+
+	require.Equal(t, 2, DefaultCarpoolConcurrency(CarpoolGlobalScopeID, "four_seat"))
+	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolGlobalScopeID, "three_seat"))
+	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolGlobalScopeID, "two_seat"))
+	require.Equal(t, 2, DefaultCarpoolConcurrency(CarpoolGeminiScopeID, "four_seat"))
+	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolGeminiScopeID, "three_seat"))
+	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolGeminiScopeID, "two_seat"))
+	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolDualScopeID, "four_seat"))
+	require.Equal(t, 4, DefaultCarpoolConcurrency(CarpoolDualScopeID, "three_seat"))
+	require.Equal(t, 4, DefaultCarpoolConcurrency(CarpoolDualScopeID, "two_seat"))
+	require.Equal(t, 2, DefaultCarpoolConcurrency(99, "four_seat"))
+
+	snap := CarpoolPlan{
+		ID:                 9,
+		Code:               "four_seat",
+		WeeklyQuotaUSD:     decimal.NewFromInt(350),
+		DurationDays:       28,
+		CycleDays:          7,
+		BoostRatio:         decimal.RequireFromString("0.10"),
+		BoostCount:         2,
+		DefaultConcurrency: 3,
+		Enabled:            true,
+	}.Snapshot()
+	require.Equal(t, 3, snap.DefaultConcurrency)
+}

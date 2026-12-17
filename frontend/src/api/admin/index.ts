@@ -36,7 +36,7 @@ import riskControlAPI from './riskControl'
 import adminComplianceAPI from './compliance'
 import auditAPI from './audit'
 import pluginsAPI from './plugins'
-import carpoolAPI, { geminiCarpoolAdminAPI } from './carpool'
+import carpoolAPI, { dualCarpoolAdminAPI, geminiCarpoolAdminAPI } from './carpool'
 import subscriptionQuotaAPI from './subscriptionQuota'
 
 /**
@@ -78,6 +78,7 @@ export const adminAPI = {
   plugins: pluginsAPI,
   carpool: carpoolAPI,
   geminiCarpool: geminiCarpoolAdminAPI,
+  dualCarpool: dualCarpoolAdminAPI,
   subscriptionQuota: subscriptionQuotaAPI
 }
 
@@ -115,7 +116,9 @@ export {
   adminComplianceAPI,
   auditAPI,
   pluginsAPI,
-  carpoolAPI
+  carpoolAPI,
+  geminiCarpoolAdminAPI,
+  dualCarpoolAdminAPI
 }
 
 export default adminAPI

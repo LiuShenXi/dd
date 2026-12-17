@@ -1,6 +1,32 @@
 export default {
   concurrencyScopes: {
-    legacy: 'GPT / legacy user concurrency', claude: 'Claude weekly-card concurrency', default: 'Independent default', override: 'User override', inherit: 'Use Claude default', waiting: 'Waiting', unavailable: 'Unavailable', notConfigured: 'Claude concurrency is not configured; new term requests are blocked.', shared: 'All Claude Keys and groups share one user pool. Renewing a card does not add slots. GPT keeps its own pool.', editOverride: 'Claude concurrency override (optional)', editHint: 'Leave blank to keep the current policy. Only a positive integer is allowed; changing GPT concurrency does not change Claude.', createHint: 'Leave blank to use the independent Claude default.', invalid: 'Claude concurrency must be a positive safe integer.'
+    legacy: 'GPT / legacy user concurrency',
+    gemini: 'Gemini carpool concurrency',
+    dual: 'Dual carpool concurrency (GPT+Gemini shared)',
+    claude: 'Claude weekly-card concurrency',
+    default: 'Independent default',
+    override: 'User override',
+    inherit: 'Use Claude default',
+    inheritGemini: 'Use Gemini default',
+    inheritDual: 'Use dual default',
+    waiting: 'Waiting',
+    unavailable: 'Unavailable',
+    notConfigured: 'Claude concurrency is not configured; new term requests are blocked.',
+    notConfiguredGemini: 'Gemini carpool concurrency is not configured.',
+    notConfiguredDual: 'Dual carpool concurrency is not configured.',
+    shared: 'GPT/legacy, Gemini carpool, Dual carpool (shared by GPT & Gemini), and Claude weekly-card concurrency pools are independent. Renewing a plan does not add slots.',
+    editOverride: 'Claude concurrency override (optional)',
+    editGeminiOverride: 'Gemini concurrency override (optional)',
+    editDualOverride: 'Dual carpool concurrency override (optional)',
+    editHint: 'Leave blank to keep the current policy. Only a positive integer is allowed; changing GPT concurrency does not change Claude.',
+    editGeminiHint: 'Leave blank to keep the current policy. Only a positive integer is allowed; opening or renewing Gemini carpool sets the tier default automatically.',
+    editDualHint: 'Leave blank to keep the current policy. Only a positive integer is allowed; GPT and Gemini dual requests share this pool.',
+    createHint: 'Leave blank to use the independent Claude default.',
+    createGeminiHint: 'Leave blank to use the independent Gemini default.',
+    createDualHint: 'Leave blank to use the independent dual default (shared by GPT and Gemini).',
+    invalid: 'Claude concurrency must be a positive safe integer.',
+    invalidGemini: 'Gemini concurrency must be a positive safe integer.',
+    invalidDual: 'Dual carpool concurrency must be a positive safe integer.'
   },
   subscriptionQuota: {
     rollout: {
