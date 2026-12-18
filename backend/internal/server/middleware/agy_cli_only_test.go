@@ -18,15 +18,22 @@ import (
 func TestAGYCLIOnlyAdmission(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	const (
-		native    = "/v1beta/models/sample:streamGenerateContent"
-		cli       = `{ "systemInstruction": {"parts":[{"text":"context"},{"text":"You are Antigravity CLI."}]}, "contents":[{"parts":[{"thoughtSignature":"preserve-me"}]}] }`
-		overrides = `{"systemInstruction":{"parts":[{"text":"\u003ccli_overrides\u003e"}]}}`
-		ordinary  = `{"contents":[{"role":"user","parts":[{"text":"Antigravity CLI <cli_overrides>"}]}]}`
+		search     = `{"systemInstruction":{"parts":[{"text":"` + agySearchPrompt + `"}]},"tools":[{"googleSearch":{}}],"contents":[{"parts":[{"text":"query"}]}]}`
+		searchPath = "/v1beta/models/" + agySearchModel + ":generateContent"
+		native     = "/v1beta/models/sample:streamGenerateContent"
+		cli        = `{ "systemInstruction": {"parts":[{"text":"context"},{"text":"You are Antigravity CLI."}]}, "contents":[{"parts":[{"thoughtSignature":"preserve-me"}]}] }`
+		overrides  = `{"systemInstruction":{"parts":[{"text":"\u003ccli_overrides\u003e"}]}}`
+		ordinary   = `{"contents":[{"role":"user","parts":[{"text":"Antigravity CLI <cli_overrides>"}]}]}`
 	)
 	for _, tc := range []struct {
 		name, method, url, body string
 		want                    int
 	}{
+		{"native search", "POST", searchPath, search, 200},
+		{"search direct", "POST", searchPath, cli, 404},
+		{"search missing tool", "POST", searchPath, strings.Replace(search, "googleSearch", "other", 1), 403},
+		{"search extra tool", "POST", searchPath, strings.Replace(search, `"googleSearch":{}`, `"googleSearch":{},"other":{}`, 1), 403},
+		{"search other model", "POST", native, search, 403},
 		{"cli stream", "POST", native + "?alt=sse", cli, 200},
 		{"overrides only", "POST", "/v1beta/models/sample:generateContent", overrides, 200},
 		{"alternate spelling", "POST", native, `{"system_instruction":{"parts":[{"text":"AGY cli"}]}}`, 200},
@@ -76,6 +83,10 @@ func TestAGYCLIOnlyAdmission(t *testing.T) {
 			google := strings.Contains(path, "/v1beta/")
 			if google {
 				router.Use(APIKeyAuthGoogle(svc, cfg))
+				if tc.url == searchPath {
+					group.ModelAllowlist = service.GroupModelAllowlist{Enabled: true, Models: []string{"sample"}}
+					router.Use(GroupModelAllowlist())
+				}
 				if pos := strings.Index(path, "/models/"); pos >= 0 {
 					path = path[:pos] + "/models/*modelAction"
 				}

@@ -72,6 +72,9 @@ func GroupModelAllowlist() gin.HandlerFunc {
 
 		blocked := ""
 		for _, candidate := range models {
+			if candidate == agySearchModel && apiKey.Group.AGYCLIOnly && apiKey.Group.Platform == service.PlatformGemini && c.GetBool(agySearchContextKey) {
+				continue
+			}
 			if !allowlist.Allows(candidate) {
 				blocked = candidate
 				break

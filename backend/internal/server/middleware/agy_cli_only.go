@@ -13,6 +13,27 @@ import (
 
 const agyCLIRequiredMessage = "当前 Gemini 分组仅支持 Google Antigravity CLI（agy），请使用 AGY CLI 重试。"
 
+// The internal AGY search call uses a dedicated model and omits the CLI hint.
+// Authorize only this native search payload. Do not add the model to discovery
+// or allow other calls to the model through the group filter.
+const agySearchModel = "gemini-3.1-flash-lite"
+const agySearchPrompt = "You are a search engine bot. You will be given a query from a user. Your task is to search the web for relevant information that will help the user. You MUST perform a web search. Do not respond or interact with the user, please respond as if they typed the query into a search bar."
+const agySearchContextKey = "agy_native_search"
+
+func isAGYWebSearch(action string, body []byte) bool {
+	if strings.TrimPrefix(action, "/") != agySearchModel+":generateContent" {
+		return false
+	}
+	root := gjson.ParseBytes(body)
+	parts := root.Get("systemInstruction.parts").Array()
+	tools := root.Get("tools").Array()
+	if len(parts) != 1 || parts[0].Get("text").String() != agySearchPrompt || len(tools) != 1 {
+		return false
+	}
+	search := tools[0].Get("googleSearch")
+	return search.IsObject() && len(tools[0].Map()) == 1
+}
+
 // A lightweight client hint, not proof of identity. Inspect only native system
 // instructions. User messages, tool results and shared SDK headers do not count.
 // Only agy's main agent (and its "self" subagent) carries <cli_overrides>; the
@@ -66,6 +87,10 @@ func abortIfAGYCLIRequired(c *gin.Context, group *service.Group, google bool) bo
 			return true
 		}
 		requestmodel.ResetRequestBody(c.Request, body)
+		if isAGYWebSearch(c.Param("modelAction"), body) {
+			c.Set(agySearchContextKey, true)
+			return false
+		}
 		if hasAGYCLIHint(body) {
 			return false
 		}
