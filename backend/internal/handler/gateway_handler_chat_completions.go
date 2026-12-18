@@ -138,12 +138,17 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 
 	service.SetOpsLatencyMs(c, service.OpsAuthLatencyMsKey, time.Since(requestStart).Milliseconds())
 
+	// 非流式请求在客户端断开后继续等待上游并计费。
+	slotCtx, nonStreamDrain, cleanupNonStreamDrain := h.prepareNonStreamDisconnectDrain(c, reqLog, reqStream)
+	defer cleanupNonStreamDrain()
+
 	userReleaseFunc, err := h.acquireGatewayUserSlotWithWait(c, apiKey, subject.UserID, subject.Concurrency, reqStream, &streamStarted)
 	if err != nil {
 		reqLog.Warn("gateway.cc.user_slot_acquire_failed", zap.Error(err))
 		h.handleConcurrencyError(c, err, "user", streamStarted)
 		return
 	}
+	userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
@@ -399,8 +404,10 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				reqLog.Warn("gateway.cc.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 			}
 		}
-		if !claudeTermGatewayKey(apiKey) {
-			accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
+		if claudeTermGatewayKey(apiKey) {
+			accountReleaseFunc = forwardCompletionRelease(accountReleaseFunc)
+		} else {
+			accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 		}
 
 		if groupPlatform == service.PlatformGemini && account.Platform != service.PlatformGemini {
@@ -516,6 +523,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		} else {
 			result, err = h.gatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, parsedReq)
 		}
+		nonStreamDrain.noteForward(account, result, err)
 
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()
@@ -546,6 +554,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		// 提交 usage 记录。成功路径与"流中断但 Forward 已观测到 usage 的部分结果"
 		// 错误路径共用；failover 错误恒定 result=nil，不会重复计费。
 		submitForwardUsage := func(result *service.ForwardResult) {
+			logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 			userAgent := c.GetHeader("User-Agent")
 			clientIP := ip.GetClientIP(c)
 			requestPayloadHash := service.HashUsageRequestPayload(body)

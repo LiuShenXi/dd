@@ -259,6 +259,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// 获取订阅信息（可能为nil）- 提前获取用于后续检查
 	subscription, _ := middleware2.GetSubscriptionFromContext(c)
 
+	// 非流式：客户端断开后继续等上游跑完并计费，期间保持并发名额（见 prepareNonStreamDisconnectDrain）
+	slotCtx, nonStreamDrain, cleanupNonStreamDrain := h.prepareNonStreamDisconnectDrain(c, reqLog, reqStream)
+	defer cleanupNonStreamDrain()
+
 	// 1. 首先获取用户并发槽位
 	userReleaseFunc, err := h.acquireGatewayUserSlotWithWait(c, apiKey, subject.UserID, subject.Concurrency, reqStream, &streamStarted)
 	if err != nil {
@@ -266,7 +270,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		h.handleConcurrencyError(c, err, "user", streamStarted)
 		return
 	}
-	// Claude releases after the actual local forward ends; legacy keeps its wrapper.
+	// Keep the selected carpool/term admission path, but hold the lease after
+	// client disconnect while a non-stream request is draining upstream.
+	userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
@@ -354,6 +360,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 	if platform == service.PlatformGemini {
 		fs := NewFailoverState(h.maxAccountSwitchesGemini, hasBoundSession)
+		fs.SetBoundAccountID(sessionBoundAccountID)
 
 		// 单账号分组首次 503 就不设模型限流标记，避免设 29s 限流导致后续请求连续快速失败；
 		// 是否单账号分组在 antigravity 账号遇到 503 或模型限流预检查时才判定。
@@ -652,7 +659,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 			// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
 			// ForceCacheBilling 提前拍成标量，避免 worker 闭包保活 failover 状态里的响应体。
-			forceCacheBilling := fs.ForceCacheBilling
+			forceCacheBilling := fs.ForceCacheBillingFor(account.ID)
 			quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
 			sessionID := service.ExtractClientSessionID(c)
 			channelUsageFields := clientRequestedUsageFields(c, channelMapping, reqModel, result.UpstreamModel)
@@ -748,6 +755,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 	for {
 		fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)
+		fs.SetBoundAccountID(sessionBoundAccountID)
 		var lastPolicyFailure compositePoolAttemptPolicyFailure
 		retryWithFallback := false
 		schedAPIKey := currentAPIKey
@@ -1041,8 +1049,10 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			// 账号槽位/等待计数需要在超时或断开时安全回收
-			if !claudeTermGatewayKey(apiKey) {
-				accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
+			if claudeTermGatewayKey(apiKey) {
+				accountReleaseFunc = forwardCompletionRelease(accountReleaseFunc)
+			} else {
+				accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 			}
 
 			// ===== 用户消息串行队列 START =====
@@ -1096,7 +1106,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				queueRelease = forwardCompletionRelease(queueRelease)
 				defer queueRelease()
 			} else {
-				queueRelease = wrapReleaseOnDone(c.Request.Context(), queueRelease)
+				queueRelease = wrapReleaseOnDone(slotCtx, queueRelease)
 			}
 			// 注入回调到 ParsedRequest：使用外层 wrapper 以便提前清理 AfterFunc
 			attemptParsedReq.OnUpstreamAccepted = queueRelease
@@ -1134,7 +1144,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			if fs.SwitchCount > 0 {
 				requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 			}
-			if fs.ForceCacheBilling {
+			if fs.ForceCacheBillingFor(account.ID) {
 				requestCtx = service.WithForceCacheBilling(requestCtx)
 			}
 			// 池请求的 attempt 局部 ctx 携带选中平台（不写回 c.Request）：forward 内的
@@ -1215,6 +1225,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			} else {
 				result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
 			}
+			nonStreamDrain.noteForward(account, result, err)
 
 			// 兜底释放串行锁（正常情况已通过回调提前释放）
 			if queueRelease != nil {
@@ -1233,6 +1244,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			// 提交 usage 记录。成功路径与"流中断但 Forward 已观测到 usage 的部分结果"
 			// 错误路径共用：后者若不入账，上游已计量的请求会完全漏记漏计费（#5148）。
 			submitForwardUsage := func(result *service.ForwardResult) {
+				logNonStreamDisconnectBilling(c, reqLog, nonStreamDrain, account, result)
 				if delegatedResult != nil {
 					quotaPlatform := service.QuotaPlatform(c.Request.Context(), currentAPIKey)
 					if isPoolAttempt {
@@ -1274,7 +1286,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 
 				// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
 				// ForceCacheBilling 提前拍成标量，避免 worker 闭包保活 failover 状态里的响应体。
-				forceCacheBilling := fs.ForceCacheBilling
+				forceCacheBilling := fs.ForceCacheBillingFor(account.ID)
 				// 池请求按选中平台计量 user×platform 配额（attempt ctx 携带 resolved
 				// 平台）；非池保持准入语义不变。
 				quotaPlatform := service.QuotaPlatform(c.Request.Context(), currentAPIKey)

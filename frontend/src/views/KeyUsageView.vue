@@ -563,16 +563,16 @@ function getRingOffset(ring: RingItem): number {
 }
 
 function triggerRingAnimation(items: RingItem[], current: () => boolean = () => true) {
-  if (!current()) return
+  if (!current() || unmounted) return
   ringAnimated.value = false
   displayPcts.value = items.map(() => 0)
 
   nextTick(() => {
-    if (!current()) return
+    if (!current() || unmounted) return
     requestAnimationFrame(() => {
-      if (!current()) return
+      if (!current() || unmounted) return
       setTimeout(() => {
-        if (!current()) return
+        if (!current() || unmounted) return
         ringAnimated.value = true
 
         // Animate percentage numbers
@@ -581,7 +581,7 @@ function triggerRingAnimation(items: RingItem[], current: () => boolean = () => 
         const targets = items.map(item => item.isBalance ? 0 : item.pct)
 
         function tick() {
-          if (!current()) return
+          if (!current() || unmounted) return
           const elapsed = performance.now() - startTime
           const p = Math.min(elapsed / duration, 1)
           const ease = 1 - Math.pow(1 - p, 3)
@@ -935,7 +935,7 @@ async function queryKey(preserve = false) {
 
     // Trigger ring animations after DOM update
     nextTick(() => {
-      if (current()) triggerRingAnimation(ringItems.value, current)
+      if (current() && !unmounted) triggerRingAnimation(ringItems.value, current)
     })
 
     appStore.showSuccess(t('keyUsage.querySuccess'))

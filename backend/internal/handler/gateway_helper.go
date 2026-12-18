@@ -332,7 +332,7 @@ func (h *ConcurrencyHelper) AcquireCarpoolOrLegacyUserSlotWithWait(c *gin.Contex
 	if err != nil {
 		return nil, err
 	}
-	return wrapReleaseOnDone(c.Request.Context(), release), nil
+	return wrapGatewayReleaseForRequest(c, release), nil
 }
 
 // AcquireCarpoolOrLegacyUserSlotForAPIKeyWithWait routes non-SSE (e.g. OpenAI WebSocket)
@@ -397,7 +397,13 @@ func (h *ConcurrencyHelper) AcquireGatewayUserSlotWithWait(c *gin.Context, key *
 		if err != nil {
 			return nil, err
 		}
-		return wrapReleaseOnDone(c.Request.Context(), release), nil
+		// Disconnect-drain requests deliberately hold the user slot until the
+		// upstream completes. The handler wraps the returned release with the
+		// drain-aware slot context.
+		if service.NonStreamDisconnectDrainFromContext(c.Request.Context()) != nil {
+			return release, nil
+		}
+		return wrapGatewayReleaseForRequest(c, release), nil
 	}
 	if h == nil || c == nil || c.Request == nil || !key.Group.IsTermQuota() || userID <= 0 || key.UserID != userID || key.GroupID == nil || *key.GroupID != key.Group.ID {
 		return nil, service.ErrTermConcurrencyUnavailable
@@ -438,6 +444,19 @@ func NewConcurrencyHelper(concurrencyService *service.ConcurrencyService, pingFo
 		pingFormat:         pingFormat,
 		pingInterval:       pingInterval,
 	}
+}
+
+// wrapGatewayReleaseForRequest preserves the non-stream drain lease. During a
+// drain the client context is expected to cancel while the upstream request is
+// still running, so the handler owns the final release through slotCtx.
+func wrapGatewayReleaseForRequest(c *gin.Context, releaseFunc func()) func() {
+	if c != nil && c.Request != nil && service.NonStreamDisconnectDrainFromContext(c.Request.Context()) != nil {
+		return releaseFunc
+	}
+	if c == nil || c.Request == nil {
+		return releaseFunc
+	}
+	return wrapReleaseOnDone(c.Request.Context(), releaseFunc)
 }
 
 // wrapReleaseOnDone ensures release runs at most once and still triggers on context cancellation.
