@@ -22,6 +22,11 @@ const maxAPIKeyAuthorizationHeaderBytes = service.MaxAPIKeyCredentialBytes + 128
 // statusClientClosedRequest 非标准状态码 499：客户端在响应前断开。
 const statusClientClosedRequest = 499
 
+// isStagedFileDelete identifies the temporary video-file cleanup endpoint.
+func isStagedFileDelete(method, path string) bool {
+	return method == http.MethodDelete && strings.HasPrefix(path, "/v1/files/") && len(strings.TrimPrefix(path, "/v1/files/")) > 0
+}
+
 // NewAPIKeyAuthMiddleware 创建 API Key 认证中间件
 func NewAPIKeyAuthMiddleware(apiKeyService *service.APIKeyService, subscriptionService *service.SubscriptionService, cfg *config.Config) APIKeyAuthMiddleware {
 	return APIKeyAuthMiddleware(apiKeyAuthWithSubscription(apiKeyService, subscriptionService, cfg))
