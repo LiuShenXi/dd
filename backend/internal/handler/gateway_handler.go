@@ -517,7 +517,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			}
 			// 账号槽位/等待计数需要在超时或断开时安全回收
 			if !claudeTermGatewayKey(apiKey) {
-				accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
+				accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 			}
 
 			// 转发请求 - 根据账号平台分流
