@@ -182,7 +182,10 @@ func (h *CarpoolHandler) CreatePlanVersion(c *gin.Context) {
 	if response.ErrorFrom(c, err) {
 		return
 	}
-	response.Created(c, result.AdminProjection())
+	response.Created(c, struct {
+		domain.CarpoolAdminPlan
+		SyncedUserCount int `json:"synced_user_count"`
+	}{result.AdminProjection(), len(result.SyncedUserIDs)})
 }
 
 func (h *CarpoolHandler) UpdateUserConcurrency(c *gin.Context) {

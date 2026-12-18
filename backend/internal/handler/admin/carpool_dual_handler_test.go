@@ -114,6 +114,7 @@ func (r *dualHandlerRepo) CreatePlanVersion(_ context.Context, _ int64, next dom
 	next.DurationDays = 28
 	next.CycleDays = 7
 	next.Version = 2
+	next.SyncedUserIDs = []int64{42, 43}
 	return &next, nil
 }
 
@@ -257,4 +258,24 @@ func TestCarpoolDualHandlersRefreshAuthAndPreview(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	require.Equal(t, "terminate_dual_term", repo.lastTerminateOp.Kind)
 	require.Equal(t, []int64{42, 42}, inv.userIDs)
+}
+
+func TestCarpoolPlanVersionReturnsOnlySyncCountAndRefreshesAffectedUsers(t *testing.T) {
+	svc := service.NewCarpoolService(&dualHandlerRepo{})
+	inv := &recordingAuthInvalidator{}
+	svc.SetAuthInvalidator(inv)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodPost, "/admin/carpool/plans/9/versions", strings.NewReader(`{"default_concurrency":5,"enabled":true}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Request.Header.Set("Idempotency-Key", "test-plan-version")
+	c.Params = gin.Params{{Key: "id", Value: "9"}}
+	c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7})
+	NewCarpoolHandler(svc).CreatePlanVersion(c)
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	require.Equal(t, []int64{42, 43}, inv.userIDs)
+	require.Contains(t, w.Body.String(), `"synced_user_count":2`)
+	require.Contains(t, w.Body.String(), `"default_concurrency":5`)
+	require.NotContains(t, w.Body.String(), "SyncedUserIDs")
+	require.NotContains(t, w.Body.String(), "changed_users")
 }

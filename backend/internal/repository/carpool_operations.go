@@ -143,6 +143,76 @@ func listTermCycles(rows *sql.Rows, err error) ([]domain.CarpoolCycle, error) {
 	return out, rows.Err()
 }
 
+// Embedding the plan preserves the flat response saved by earlier releases.
+type planVersionOperationResponse struct {
+	domain.CarpoolPlan
+	ChangedUsers []int64 `json:"changed_users,omitempty"`
+}
+
+// A term keeps its original plan ID across later versions. Match the product
+// and tier through that historical plan, including only currently valid terms.
+// Dual side terms point to a scope-3 plan and cannot match a single product.
+func syncPlanConcurrencyTx(ctx context.Context, tx *sql.Tx, scopeID int64, old, next domain.CarpoolPlan) ([]int64, error) {
+	if old.DefaultConcurrency == next.DefaultConcurrency {
+		return nil, nil
+	}
+	var column string
+	members := `SELECT t.user_id FROM carpool_terms t
+		JOIN carpool_plans p ON p.id=t.plan_id AND p.scope_id=t.scope_id
+		WHERE t.scope_id=$1 AND p.code=$2`
+	switch scopeID {
+	case domain.CarpoolGlobalScopeID:
+		column = "concurrency"
+	case domain.CarpoolGeminiScopeID:
+		column = "gemini_carpool_concurrency"
+	case domain.CarpoolDualScopeID:
+		column = "dual_carpool_concurrency"
+		members = `SELECT t.user_id FROM carpool_dual_terms t
+			JOIN carpool_plans p ON p.id=t.plan_id
+			JOIN carpool_terms g ON g.id=t.gpt_term_id
+			JOIN carpool_terms m ON m.id=t.gemini_term_id
+			WHERE p.scope_id=$1 AND p.code=$2
+			AND g.status <> 'terminated' AND g.terminated_at IS NULL
+			AND m.status <> 'terminated' AND m.terminated_at IS NULL`
+	default:
+		return nil, service.ErrCarpoolInvalidRelationship
+	}
+	// Only constant SQL fragments are interpolated. Compare the live value in
+	// the UPDATE so a concurrent individual edit cannot be overwritten.
+	query := fmt.Sprintf(`
+		WITH members AS (
+			%s
+			AND t.status IN ('active','pending') AND t.terminated_at IS NULL
+			AND t.starts_at <= statement_timestamp() AND t.expires_at > statement_timestamp()
+			FOR SHARE OF t
+		), changed AS (
+			UPDATE users u SET %[2]s=$4, updated_at=clock_timestamp()
+			WHERE u.deleted_at IS NULL AND u.%[2]s=$3
+			AND u.id IN (SELECT user_id FROM members)
+			RETURNING u.id
+		), invalidations AS (
+			INSERT INTO auth_cache_invalidation_outbox(cache_key)
+			SELECT encode(sha256(convert_to(k.key,'UTF8')),'hex')
+			FROM api_keys k JOIN changed c ON c.id=k.user_id
+			WHERE k.deleted_at IS NULL AND k.key <> ''
+		)
+		SELECT id FROM changed ORDER BY id`, members, column)
+	rows, err := tx.QueryContext(ctx, query, scopeID, old.Code, old.DefaultConcurrency, next.DefaultConcurrency)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, next domain.CarpoolPlan, operation domain.CarpoolOperation) (result *domain.CarpoolPlan, err error) {
 	if err = validateOperation(operation, "plan_version"); err != nil {
 		return nil, err
@@ -162,11 +232,12 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 	if _, response, replayed, lookupErr := lookupOperationTx(ctx, tx, operation); lookupErr != nil {
 		return nil, lookupErr
 	} else if replayed {
-		var cached domain.CarpoolPlan
+		var cached planVersionOperationResponse
 		if err = replayOperationResponse(response, &cached); err != nil {
 			return nil, err
 		}
-		return &cached, nil
+		cached.SyncedUserIDs = cached.ChangedUsers
+		return &cached.CarpoolPlan, nil
 	}
 	old, err := scanCarpoolPlan(tx.QueryRowContext(ctx, `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE id=$1 AND scope_id=$2 FOR UPDATE`, oldID, scopeID))
 	if err != nil {
@@ -205,7 +276,12 @@ func (r *CarpoolRepository) CreatePlanVersion(ctx context.Context, oldID int64, 
 	if err != nil {
 		return nil, err
 	}
-	if err = recordOperationTx(ctx, tx, operation, "plan", next.ID, &next); err != nil {
+	next.SyncedUserIDs, err = syncPlanConcurrencyTx(ctx, tx, scopeID, *old, next)
+	if err != nil {
+		return nil, err
+	}
+	saved := planVersionOperationResponse{CarpoolPlan: next, ChangedUsers: next.SyncedUserIDs}
+	if err = recordOperationTx(ctx, tx, operation, "plan", next.ID, saved); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(); err != nil {

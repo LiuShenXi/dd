@@ -80,7 +80,8 @@ describe('ProductConfigView', () => {
       version: 6,
       list_price_cny: '350.00',
       weekly_quota_usd: '520.00000000',
-      default_concurrency: 3
+      default_concurrency: 3,
+      synced_user_count: 2
     })
     const wrapper = mount(ProductConfigView, { global: { stubs } })
     await flushPromises()
@@ -93,6 +94,7 @@ describe('ProductConfigView', () => {
     await quota.setValue('520')
     await concurrency.setValue('3')
     await row.get('button').trigger('click')
+    expect(wrapper.get('.confirm').text()).toContain('admin.productConfig.syncNotice')
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
     expect(wrapper.get('.confirm').text()).toContain('"concurrency":3')
 
@@ -111,6 +113,7 @@ describe('ProductConfigView', () => {
       },
       expect.any(String)
     )
+    expect(toast.showSuccess).toHaveBeenCalledWith('admin.productConfig.synced{"count":2}')
     expect(row.text()).toContain('v6')
   })
 
@@ -179,6 +182,7 @@ describe('ProductConfigView', () => {
     const row = wrapper.get('[data-testid="pc-tier-gemini-four_seat"]')
     await row.get('input').setValue('355')
     await row.get('button').trigger('click')
+    expect(wrapper.get('.confirm').text()).not.toContain('admin.productConfig.syncNotice')
     await wrapper.get('.do-confirm').trigger('click')
     await flushPromises()
     expect(geminiCarpool.createPlanVersion).toHaveBeenCalledWith(50, expect.objectContaining({ list_price_cny: '355' }), expect.any(String))

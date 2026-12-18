@@ -508,7 +508,17 @@ func (s *CarpoolService) CreatePlanVersion(ctx context.Context, oldID, actorID i
 	if err != nil {
 		return nil, err
 	}
-	return s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, DefaultConcurrency: input.DefaultConcurrency, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: "plan_version", ActorID: actorID, Key: key, Fingerprint: fp})
+	plan, err := s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, DefaultConcurrency: input.DefaultConcurrency, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: "plan_version", ActorID: actorID, Key: key, Fingerprint: fp})
+	if err != nil {
+		return nil, err
+	}
+	if len(plan.SyncedUserIDs) > 0 && s.authInvalidator != nil {
+		if err := s.authInvalidator.InvalidateReleaseAuthCache(ctx, plan.SyncedUserIDs, nil); err != nil {
+			// The plan and invalidation outbox are already committed.
+			logger.LegacyPrintf("service.admin", "carpool plan %d: immediate cache refresh failed, queued for retry", plan.ID)
+		}
+	}
+	return plan, nil
 }
 
 func (s *CarpoolService) UpdateUserConcurrency(ctx context.Context, userID, actorID int64, concurrency int) (*domain.CarpoolUserConcurrencyResult, error) {

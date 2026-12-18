@@ -406,3 +406,103 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	require.Equal(t, service.UserConcurrencyLegacy, openaiScope)
 	require.Equal(t, service.UserConcurrencyGeminiCarpool, geminiScope)
 }
+
+func TestCarpoolPlanConcurrencySync(t *testing.T) {
+	ctx := context.Background()
+	gem := domain.WithCarpoolScope(ctx, domain.CarpoolGeminiScopeID)
+	dual := domain.WithCarpoolScope(ctx, domain.CarpoolDualScopeID)
+	repo, member, gptGroup, _ := newSyntheticCarpoolTermDependencies(t)
+	client := testEntClient(t)
+	admin := mustCreateUser(t, client, &service.User{Role: service.RoleAdmin})
+	gemGroup := mustCreateGroup(t, client, &service.Group{Name: uuid.NewString(), Platform: service.PlatformGemini})
+	_, err := integrationDB.ExecContext(ctx, "UPDATE groups SET subscription_type='standard',platform='openai' WHERE id=$1", gptGroup)
+	require.NoError(t, err)
+	svc := service.NewCarpoolService(repo)
+	// Same tier code and same defaults across three products to expose scope leaks.
+	code := "sync-" + uuid.NewString()[:8]
+	createPlan := func(scope context.Context, tier string) int64 {
+		var id int64
+		require.NoError(t, integrationDB.QueryRowContext(ctx, `
+			INSERT INTO carpool_plans(scope_id,code,name,list_price_cny,weekly_quota_usd,default_concurrency)
+			VALUES ($1,$2,$2,350,500,2) RETURNING id`, domain.CarpoolScope(scope), tier).Scan(&id))
+		return id
+	}
+	gptID, gemID, dualID := createPlan(ctx, code), createPlan(gem, code), createPlan(dual, code)
+	open := func(scope context.Context, user, plan, group int64) int64 {
+		term, err := svc.Open(scope, user, admin.ID, service.CarpoolOpenInput{PlanID: plan, GroupID: group, Mode: "new"}, uuid.NewString())
+		require.NoError(t, err)
+		return term.ID
+	}
+	termID := open(ctx, member, gptID, gptGroup)
+	open(gem, member, gemID, gemGroup.ID)
+	_, dualMember, _, _ := newSyntheticCarpoolTermDependencies(t)
+	_, err = svc.OpenDual(ctx, dualMember, admin.ID, service.CarpoolDualOpenInput{PlanID: dualID, GPTGroupID: gptGroup, GeminiGroupID: gemGroup.ID}, uuid.NewString())
+	require.NoError(t, err)
+	_, err = integrationDB.ExecContext(ctx, "UPDATE users SET concurrency=2,gemini_carpool_concurrency=2 WHERE id=$1", dualMember)
+	require.NoError(t, err)
+	key := mustCreateApiKey(t, client, &service.APIKey{UserID: member, GroupID: &gptGroup, Key: "sk-sync-" + uuid.NewString()})
+	outbox := func() int {
+		var count int
+		require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT count(*) FROM auth_cache_invalidation_outbox WHERE cache_key=encode(sha256(convert_to($1,'UTF8')),'hex')", key.Key).Scan(&count))
+		return count
+	}
+	limits := func(id int64) [3]int {
+		var v [3]int
+		require.NoError(t, integrationDB.QueryRowContext(ctx, "SELECT concurrency,gemini_carpool_concurrency,coalesce(dual_carpool_concurrency,0) FROM users WHERE id=$1", id).Scan(&v[0], &v[1], &v[2]))
+		return v
+	}
+	for _, kind := range []string{"manual", "other", "expired", "terminated", "future"} {
+		_, id, _, _ := newSyntheticCarpoolTermDependencies(t)
+		plan := gptID
+		if kind == "other" {
+			plan = createPlan(ctx, code+"-other")
+		}
+		term := open(ctx, id, plan, gptGroup)
+		switch kind {
+		case "manual":
+			_, err = svc.UpdateUserConcurrency(ctx, id, admin.ID, 8)
+		case "expired":
+			_, err = integrationDB.ExecContext(ctx, "UPDATE carpool_terms SET starts_at=now()-interval '2 days',expires_at=now()-interval '1 day' WHERE id=$1", term)
+		case "terminated":
+			_, err = integrationDB.ExecContext(ctx, "UPDATE carpool_terms SET status='terminated',terminated_at=now() WHERE id=$1", term)
+		case "future":
+			_, err = integrationDB.ExecContext(ctx, "UPDATE carpool_terms SET status='pending',starts_at=now()+interval '1 day' WHERE id=$1", term)
+		}
+		require.NoError(t, err)
+	}
+	save := func(scope context.Context, plan int64, limit int, key string, expected ...int64) int64 {
+		t.Helper()
+		next, err := svc.CreatePlanVersion(scope, plan, admin.ID, service.CarpoolPlanVersionInput{
+			ListPriceCNY: decimal.NewFromInt(360), WeeklyQuotaUSD: decimal.NewFromInt(550),
+			BoostRatio: decimal.New(1, -1), BoostCount: 2, Enabled: true, DefaultConcurrency: limit,
+		}, key)
+		require.NoError(t, err)
+		require.ElementsMatch(t, expected, next.SyncedUserIDs)
+		return next.ID
+	}
+	before := outbox()
+	priceOnly := save(ctx, gptID, 2, uuid.NewString())
+	require.Equal(t, before, outbox())
+	op := uuid.NewString()
+	changed := save(ctx, priceOnly, 4, op, member)
+	require.Greater(t, outbox(), before)
+	require.Equal(t, [3]int{4, 2, 0}, limits(member))
+	save(gem, gemID, 5, uuid.NewString(), member)
+	require.Equal(t, [3]int{4, 5, 0}, limits(member))
+	require.Equal(t, [3]int{2, 2, 2}, limits(dualMember))
+	save(dual, dualID, 6, uuid.NewString(), dualMember)
+	require.Equal(t, [3]int{2, 2, 6}, limits(dualMember))
+	latest := save(ctx, changed, 3, uuid.NewString(), member)
+	require.Equal(t, [3]int{3, 5, 0}, limits(member))
+	require.Equal(t, changed, save(ctx, priceOnly, 4, op, member))
+	require.Equal(t, [3]int{3, 5, 0}, limits(member))
+	_, err = svc.UpdateUserConcurrency(ctx, member, admin.ID, 0)
+	require.NoError(t, err)
+	save(ctx, latest, 7, uuid.NewString())
+	require.Equal(t, [3]int{0, 5, 0}, limits(member))
+	original, err := repo.GetTerm(ctx, termID)
+	require.NoError(t, err)
+	require.Equal(t, gptID, original.PlanID)
+	require.Equal(t, 2, original.PlanSnapshot.DefaultConcurrency)
+	require.True(t, original.PlanSnapshot.WeeklyQuotaUSD.Equal(decimal.NewFromInt(500)))
+}

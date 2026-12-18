@@ -107,6 +107,9 @@ type CarpoolPlan struct {
 	DefaultConcurrency int
 	Enabled            bool
 	Version            int
+
+	// Only populated for a version save or replay. Never part of a membership snapshot.
+	SyncedUserIDs []int64 `json:"-"`
 }
 
 type CarpoolAdminPlan struct {

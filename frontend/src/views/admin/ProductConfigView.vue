@@ -346,12 +346,18 @@ function saveCarpoolRow(row: CarpoolRow, pool: Pool) {
     appStore.showError(t('admin.productConfig.invalidCarpool'))
     return
   }
+  const previous = resolveDefaultConcurrency(row.plan, pool)
+  const concurrencyChanged = previous !== f.default_concurrency
+  const note = concurrencyChanged
+    ? t('admin.productConfig.syncNotice', { previous, next: f.default_concurrency })
+    : ''
   askConfirm(
     t(pool === 'dual' ? 'admin.productConfig.confirmCarpoolDual' : 'admin.productConfig.confirmCarpool', {
       tier: `${t(`home.products.${pool}.name`)} · ${tierLabel(row.plan)}`,
       price: f.list_price_cny,
       quota: f.weekly_quota_usd,
       concurrency: f.default_concurrency,
+      note,
       version: row.plan.version + 1
     }),
     async () => {
@@ -373,7 +379,9 @@ function saveCarpoolRow(row: CarpoolRow, pool: Pool) {
         )
         row.plan = next
         row.form = carpoolForm(next, pool)
-        appStore.showSuccess(t('admin.productConfig.saved'))
+        appStore.showSuccess(concurrencyChanged && next.synced_user_count != null
+          ? t('admin.productConfig.synced', { count: next.synced_user_count })
+          : t('admin.productConfig.saved'))
       } catch (err) {
         appStore.showError(extractI18nErrorMessage(err, t, 'admin.carpool.errors', t('common.error')))
       } finally {

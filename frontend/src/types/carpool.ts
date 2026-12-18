@@ -89,6 +89,7 @@ export interface CarpoolPlan {
   boost_amount_usd: DecimalString
   boost_count: number
   default_concurrency?: number
+  synced_user_count?: number
   rounding_mode: string
   enabled: boolean
   is_latest: boolean

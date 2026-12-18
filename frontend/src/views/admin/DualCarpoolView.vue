@@ -324,7 +324,7 @@
         </div>
         <div>
           <label class="input-label">{{ t('admin.carpool.plans.defaultConcurrency') }}</label>
-          <input v-model.number="planForm.default_concurrency" data-testid="dual-plan-default-concurrency" type="number" min="1" step="1" class="input" required />
+          <input v-model.number="planForm.default_concurrency" data-testid="dual-plan-default-concurrency" type="number" min="1" step="1" class="input" required /><p class="input-hint">{{ t('admin.productConfig.gptHint') }}</p>
         </div>
         <label class="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2">
           <input v-model="planForm.enabled" type="checkbox" />{{ t('admin.carpool.plans.enabled') }}
