@@ -1,20 +1,22 @@
 <template>
   <article
     :data-testid="`carpool-product-${product.id}`"
-    class="group relative flex h-full flex-col overflow-hidden rounded-2xl border bg-white/80 p-6 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 dark:bg-dark-800/70"
+    class="group relative flex h-full min-w-0 flex-col gap-5 overflow-hidden rounded-2xl border bg-white/80 p-6 [overflow-wrap:anywhere] backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 dark:bg-dark-800/70"
     :class="theme.card"
   >
     <!-- Accent strip -->
     <div class="absolute inset-x-0 top-0 h-1" :class="theme.strip"></div>
 
     <!-- Title row -->
-    <div class="mb-5 flex items-start justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <div v-if="copy.mark || copy.name || copy.tagline || copy.status" class="flex items-start gap-3">
+      <div v-if="copy.mark || copy.name || copy.tagline" class="flex min-w-0 items-center gap-3">
         <div
-          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white shadow-lg"
+          v-if="copy.mark"
+          class="flex min-h-11 min-w-11 max-w-24 shrink-0 items-center justify-center rounded-xl px-1 text-center text-base font-bold text-white shadow-lg"
           :class="theme.icon"
         >
-          <svg v-if="product.accent === 'gemini'" aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 fill-current">
+          <span v-if="product.copy?.mark">{{ copy.mark }}</span>
+          <svg v-else-if="product.accent === 'gemini'" aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 fill-current">
             <path d="M12 0C13.2 7.3 16.7 10.8 24 12c-7.3 1.2-10.8 4.7-12 12C10.8 16.7 7.3 13.2 0 12 7.3 10.8 10.8 7.3 12 0Z" />
           </svg>
           <span v-else-if="product.accent === 'dual'" aria-hidden="true" class="inline-flex items-center gap-0.5 text-sm font-bold leading-none">
@@ -23,25 +25,25 @@
               <path d="M12 0C13.2 7.3 16.7 10.8 24 12c-7.3 1.2-10.8 4.7-12 12C10.8 16.7 7.3 13.2 0 12 7.3 10.8 10.8 7.3 12 0Z" />
             </svg>
           </span>
-          <span v-else>{{ t(`home.products.${product.i18nKey}.mark`) }}</span>
+          <span v-else>{{ copy.mark }}</span>
         </div>
-        <div>
-          <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
-            {{ t(`home.products.${product.i18nKey}.name`) }}
+        <div v-if="copy.name || copy.tagline" class="min-w-0">
+          <h3 v-if="copy.name" class="text-lg font-semibold text-gray-900 dark:text-white">
+            {{ copy.name }}
           </h3>
-          <p class="text-xs text-gray-500 dark:text-dark-400">
-            {{ t(`home.products.${product.i18nKey}.tagline`) }}
+          <p v-if="copy.tagline" class="text-xs text-gray-500 dark:text-dark-400">
+            {{ copy.tagline }}
           </p>
         </div>
       </div>
-      <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-medium" :class="theme.badge">
-        {{ t(`home.products.status.${product.status}`) }}
+      <span v-if="copy.status" class="ml-auto max-w-[40%] shrink-0 rounded-2xl px-2.5 py-1 text-xs font-medium" :class="theme.badge">
+        {{ copy.status }}
       </span>
     </div>
 
     <!-- Price -->
-    <div class="mb-5">
-      <div class="flex items-baseline gap-1.5">
+    <div v-if="showPrice || copy.highlight" class="space-y-1">
+      <div v-if="showPrice" class="flex flex-wrap items-baseline gap-1.5">
         <template v-if="product.priceCny !== null">
           <span class="text-sm font-medium text-gray-500 dark:text-dark-400">¥</span>
           <span class="text-4xl font-bold tracking-tight text-gray-900 dark:text-white">
@@ -49,38 +51,37 @@
           </span>
         </template>
         <span v-else class="text-3xl font-bold tracking-tight text-gray-400 dark:text-dark-500">
-          {{ t('home.products.priceTbd') }}
+          {{ copy.priceTbd }}
         </span>
-        <span class="text-sm text-gray-500 dark:text-dark-400">
-          {{ t(`home.products.${product.i18nKey}.priceUnit`) }}
+        <span v-if="copy.priceUnit" class="text-sm text-gray-500 dark:text-dark-400">
+          {{ copy.priceUnit }}
         </span>
       </div>
-      <p class="mt-1 text-sm font-medium" :class="theme.text">
-        {{
-          product.highlight
-            ? t(`home.products.${product.i18nKey}.highlight`, product.highlight)
-            : t(`home.products.${product.i18nKey}.highlightPending`)
-        }}
+      <p v-if="copy.highlight" class="text-sm font-medium" :class="theme.text">
+        {{ copy.highlight }}
       </p>
     </div>
 
     <!-- Tier table -->
     <div
       v-if="product.tiers?.length"
-      class="mb-5 overflow-hidden rounded-xl border border-gray-100 dark:border-dark-700"
+      class="overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700"
     >
       <table class="w-full text-sm">
-        <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900/60 dark:text-dark-400">
+        <thead
+          v-if="(showSeats && copy.tierSeats) || copy.tierPrice || copy.tierQuota"
+          class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900/60 dark:text-dark-400"
+        >
           <tr>
-            <th scope="col" class="px-3 py-2 text-left font-medium">{{ t('home.products.tierSeats') }}</th>
-            <th scope="col" class="px-3 py-2 text-right font-medium">{{ t('home.products.tierPrice') }}</th>
-            <th scope="col" class="px-3 py-2 text-right font-medium">{{ t('home.products.tierQuota') }}</th>
+            <th v-if="showSeats" scope="col" class="px-3 py-2 text-left font-medium">{{ copy.tierSeats }}</th>
+            <th scope="col" class="px-3 py-2 text-right font-medium">{{ copy.tierPrice }}</th>
+            <th scope="col" class="px-3 py-2 text-right font-medium">{{ copy.tierQuota }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
           <tr v-for="tier in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
-            <td class="px-3 py-2">{{ tier.seats ? t('home.products.seats', { n: tier.seats }) : tier.name }}</td>
-            <td class="px-3 py-2 text-right tabular-nums">¥{{ tier.priceCny }}</td>
+            <td v-if="showSeats" class="px-3 py-2">{{ tier.seats ? seatLabel(tier.seats) : tier.name }}</td>
+            <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">¥{{ tier.priceCny }}</td>
             <td class="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums" :class="theme.text">
               ${{ tier.weeklyQuotaUsd }}<template v-if="product.quotaFormat === 'dual' || product.id === 'dual-carpool'"> × 2</template>
             </td>
@@ -90,7 +91,7 @@
     </div>
 
     <!-- Rules -->
-    <ul class="mb-6 flex-1 space-y-2.5">
+    <ul v-if="rules.length" class="space-y-2.5">
       <li
         v-for="(rule, index) in rules"
         :key="index"
@@ -103,12 +104,13 @@
 
     <!-- Details -->
     <router-link
+      v-if="copy.viewRules"
       :to="`/plans/${product.id}`"
-      class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+      class="mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-center text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
       :class="theme.button"
     >
-      {{ t('home.products.viewRules') }}
-      <Icon name="arrowRight" size="sm" :stroke-width="2" />
+      {{ copy.viewRules }}
+      <Icon name="arrowRight" class="shrink-0" size="sm" :stroke-width="2" />
     </router-link>
   </article>
 </template>
@@ -117,13 +119,41 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { carpoolProductRules, type CarpoolProduct } from '@/constants/carpoolProducts'
+import { carpoolProductRules, formatProductText, type CarpoolProduct } from '@/constants/carpoolProducts'
 
 const props = defineProps<{
   product: CarpoolProduct
 }>()
 
 const { t } = useI18n()
+
+const copy = computed(() => {
+  const { copy: card, pageCopy, i18nKey, status, highlight, ruleParams } = props.product
+  const prefix = `home.products.${i18nKey}`
+  const params = { ...ruleParams, ...highlight }
+  return {
+    mark: card?.mark ?? t(`${prefix}.mark`),
+    name: card?.name ?? t(`${prefix}.name`),
+    tagline: card?.tagline ?? t(`${prefix}.tagline`),
+    status: card?.status_label ?? t(`home.products.status.${status}`),
+    priceUnit: formatProductText(card?.price_unit ?? t(`${prefix}.priceUnit`), params),
+    highlight: highlight
+      ? formatProductText(card?.highlight ?? t(`${prefix}.highlight`, highlight), params)
+      : card?.highlight_pending ?? t(`${prefix}.highlightPending`),
+    viewRules: card?.view_rules ?? t('home.products.viewRules'),
+    priceTbd: pageCopy?.price_tbd ?? t('home.products.priceTbd'),
+    tierSeats: pageCopy?.tier_seats ?? t('home.products.tierSeats'),
+    tierPrice: pageCopy?.tier_price ?? t('home.products.tierPrice'),
+    tierQuota: pageCopy?.tier_quota ?? t('home.products.tierQuota')
+  }
+})
+const showPrice = computed(() => props.product.priceCny !== null || !!copy.value.priceTbd)
+const showSeats = computed(() => props.product.pageCopy?.seats !== '')
+
+function seatLabel(n: number) {
+  const template = props.product.pageCopy?.seats
+  return template === undefined ? t('home.products.seats', { n }) : formatProductText(template, { n })
+}
 
 // Tailwind 需要完整类名，按强调色静态映射
 const THEMES = {

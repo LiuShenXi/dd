@@ -90,6 +90,67 @@ const sampleData: HomeProducts = {
 }
 
 describe('CarpoolProductCard', () => {
+  const global = { stubs: { RouterLink: RouterLinkStub, Icon: true } }
+
+  it('renders card and table overrides as text with real tier data and a stable rules link', () => {
+    const product = buildCarpoolProducts({
+      ...sampleData,
+      copy: { tier_seats: '座位', tier_price: '总价', tier_quota: '周额度', seats: '{n} 人组' },
+      dual_carpool: {
+        ...sampleData.dual_carpool!,
+        copy: {
+          mark: 'AB',
+          name: '<b>双拼</b>',
+          tagline: '两个号池',
+          status_label: '开放中',
+          price_unit: '起 / {days} 天',
+          highlight: '单边最高 ${quota}，每 {cycle} 天重置',
+          view_rules: '了解套餐'
+        },
+        rules: ['每期加油 {boosts} 次']
+      }
+    })[1]
+    const wrapper = mount(CarpoolProductCard, { props: { product }, global })
+    expect(wrapper.text()).toContain('AB')
+    expect(wrapper.find('svg').exists()).toBe(false)
+    expect(wrapper.get('h3').text()).toBe('<b>双拼</b>')
+    expect(wrapper.find('b').exists()).toBe(false)
+    expect(wrapper.text()).toContain('两个号池')
+    expect(wrapper.text()).toContain('开放中')
+    expect(wrapper.text()).toContain('起 / 28 天')
+    expect(wrapper.text()).toContain('单边最高 $700，每 7 天重置')
+    expect(wrapper.findAll('th').map((cell) => cell.text())).toEqual(['座位', '总价', '周额度'])
+    expect(wrapper.findAll('tbody tr:first-child td').map((cell) => cell.text())).toEqual(['4 人组', '¥490', '$350 × 2'])
+    expect(wrapper.get('li').text()).toBe('每期加油 2 次')
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/plans/dual-carpool')
+    expect(wrapper.getComponent(RouterLinkStub).text()).toBe('了解套餐')
+  })
+
+  it('removes empty elements, the seat column and all headers while keeping prices and quotas', () => {
+    const product = buildCarpoolProducts({
+      ...sampleData,
+      copy: { seats: '', tier_price: '', tier_quota: '' },
+      gpt_carpool: {
+        ...sampleData.gpt_carpool,
+        copy: { mark: '', name: '', tagline: '', status_label: '', price_unit: '', highlight: '', view_rules: '' },
+        hide_rules: true
+      }
+    })[0]
+    const wrapper = mount(CarpoolProductCard, { props: { product }, global })
+    expect(wrapper.find('h3, p, ul, thead, a').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('home.products.')
+    expect(wrapper.findAll('td').map((cell) => cell.text())).toEqual(['¥350', '$500'])
+  })
+
+  it('uses the configured pending copy until the weekly plan is linked', () => {
+    const weekly = { ...sampleData.claude_weekly, enabled: true, copy: { highlight_pending: '即将上线' } }
+    const product = buildCarpoolProducts({ ...sampleData, copy: { price_tbd: '待公布' }, claude_weekly: weekly })[2]
+    const wrapper = mount(CarpoolProductCard, { props: { product }, global })
+    expect(wrapper.text()).toContain('待公布')
+    expect(wrapper.text()).toContain('即将上线')
+    expect(wrapper.text()).toContain('home.products.claudeWeekly.name')
+  })
+
   it('renders dual-carpool tiers with × 2 per-side weekly quota format and single-side GPT tiers without × 2', () => {
     const products = buildCarpoolProducts(sampleData)
     const gpt = products.find((p) => p.id === 'gpt-carpool')!
@@ -97,7 +158,7 @@ describe('CarpoolProductCard', () => {
 
     const dualWrapper = mount(CarpoolProductCard, {
       props: { product: dual },
-      global: { stubs: { RouterLink: RouterLinkStub, Icon: true } }
+      global
     })
     const dualText = dualWrapper.text()
     expect(dualText).toContain('$350 × 2')
@@ -109,7 +170,7 @@ describe('CarpoolProductCard', () => {
 
     const gptWrapper = mount(CarpoolProductCard, {
       props: { product: gpt },
-      global: { stubs: { RouterLink: RouterLinkStub, Icon: true } }
+      global
     })
     expect(gptWrapper.text()).toContain('$500')
     expect(gptWrapper.text()).not.toContain('× 2')

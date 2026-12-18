@@ -1,14 +1,6 @@
 <template>
   <AppLayout>
     <div class="mx-auto max-w-5xl space-y-6">
-      <div
-        class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-        role="note"
-      >
-        <Icon name="exclamationTriangle" size="md" class="mt-0.5 shrink-0" />
-        <p>{{ t('admin.productConfig.realConfigNotice') }}</p>
-      </div>
-
       <div v-if="loading" class="py-16 text-center text-sm text-gray-500">{{ t('common.loading') }}</div>
       <div v-else-if="loadError" class="py-16 text-center">
         <p class="mb-4 text-sm text-red-600">{{ t('admin.productConfig.loadFailed') }}</p>
@@ -16,6 +8,16 @@
       </div>
 
       <template v-else>
+        <HomeDisplayEditor v-model="display" :saving="savingDisplay" @save="saveDisplay" />
+
+        <div
+          class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+          role="note"
+        >
+          <Icon name="exclamationTriangle" size="md" class="mt-0.5 shrink-0" />
+          <p>{{ t('admin.productConfig.realConfigNotice') }}</p>
+        </div>
+
         <!-- GPT, Gemini, and Dual use the same editor with independent plan versions. -->
         <section
           v-for="pool in pools" :key="pool.id"
@@ -33,22 +35,9 @@
                 {{ pool.id === 'dual' ? t('admin.productConfig.dualHint') : t('admin.productConfig.gptHint') }}
               </p>
             </div>
-            <div class="flex items-center gap-4">
-              <ToggleSwitch
-                :label="t('admin.productConfig.showOnHome')"
-                :checked="display[pool.setting].enabled"
-                @toggle="display[pool.setting].enabled = !display[pool.setting].enabled"
-              />
-              <div class="w-36">
-                <label class="input-label" :for="`pc-${pool.id}-status`">{{ t('admin.productConfig.status') }}</label>
-                <select :id="`pc-${pool.id}-status`" v-model="display[pool.setting].status" class="input">
-                  <option v-for="s in statusOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
-                </select>
-              </div>
-            </div>
           </header>
 
-          <div class="overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700">
+          <div class="relative overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700">
             <table class="w-full min-w-[840px] text-left text-sm">
               <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900/60 dark:text-dark-400">
                 <tr>
@@ -118,12 +107,6 @@
           </div>
           <p v-if="pool.id === 'dual'" class="mt-2 text-xs text-indigo-600 dark:text-indigo-300">{{ t('admin.productConfig.dualQuotaHint') }}</p>
           <p class="mt-2 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.productConfig.carpoolVersionHint') }}</p>
-
-          <RulesEditor
-            v-model="display[pool.setting].rules"
-            class="mt-5"
-            :placeholder="pool.id === 'dual' ? t('admin.productConfig.rulesPlaceholderDual') : t('admin.productConfig.rulesPlaceholderGpt')"
-          />
         </section>
 
         <!-- ==================== Claude 周卡 ==================== -->
@@ -134,19 +117,6 @@
                 {{ t('home.products.claudeWeekly.name') }}
               </h2>
               <p class="text-sm text-gray-500 dark:text-dark-400">{{ t('admin.productConfig.claudeHint') }}</p>
-            </div>
-            <div class="flex items-center gap-4">
-              <ToggleSwitch
-                :label="t('admin.productConfig.showOnHome')"
-                :checked="display.claude_weekly.enabled"
-                @toggle="display.claude_weekly.enabled = !display.claude_weekly.enabled"
-              />
-              <div class="w-36">
-                <label class="input-label" for="pc-claude-status">{{ t('admin.productConfig.status') }}</label>
-                <select id="pc-claude-status" v-model="display.claude_weekly.status" class="input">
-                  <option v-for="s in statusOptions" :key="s.value" :value="s.value">{{ s.label }}</option>
-                </select>
-              </div>
             </div>
           </header>
 
@@ -219,24 +189,6 @@
               </button>
             </div>
           </template>
-
-          <RulesEditor v-model="display.claude_weekly.rules" class="mt-5" :placeholder="t('admin.productConfig.rulesPlaceholderClaude')" />
-        </section>
-
-        <!-- ==================== 展示配置 ==================== -->
-        <section class="card p-6" aria-labelledby="pc-display-title">
-          <h2 id="pc-display-title" class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
-            {{ t('admin.productConfig.displayTitle') }}
-          </h2>
-          <label class="input-label" for="pc-contact">{{ t('admin.productConfig.contact') }}</label>
-          <input id="pc-contact" v-model="display.contact" type="text" maxlength="200" class="input" :placeholder="t('admin.productConfig.contactPlaceholder')" />
-          <p class="input-hint">{{ t('admin.productConfig.displayHint') }}</p>
-          <div class="mt-4 flex justify-end gap-2">
-            <router-link to="/home" target="_blank" class="btn btn-secondary">{{ t('admin.productConfig.previewHome') }}</router-link>
-            <button type="button" class="btn btn-primary" :disabled="savingDisplay" data-testid="pc-display-save" @click="saveDisplay">
-              {{ savingDisplay ? t('common.saving') : t('admin.productConfig.saveDisplay') }}
-            </button>
-          </div>
         </section>
       </template>
     </div>
@@ -258,11 +210,10 @@ import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
-import ToggleSwitch from '@/components/payment/ToggleSwitch.vue'
-import RulesEditor from '@/components/admin/product/RulesEditor.vue'
+import HomeDisplayEditor from '@/components/admin/product/HomeDisplayEditor.vue'
 import adminAPI from '@/api/admin'
 import { adminPaymentAPI } from '@/api/admin/payment'
-import { getHomeProductsSettings, updateHomeProductsSettings, type HomeProductsSettings, type HomeProductStatus } from '@/api/homeProducts'
+import { getHomeProductsSettings, updateHomeProductsSettings, type HomeProductsSettings } from '@/api/homeProducts'
 import { useAppStore } from '@/stores/app'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatQuotaUSD, validQuotaInput } from '@/utils/claudeQuota'
@@ -276,16 +227,9 @@ const appStore = useAppStore()
 const loading = ref(true)
 const loadError = ref(false)
 
-const statusOptions = computed(() =>
-  (['available', 'pilot', 'soon', 'sold_out'] as HomeProductStatus[]).map((value) => ({
-    value,
-    label: t(`home.products.status.${value}`)
-  }))
-)
-
 // ==================== Display settings ====================
 
-const display = reactive<HomeProductsSettings>({
+const display = ref<HomeProductsSettings>({
   gpt_carpool: { enabled: true, status: 'available', rules: [] },
   gemini_carpool: { enabled: true, status: 'pilot', rules: [] },
   dual_carpool: { enabled: true, status: 'pilot', rules: [] },
@@ -294,17 +238,19 @@ const display = reactive<HomeProductsSettings>({
 })
 const savingDisplay = ref(false)
 
+function applyDisplay(settings: HomeProductsSettings) {
+  display.value = {
+    ...settings,
+    gemini_carpool: settings.gemini_carpool ?? display.value.gemini_carpool,
+    dual_carpool: settings.dual_carpool ?? display.value.dual_carpool
+  }
+}
+
 async function saveDisplay() {
   savingDisplay.value = true
   try {
-    const saved = await updateHomeProductsSettings(JSON.parse(JSON.stringify(display)))
-    Object.assign(display, {
-      ...saved,
-      gpt_carpool: saved.gpt_carpool ?? display.gpt_carpool,
-      gemini_carpool: saved.gemini_carpool ?? display.gemini_carpool,
-      dual_carpool: saved.dual_carpool ?? display.dual_carpool,
-      claude_weekly: saved.claude_weekly ?? display.claude_weekly
-    })
+    const saved = await updateHomeProductsSettings(JSON.parse(JSON.stringify(display.value)))
+    applyDisplay(saved)
     appStore.showSuccess(t('admin.productConfig.saved'))
   } catch (err) {
     appStore.showError(extractI18nErrorMessage(err, t, 'admin.productConfig.errors', t('common.error')))
@@ -443,7 +389,7 @@ const groups = ref<AdminGroup[]>([])
 const subscriptionPlans = ref<SubscriptionPlan[]>([])
 const termGroups = computed(() => groups.value.filter((g) => g.subscription_quota_mode === 'term' && g.platform === 'anthropic'))
 const termPlans = computed(() => subscriptionPlans.value.filter((p) => p.quota_mode === 'term'))
-const linkedPlan = computed(() => termPlans.value.find((p) => p.id === display.claude_weekly.plan_id))
+const linkedPlan = computed(() => termPlans.value.find((p) => p.id === display.value.claude_weekly.plan_id))
 const linkedGroup = computed(() => groups.value.find((g) => g.id === linkedPlan.value?.group_id))
 
 const claudeForm = reactive({ price: '', quota: '', rate: '' })
@@ -524,7 +470,7 @@ async function createClaudePlan() {
       features: ''
     })
     await loadClaude()
-    display.claude_weekly.plan_id = res.data.id
+    display.value.claude_weekly.plan_id = res.data.id
     syncClaudeForm()
     await saveDisplay()
   } catch (err) {
@@ -564,13 +510,7 @@ async function loadAll() {
       adminAPI.dualCarpool.listPlans(),
       loadClaude()
     ])
-    Object.assign(display, {
-      ...settings,
-      gpt_carpool: settings.gpt_carpool ?? display.gpt_carpool,
-      gemini_carpool: settings.gemini_carpool ?? display.gemini_carpool,
-      dual_carpool: settings.dual_carpool ?? display.dual_carpool,
-      claude_weekly: settings.claude_weekly ?? display.claude_weekly
-    })
+    applyDisplay(settings)
     const rows = (plans: CarpoolPlan[], pool: Pool) =>
       plans
         .slice()
@@ -581,7 +521,7 @@ async function loadAll() {
       gemini: rows(geminiPlans, 'gemini'),
       dual: rows(dualPlans, 'dual')
     }
-    if (!linkedPlan.value && termPlans.value.length > 0) display.claude_weekly.plan_id = termPlans.value[0].id
+    if (!linkedPlan.value && termPlans.value.length > 0) display.value.claude_weekly.plan_id = termPlans.value[0].id
     syncClaudeForm()
   } catch {
     loadError.value = true

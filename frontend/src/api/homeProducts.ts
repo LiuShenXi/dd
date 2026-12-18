@@ -1,6 +1,6 @@
 /**
  * 首页车次卡片 API
- * 公开接口返回真实套餐的价格/额度；管理端接口只读写展示配置（状态、规则文案、关联套餐）。
+ * 公开接口返回真实套餐的价格/额度；管理端接口只读写展示配置（文案、状态、关联套餐）。
  */
 
 import { apiClient } from './client'
@@ -20,19 +20,56 @@ export interface HomeCarpoolTier {
   default_concurrency?: number
 }
 
-export interface HomeProducts {
+// 未配置的字段沿用本地化默认文案，显式的空字符串隐藏该项。
+export interface HomePageCopy {
+  title?: string
+  subtitle?: string
+  hero_title?: string
+  hero_subtitle?: string
+  get_started?: string
+  go_to_dashboard?: string
+  terminal_title?: string
+  terminal_command?: string
+  terminal_comment?: string
+  terminal_status?: string
+  terminal_response?: string
+  price_tbd?: string
+  tier_seats?: string
+  tier_price?: string
+  tier_quota?: string
+  seats?: string
+}
+
+export interface HomeProductCopy {
+  mark?: string
+  name?: string
+  tagline?: string
+  status_label?: string
+  price_unit?: string
+  highlight?: string
+  highlight_pending?: string
+  view_rules?: string
+}
+
+export interface HomeProductDisplay {
+  enabled: boolean
+  status: HomeProductStatus
+  rules: string[]
+  hide_rules?: boolean
+  copy?: HomeProductCopy
+}
+
+interface HomePageDisplay {
+  contact: string
+  hide_contact?: boolean
+  copy?: HomePageCopy
+}
+
+export interface HomeProducts extends HomePageDisplay {
   gemini_carpool?: HomeProducts['gpt_carpool']
   dual_carpool?: HomeProducts['gpt_carpool']
-  gpt_carpool: {
-    enabled: boolean
-    status: HomeProductStatus
-    rules: string[]
-    tiers: HomeCarpoolTier[]
-  }
-  claude_weekly: {
-    enabled: boolean
-    status: HomeProductStatus
-    rules: string[]
+  gpt_carpool: HomeProductDisplay & { tiers: HomeCarpoolTier[] }
+  claude_weekly: HomeProductDisplay & {
     plan_id: number
     plan_name: string
     price_cny: number | null
@@ -41,24 +78,13 @@ export interface HomeProducts {
     rate_multiplier: number | null
     duration_days: number
   }
-  contact: string
 }
 
-export interface HomeProductsSettings {
-  gemini_carpool: HomeProductsSettings['gpt_carpool']
-  dual_carpool: HomeProductsSettings['gpt_carpool']
-  gpt_carpool: {
-    enabled: boolean
-    status: HomeProductStatus
-    rules: string[]
-  }
-  claude_weekly: {
-    enabled: boolean
-    status: HomeProductStatus
-    plan_id: number
-    rules: string[]
-  }
-  contact: string
+export interface HomeProductsSettings extends HomePageDisplay {
+  gemini_carpool: HomeProductDisplay
+  dual_carpool: HomeProductDisplay
+  gpt_carpool: HomeProductDisplay
+  claude_weekly: HomeProductDisplay & { plan_id: number }
 }
 
 export async function getHomeProducts(): Promise<HomeProducts> {

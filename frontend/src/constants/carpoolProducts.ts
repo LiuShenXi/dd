@@ -1,6 +1,6 @@
 // 首页展示的拼车产品（车次）。价格与额度来自 /api/v1/home/products（真实套餐），
 // 这里只保留卡片的静态外观和默认规则文案；接口不可用时卡片显示「待定」。
-import type { HomeProducts, HomeProductStatus } from '@/api/homeProducts'
+import type { HomePageCopy, HomeProductCopy, HomeProducts, HomeProductStatus } from '@/api/homeProducts'
 
 export type CarpoolProductId = 'gpt-carpool' | 'gemini-carpool' | 'dual-carpool' | 'claude-weekly' | 'claude-monthly'
 
@@ -31,6 +31,9 @@ export interface CarpoolProduct {
   ruleKeys: string[]
   // 需要 ruleParams 插值的默认规则；参数缺失（接口未返回）时不展示
   paramRuleKeys?: string[]
+  pageCopy?: HomePageCopy
+  copy?: HomeProductCopy
+  hideRules?: boolean
   // 管理端配置的规则，非空时替代默认规则
   customRules?: string[]
   // 默认规则文案的插值参数
@@ -132,6 +135,9 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
     const maxQuota = tiers.reduce((max, tier) => Math.max(max, tier.weeklyQuotaUsd), 0)
     products.push({
       ...base,
+      pageCopy: data?.copy,
+      copy: card.copy,
+      hideRules: card.hide_rules,
       status: card.status,
       priceCny: tiers.length ? tiers[0].priceCny : null,
       tiers,
@@ -158,6 +164,9 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
     const priced = w.price_cny !== null && quota !== null && rate !== null
     products.push({
       ...weeklyBase,
+      pageCopy: data.copy,
+      copy: w.copy,
+      hideRules: w.hide_rules,
       status: w.status,
       priceCny: priced ? plain(w.price_cny as number) : null,
       highlight: priced ? { quota: plain(quota as number), rate } : undefined,
@@ -174,12 +183,26 @@ export function findCarpoolProduct(products: CarpoolProduct[], id: string): Carp
   return products.find((product) => product.id === id)
 }
 
+// 仅替换套餐变量。未关联套餐时跳过依赖缺失数据的整条文案，其他内容按纯文本展示。
+export function formatProductText(template: string, params: Record<string, string | number> = {}): string {
+  let missing = false
+  const text = template.replace(/\{(quota|days|cycle|boosts|percent|rate|n)\}/g, (_, key: string) => {
+    if (params[key] == null) missing = true
+    return String(params[key])
+  })
+  return missing ? '' : text.trim()
+}
+
 /** 卡片规则：优先使用管理端配置，否则使用默认文案；缺少数值参数的默认规则不展示。 */
 export function carpoolProductRules(
   product: CarpoolProduct,
   t: (key: string, params?: Record<string, string | number>) => string
 ): string[] {
-  if (product.customRules?.length) return product.customRules
+  if (product.hideRules) return []
+  if (product.customRules?.length) {
+    const params = { ...product.ruleParams, ...product.highlight }
+    return product.customRules.map((rule) => formatProductText(rule, params)).filter(Boolean)
+  }
   return product.ruleKeys
     .filter((key) => product.ruleParams || !product.paramRuleKeys?.includes(key))
     .map((key) => t(`home.products.${product.i18nKey}.rules.${key}`, product.ruleParams ?? {}))

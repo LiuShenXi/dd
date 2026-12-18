@@ -51,11 +51,12 @@ export default {
     },
     products: {
       title: '选择你的车次',
-      subtitle: '同时开通任意两订阅享 9 折优惠',
+      subtitle: '同时开通任意两订阅享 95 折优惠',
       status: {
         available: '在售',
         pilot: '试点中',
-        soon: '即将推出'
+        soon: '即将推出',
+        sold_out: '已售罄'
       },
       priceTbd: '待定',
       tierSeats: '车型',

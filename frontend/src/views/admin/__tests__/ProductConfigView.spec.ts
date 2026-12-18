@@ -236,6 +236,57 @@ describe('ProductConfigView', () => {
     )
   })
 
+  it('exposes editable defaults, saves only overrides and supports clearing and resetting fields', async () => {
+    homeProducts.updateHomeProductsSettings.mockImplementation(async (s) => s)
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const value = (id: string) => wrapper.get<HTMLInputElement>(`#pc-${id}`).element.value
+    const save = async () => {
+      await wrapper.get('[data-testid="pc-display-save"]').trigger('click')
+      await flushPromises()
+      return homeProducts.updateHomeProductsSettings.mock.lastCall?.[0]
+    }
+    expect(value('subtitle')).toContain('home.products.subtitle')
+    expect(value('gpt-rules')).toContain('home.products.gpt.rules.term')
+    expect(value('claude-rules')).toContain('home.products.claudeWeekly.rules.models')
+    expect(value('dual-name')).toContain('home.products.dual.name')
+    expect(value('gemini-status_label')).toContain('home.products.status.pilot')
+    await wrapper.get('#pc-gemini-status').setValue('sold_out')
+    expect(value('gemini-status_label')).toContain('home.products.status.sold_out')
+
+    await wrapper.get('#pc-subtitle').setValue('限时 95 折')
+    await wrapper.get('#pc-gpt-name').setValue('周末专车')
+    await wrapper.get('#pc-gemini-tagline').setValue('')
+    await wrapper.get('#pc-dual-rules').setValue('每 {cycle} 天补满\n共 {boosts} 次')
+    await wrapper.get('#pc-claude-rules').setValue('')
+    await wrapper.get('#pc-contact').setValue('')
+    const saved = await save()
+    expect(saved.copy).toEqual({ subtitle: '限时 95 折' })
+    expect(saved.gpt_carpool.copy).toEqual({ name: '周末专车' })
+    expect(saved.gemini_carpool.copy).toEqual({ tagline: '' })
+    expect(saved.dual_carpool.rules).toEqual(['每 {cycle} 天补满', '共 {boosts} 次'])
+    expect(saved.claude_weekly).toMatchObject({ hide_rules: true, rules: [] })
+    expect(saved.hide_contact).toBe(true)
+    expect(value('claude-rules')).toBe('')
+    expect(value('contact')).toBe('')
+
+    for (const id of ['subtitle', 'gpt-name', 'claude-rules', 'contact']) {
+      await wrapper.get(`[data-testid="pc-${id}-reset"]`).trigger('click')
+    }
+    const reset = await save()
+    expect(reset.copy).toEqual({})
+    expect(reset.gpt_carpool.copy).toEqual({})
+    expect(reset.gemini_carpool.copy).toEqual({ tagline: '' })
+    expect(reset.claude_weekly).toMatchObject({ hide_rules: false, rules: [] })
+    expect(reset.hide_contact).toBe(false)
+    expect(value('subtitle')).toContain('home.products.subtitle')
+    expect(value('claude-rules')).toContain('home.products.claudeWeekly.rules.models')
+    expect(value('contact')).toContain('home.products.contact')
+    expect(carpool.createPlanVersion).not.toHaveBeenCalled()
+    expect(payment.updatePlan).not.toHaveBeenCalled()
+    expect(groups.update).not.toHaveBeenCalled()
+  })
+
   it('saves display settings separately', async () => {
     homeProducts.updateHomeProductsSettings.mockImplementation(async (s) => s)
     const wrapper = mount(ProductConfigView, { global: { stubs } })

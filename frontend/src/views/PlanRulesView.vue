@@ -13,19 +13,19 @@
       </nav>
     </header>
 
-    <main class="mx-auto max-w-3xl px-6 py-12">
+    <main class="mx-auto max-w-3xl px-6 py-12 [overflow-wrap:anywhere]">
       <template v-if="product">
         <p class="mb-2 text-sm font-medium text-primary-600 dark:text-primary-400">
           {{ t('home.products.rulesDoc') }}
         </p>
-        <h1 class="mb-3 text-3xl font-bold">
-          {{ t(`home.products.${product.i18nKey}.name`) }}
+        <h1 v-if="name" class="mb-3 text-3xl font-bold">
+          {{ name }}
         </h1>
-        <p class="mb-10 text-gray-600 dark:text-dark-300">
-          {{ t(`home.products.${product.i18nKey}.tagline`) }}
+        <p v-if="tagline" class="mb-10 text-gray-600 dark:text-dark-300">
+          {{ tagline }}
         </p>
 
-        <section class="mb-8 rounded-2xl border border-gray-200/70 bg-white p-6 dark:border-dark-700 dark:bg-dark-800">
+        <section v-if="rules.length" class="mb-8 rounded-2xl border border-gray-200/70 bg-white p-6 dark:border-dark-700 dark:bg-dark-800">
           <h2 class="mb-4 text-lg font-semibold">{{ t('home.products.summary') }}</h2>
           <ul class="space-y-2.5">
             <li
@@ -70,5 +70,7 @@ const route = useRoute()
 
 const { products, loading } = useHomeProducts()
 const product = computed(() => findCarpoolProduct(products.value, String(route.params.productId || '')))
+const name = computed(() => product.value && (product.value.copy?.name ?? t(`home.products.${product.value.i18nKey}.name`)))
+const tagline = computed(() => product.value && (product.value.copy?.tagline ?? t(`home.products.${product.value.i18nKey}.tagline`)))
 const rules = computed(() => (product.value ? carpoolProductRules(product.value, t) : []))
 </script>

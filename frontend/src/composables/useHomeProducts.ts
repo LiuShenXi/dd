@@ -7,8 +7,8 @@ export function useHomeProducts() {
   const data = ref<HomeProducts | null>(null)
   const loading = ref(true)
 
-  const products = computed(() => buildCarpoolProducts(data.value))
-  const contact = computed(() => data.value?.contact?.trim() || '')
+  // 等到配置返回再展示，避免已隐藏的卡片和默认规则短暂出现。
+  const products = computed(() => loading.value && !data.value ? [] : buildCarpoolProducts(data.value))
 
   async function load() {
     loading.value = true
@@ -23,5 +23,5 @@ export function useHomeProducts() {
 
   onMounted(load)
 
-  return { products, contact, loading, reload: load }
+  return { products, data, loading, reload: load }
 }

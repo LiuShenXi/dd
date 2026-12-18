@@ -2,7 +2,6 @@ package admin
 
 import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
-	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -20,21 +19,18 @@ func (h *SettingHandler) GetHomeProductsSettings(c *gin.Context) {
 // UpdateHomeProductsSettings 更新首页车次卡片配置
 // PUT /api/v1/admin/settings/home-products
 func (h *SettingHandler) UpdateHomeProductsSettings(c *gin.Context) {
-	// An older admin UI may omit the Gemini or Dual section.
-	current, err := h.settingService.GetHomeProductsSettings(c.Request.Context())
+	// Overlay the request on the saved settings so older clients preserve
+	// omitted cards and copy. An explicitly supplied copy replaces that map.
+	req, err := h.settingService.GetHomeProductsSettings(c.Request.Context())
 	if response.ErrorFrom(c, err) {
 		return
 	}
-	req := service.HomeProductsSettings{
-		GeminiCarpool: current.GeminiCarpool,
-		DualCarpool:   current.DualCarpool,
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
+	if err := c.ShouldBindJSON(req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
 		return
 	}
 
-	if err := h.settingService.SetHomeProductsSettings(c.Request.Context(), &req); err != nil {
+	if err := h.settingService.SetHomeProductsSettings(c.Request.Context(), req); err != nil {
 		response.BadRequest(c, err.Error())
 		return
 	}

@@ -1,7 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
+import { getHomeProducts, type HomeProducts } from '@/api/homeProducts'
 import HomeView from '../HomeView.vue'
+
+vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn() }))
+
+const products: HomeProducts = {
+  contact: '',
+  gpt_carpool: { enabled: true, status: 'available', tiers: [], rules: [] },
+  claude_weekly: {
+    enabled: false, status: 'pilot', rules: [], plan_id: 0, plan_name: '',
+    price_cny: null, original_price: null, quota_usd: null, rate_multiplier: null, duration_days: 7
+  }
+}
 
 const { appStore, authStore } = vi.hoisted(() => ({
   appStore: {
@@ -73,8 +85,70 @@ describe('HomeView compact mode', () => {
     authStore.user = null
     authStore.checkAuth.mockClear()
     appStore.fetchPublicSettings.mockClear()
+    vi.mocked(getHomeProducts).mockResolvedValue(products)
     localStorage.clear()
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+  })
+
+  it('waits for product settings, then renders the configured homepage as plain text', async () => {
+    vi.mocked(getHomeProducts).mockResolvedValueOnce({
+      ...products,
+      copy: {
+        title: '本期车次', subtitle: '限时 95 折', hero_title: '周末专列', hero_subtitle: '',
+        get_started: '立即上车', terminal_response: '<b>ok</b>'
+      },
+      contact: '联系客服',
+      gpt_carpool: { ...products.gpt_carpool, copy: { name: '特别套餐', view_rules: '' } }
+    })
+    const wrapper = mountHome()
+    expect(wrapper.find('#plans').exists()).toBe(false)
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('周末专列')
+    expect(wrapper.text()).not.toContain('Test subtitle')
+    expect(wrapper.get('main a').text()).toContain('立即上车')
+    expect(wrapper.get('.code-response').text()).toBe('<b>ok</b>')
+    expect(wrapper.find('.code-response b').exists()).toBe(false)
+    const plans = wrapper.get('#plans')
+    expect(plans.get('h2').text()).toBe('本期车次')
+    expect(plans.text()).toContain('限时 95 折')
+    expect(plans.get('h3').text()).toBe('特别套餐')
+    expect(plans.text()).toContain('联系客服')
+    expect(plans.find('a').exists()).toBe(false)
+  })
+
+  it('lets empty fields remove the entire plan heading, contact and terminal', async () => {
+    authStore.isAuthenticated = true
+    vi.mocked(getHomeProducts).mockResolvedValueOnce({
+      ...products, contact: '旧联系方式', hide_contact: true,
+      copy: {
+        title: '', subtitle: '', terminal_title: '', terminal_command: '', terminal_comment: '',
+        terminal_response: '', terminal_status: '', go_to_dashboard: '我的控制台'
+      }
+    })
+    const wrapper = mountHome()
+    await flushPromises()
+    expect(wrapper.get('main a').text()).toContain('我的控制台')
+    expect(wrapper.find('.terminal-container').exists()).toBe(false)
+    const plans = wrapper.get('#plans')
+    expect(plans.attributes('aria-labelledby')).toBeUndefined()
+    expect(plans.find('#plans-title').exists()).toBe(false)
+    expect(plans.text()).not.toContain('home.products.subtitle')
+    expect(plans.text()).not.toContain('home.products.contact')
+    expect(plans.text()).not.toContain('旧联系方式')
+  })
+
+  it('keeps localized defaults for legacy settings but omits promotions and contact if loading fails', async () => {
+    const legacy = mountHome()
+    await flushPromises()
+    expect(legacy.get('#plans').text()).toContain('home.products.subtitle')
+    expect(legacy.get('#plans').text()).toContain('home.products.contact')
+    vi.mocked(getHomeProducts).mockRejectedValueOnce(new Error('offline'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failed = mountHome()
+    await flushPromises()
+    warn.mockRestore()
+    expect(failed.get('#plans').text()).not.toContain('home.products.subtitle')
+    expect(failed.get('#plans').text()).not.toContain('home.products.contact')
   })
 
   it('renders custom HTML ahead of compact mode', () => {

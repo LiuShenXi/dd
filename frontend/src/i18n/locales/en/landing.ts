@@ -51,11 +51,12 @@ export default {
     },
     products: {
       title: 'Pick your train',
-      subtitle: '10% off when subscribing to any two plans together',
+      subtitle: '5% off when subscribing to any two plans together',
       status: {
         available: 'Available',
         pilot: 'Pilot',
-        soon: 'Coming soon'
+        soon: 'Coming soon',
+        sold_out: 'Sold out'
       },
       priceTbd: 'TBD',
       tierSeats: 'Plan',

@@ -48,6 +48,38 @@ func (r *homeProductsSettingRepo) GetValue(_ context.Context, key string) (strin
 	return value, nil
 }
 
+func TestGetHomeProductsReturnsConfiguredCopy(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &homeProductsSettingRepo{values: map[string]string{
+		service.SettingKeyHomeProductsSettings: `{
+			"copy":{"subtitle":"  任意两订阅享 95 折  ","title":""},
+			"hide_contact":true,
+			"gpt_carpool":{"copy":{"highlight":"最高 ${quota}"},"hide_rules":true},
+			"gemini_carpool":{"copy":{"status_label":"内测"}},
+			"dual_carpool":{"copy":{"tagline":""}},
+			"claude_weekly":{"copy":{"view_rules":"了解周票"},"hide_rules":true}
+		}`,
+	}}
+	h := NewHomeProductsHandler(service.NewSettingService(repo, nil), service.NewCarpoolService(&homeProductsCarpoolRepo{}), nil)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/home/products", nil)
+	h.GetHomeProducts(c)
+	require.Equal(t, http.StatusOK, w.Code)
+	var body struct {
+		Data service.HomeProductsSettings `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+	require.Equal(t, service.HomeProductCopy{"subtitle": "任意两订阅享 95 折", "title": ""}, body.Data.Copy)
+	require.True(t, body.Data.HideContact)
+	require.Equal(t, "最高 ${quota}", body.Data.GPTCarpool.Copy["highlight"])
+	require.True(t, body.Data.GPTCarpool.HideRules)
+	require.Equal(t, "内测", body.Data.GeminiCarpool.Copy["status_label"])
+	require.Equal(t, service.HomeProductCopy{"tagline": ""}, body.Data.DualCarpool.Copy)
+	require.Equal(t, "了解周票", body.Data.ClaudeWeekly.Copy["view_rules"])
+	require.True(t, body.Data.ClaudeWeekly.HideRules)
+}
+
 func TestGetHomeProductsReadsRealPlans(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := sql.Open("sqlite", "file:home_products_handler?mode=memory&cache=shared")

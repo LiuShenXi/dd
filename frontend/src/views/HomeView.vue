@@ -203,32 +203,31 @@
     <main class="relative z-10 flex-1 px-6 py-16">
       <div class="mx-auto max-w-6xl">
         <!-- Hero Section - Left/Right Layout -->
-        <div class="mb-12 flex flex-col items-center justify-between gap-12 lg:flex-row lg:gap-16">
+        <div v-if="showHero || showTerminal" class="mb-12 flex flex-col items-center justify-between gap-12 lg:flex-row lg:gap-16">
           <!-- Left: Text Content -->
-          <div class="flex-1 text-center lg:text-left">
+          <div v-if="showHero" class="min-w-0 max-w-full flex-1 text-center [overflow-wrap:anywhere] lg:text-left">
             <h1
-              class="mb-4 text-4xl font-bold text-gray-900 dark:text-white md:text-5xl lg:text-6xl"
+              v-if="copy.hero_title"
+              class="text-4xl font-bold text-gray-900 dark:text-white md:text-5xl lg:text-6xl"
             >
-              {{ siteName }}
+              {{ copy.hero_title }}
             </h1>
-            <p class="mb-8 text-lg text-gray-600 dark:text-dark-300 md:text-xl">
-              {{ siteSubtitle }}
+            <p v-if="copy.hero_subtitle" class="text-lg text-gray-600 dark:text-dark-300 md:text-xl" :class="{ 'mt-4': copy.hero_title }">
+              {{ copy.hero_subtitle }}
             </p>
-
-            <!-- CTA Button -->
-            <div>
+            <div v-if="heroButton" :class="{ 'mt-8': copy.hero_title || copy.hero_subtitle }">
               <router-link
                 :to="isAuthenticated ? dashboardPath : '/login'"
-                class="btn btn-primary px-8 py-3 text-base shadow-lg shadow-primary-500/30"
+                class="btn btn-primary max-w-full whitespace-normal px-8 py-3 text-base shadow-lg shadow-primary-500/30"
               >
-                {{ isAuthenticated ? t('home.goToDashboard') : t('home.getStarted') }}
-                <Icon name="arrowRight" size="md" class="ml-2" :stroke-width="2" />
+                {{ heroButton }}
+                <Icon name="arrowRight" size="md" class="ml-2 shrink-0" :stroke-width="2" />
               </router-link>
             </div>
           </div>
 
           <!-- Right: Terminal Animation -->
-          <div class="flex flex-1 justify-center lg:justify-end">
+          <div v-if="showTerminal" class="flex w-full min-w-0 flex-1 justify-center" :class="{ 'lg:justify-end': showHero }">
             <div class="terminal-container">
               <div class="terminal-window">
                 <!-- Window header -->
@@ -238,22 +237,25 @@
                     <span class="btn-minimize"></span>
                     <span class="btn-maximize"></span>
                   </div>
-                  <span class="terminal-title">terminal</span>
+                  <span v-if="copy.terminal_title" class="terminal-title">{{ copy.terminal_title }}</span>
                 </div>
                 <!-- Terminal content -->
                 <div class="terminal-body">
-                  <div class="code-line line-1">
+                  <div v-if="copy.terminal_command" class="code-line line-1">
                     <span class="code-prompt">$</span>
-                    <span class="code-cmd">curl</span>
-                    <span class="code-flag">-X POST</span>
-                    <span class="code-url">/v1/messages</span>
+                    <template v-if="copy.terminal_command === defaults.terminal_command">
+                      <span class="code-cmd">curl</span>
+                      <span class="code-flag">-X POST</span>
+                      <span class="code-url">/v1/messages</span>
+                    </template>
+                    <span v-else class="code-cmd">{{ copy.terminal_command }}</span>
                   </div>
-                  <div class="code-line line-2">
-                    <span class="code-comment"># Routing to upstream...</span>
+                  <div v-if="copy.terminal_comment" class="code-line line-2">
+                    <span class="code-comment">{{ copy.terminal_comment }}</span>
                   </div>
-                  <div class="code-line line-3">
-                    <span class="code-success">200 OK</span>
-                    <span class="code-response">{ "content": "Hello!" }</span>
+                  <div v-if="copy.terminal_status || copy.terminal_response" class="code-line line-3">
+                    <span v-if="copy.terminal_status" class="code-success">{{ copy.terminal_status }}</span>
+                    <span v-if="copy.terminal_response" class="code-response">{{ copy.terminal_response }}</span>
                   </div>
                   <div class="code-line line-4">
                     <span class="code-prompt">$</span>
@@ -266,14 +268,14 @@
         </div>
       </div>
 
-      <div class="mx-auto max-w-[96rem]">
-        <section id="plans" aria-labelledby="plans-title" class="mb-16">
-          <div class="mb-10 text-center">
-            <h2 id="plans-title" class="mb-3 text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">
-              {{ t('home.products.title') }}
+      <div v-if="carpoolProducts.length" class="mx-auto max-w-[96rem]">
+        <section id="plans" :aria-labelledby="copy.title ? 'plans-title' : undefined" class="mb-16">
+          <div v-if="copy.title || promotion" class="mb-10 space-y-3 text-center [overflow-wrap:anywhere]">
+            <h2 v-if="copy.title" id="plans-title" class="text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">
+              {{ copy.title }}
             </h2>
-            <p class="text-sm text-gray-600 dark:text-dark-400 md:text-base">
-              {{ t('home.products.subtitle') }}
+            <p v-if="promotion" class="text-sm text-gray-600 dark:text-dark-400 md:text-base">
+              {{ promotion }}
             </p>
           </div>
 
@@ -288,8 +290,8 @@
             />
           </div>
 
-          <p class="mt-8 text-center text-sm text-gray-500 dark:text-dark-400">
-            {{ carpoolContactText || t('home.products.contact', DEFAULT_CARPOOL_CONTACT) }}
+          <p v-if="contact" class="mt-8 text-center text-sm text-gray-500 [overflow-wrap:anywhere] dark:text-dark-400">
+            {{ contact }}
           </p>
         </section>
       </div>
@@ -334,10 +336,9 @@ import { useAuthStore, useAppStore } from '@/stores'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'
-import { resolveSiteName, resolveSiteSubtitle } from '@/utils/branding'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import CarpoolProductCard from '@/components/home/CarpoolProductCard.vue'
-import { DEFAULT_CARPOOL_CONTACT } from '@/constants/carpoolProducts'
+import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import { useHomeProducts } from '@/composables/useHomeProducts'
 
 const { t } = useI18n()
@@ -346,17 +347,10 @@ const authStore = useAuthStore()
 const appStore = useAppStore()
 
 // Site settings - directly from appStore (already initialized from injected config)
-const siteName = computed(() => resolveSiteName(
-  appStore.cachedPublicSettings?.site_name || appStore.siteName,
-  'en',
-  t('common.siteName'),
-))
+const defaults = useHomeCopyDefaults()
+const siteName = computed(() => defaults.value.hero_title)
+const siteSubtitle = computed(() => defaults.value.hero_subtitle)
 const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_logo || appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
-const siteSubtitle = computed(() => resolveSiteSubtitle(
-  appStore.cachedPublicSettings?.site_subtitle,
-  'en',
-  t('common.siteSubtitle'),
-))
 const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''))
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
@@ -394,7 +388,20 @@ const userInitial = computed(() => {
 // Current year for footer
 const currentYear = computed(() => new Date().getFullYear())
 
-const { products: carpoolProducts, contact: carpoolContactText } = useHomeProducts()
+const { products: carpoolProducts, data } = useHomeProducts()
+const copy = computed(() => ({ ...defaults.value, ...data.value?.copy }))
+const heroButton = computed(() => isAuthenticated.value ? copy.value.go_to_dashboard : copy.value.get_started)
+const showHero = computed(() => copy.value.hero_title || copy.value.hero_subtitle || heroButton.value)
+const showTerminal = computed(() => {
+  const { terminal_title, terminal_command, terminal_comment, terminal_status, terminal_response } = copy.value
+  return terminal_title || terminal_command || terminal_comment || terminal_status || terminal_response
+})
+// 接口失败时保留待定卡片，但不发布可能已撤下的优惠或联系方式。
+const promotion = computed(() => data.value ? copy.value.subtitle : '')
+const contact = computed(() => {
+  if (!data.value || data.value.hide_contact) return ''
+  return data.value.contact?.trim() || defaults.value.contact
+})
 
 // Toggle theme
 function toggleTheme() {
@@ -433,11 +440,12 @@ onMounted(() => {
 .terminal-container {
   position: relative;
   display: inline-block;
+  width: min(100%, 420px);
+  overflow-wrap: anywhere;
 }
 
 /* Terminal Window */
 .terminal-window {
-  width: 420px;
   background: linear-gradient(145deg, #1e293b 0%, #0f172a 100%);
   border-radius: 14px;
   box-shadow:

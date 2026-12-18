@@ -45,18 +45,13 @@ type homeCarpoolTier struct {
 }
 
 type homeGPTCarpool struct {
-	Enabled bool              `json:"enabled"`
-	Status  string            `json:"status"`
-	Rules   []string          `json:"rules"`
-	Tiers   []homeCarpoolTier `json:"tiers"`
+	service.HomeProductGPTCarpool
+	Tiers []homeCarpoolTier `json:"tiers"`
 }
 
 // homeClaudeWeekly 价格/额度为 nil 表示未关联有效套餐，前端显示「待定」。
 type homeClaudeWeekly struct {
-	Enabled        bool     `json:"enabled"`
-	Status         string   `json:"status"`
-	Rules          []string `json:"rules"`
-	PlanID         int64    `json:"plan_id"`
+	service.HomeProductClaudeWeekly
 	PlanName       string   `json:"plan_name"`
 	PriceCNY       *float64 `json:"price_cny"`
 	OriginalPrice  *float64 `json:"original_price"`
@@ -66,11 +61,13 @@ type homeClaudeWeekly struct {
 }
 
 type homeProductsResponse struct {
-	GeminiCarpool homeGPTCarpool   `json:"gemini_carpool"`
-	GPTCarpool    homeGPTCarpool   `json:"gpt_carpool"`
-	DualCarpool   homeGPTCarpool   `json:"dual_carpool"`
-	ClaudeWeekly  homeClaudeWeekly `json:"claude_weekly"`
-	Contact       string           `json:"contact"`
+	Copy          service.HomeProductCopy `json:"copy,omitempty"`
+	GeminiCarpool homeGPTCarpool          `json:"gemini_carpool"`
+	GPTCarpool    homeGPTCarpool          `json:"gpt_carpool"`
+	DualCarpool   homeGPTCarpool          `json:"dual_carpool"`
+	ClaudeWeekly  homeClaudeWeekly        `json:"claude_weekly"`
+	Contact       string                  `json:"contact"`
+	HideContact   bool                    `json:"hide_contact"`
 }
 
 // GetHomeProducts 返回首页车次卡片数据。
@@ -95,11 +92,13 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 		return
 	}
 	response.Success(c, homeProductsResponse{
+		Copy:          settings.Copy,
 		GPTCarpool:    homeCarpoolCard(domain.CarpoolGlobalScopeID, settings.GPTCarpool, plans),
 		GeminiCarpool: homeCarpoolCard(domain.CarpoolGeminiScopeID, settings.GeminiCarpool, gemini),
 		DualCarpool:   homeCarpoolCard(domain.CarpoolDualScopeID, settings.DualCarpool, dual),
 		ClaudeWeekly:  h.claudeWeekly(ctx, settings.ClaudeWeekly),
 		Contact:       settings.Contact,
+		HideContact:   settings.HideContact,
 	})
 }
 
@@ -127,12 +126,12 @@ func homeCarpoolCard(scopeID int64, cfg service.HomeProductGPTCarpool, plans []d
 		})
 	}
 
-	return homeGPTCarpool{Enabled: cfg.Enabled, Status: cfg.Status, Rules: cfg.Rules, Tiers: tiers}
+	return homeGPTCarpool{HomeProductGPTCarpool: cfg, Tiers: tiers}
 }
 
 // claudeWeekly 读取关联的 Claude 周卡套餐；套餐缺失或不是 term 周卡时只返回展示配置。
 func (h *HomeProductsHandler) claudeWeekly(ctx context.Context, cfg service.HomeProductClaudeWeekly) homeClaudeWeekly {
-	out := homeClaudeWeekly{Enabled: cfg.Enabled, Status: cfg.Status, Rules: cfg.Rules, PlanID: cfg.PlanID}
+	out := homeClaudeWeekly{HomeProductClaudeWeekly: cfg}
 	if cfg.PlanID <= 0 || h.paymentConfigService == nil {
 		return out
 	}

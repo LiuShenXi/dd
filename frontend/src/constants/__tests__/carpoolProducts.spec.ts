@@ -110,8 +110,8 @@ describe('buildCarpoolProducts', () => {
     expect('independent' in zhLanding.home.products.gemini.rules).toBe(false)
     expect(zhLanding.home.products.gemini.rules.agyOnly).toBe('只能在 AGY CLI 中使用')
     expect(enLanding.home.products.gemini.rules.agyOnly).toBe('Available only in AGY CLI')
-    expect(zhLanding.home.products.subtitle).toBe('同时开通任意两订阅享 9 折优惠')
-    expect(enLanding.home.products.subtitle).toBe('10% off when subscribing to any two plans together')
+    expect(zhLanding.home.products.subtitle).toBe('同时开通任意两订阅享 95 折优惠')
+    expect(enLanding.home.products.subtitle).toBe('5% off when subscribing to any two plans together')
 
     expect(products[2]).toMatchObject({
       id: 'dual-carpool',
@@ -137,6 +137,23 @@ describe('buildCarpoolProducts', () => {
     expect(
       buildCarpoolProducts({ ...data, gemini_carpool: { ...gemini, enabled: false }, dual_carpool: { ...dual, enabled: false } })
     ).toHaveLength(2)
+  })
+
+  it('keeps edited rule templates dynamic and skips only lines with unavailable plan data', () => {
+    const data = payload()
+    data.gpt_carpool.rules = [
+      '{days} 天内每 {cycle} 天补满',
+      '{boosts} 次加油，每次 {percent}%',
+      '每周最高 ${quota}，补满后仍为 ${quota}',
+      '不结转'
+    ]
+    expect(carpoolProductRules(buildCarpoolProducts(data)[0], t)).toEqual([
+      '28 天内每 7 天补满', '2 次加油，每次 10%', '每周最高 $1000，补满后仍为 $1000', '不结转'
+    ])
+    data.gpt_carpool.tiers = []
+    expect(carpoolProductRules(buildCarpoolProducts(data)[0], t)).toEqual(['不结转'])
+    data.gpt_carpool.hide_rules = true
+    expect(carpoolProductRules(buildCarpoolProducts(data)[0], t)).toEqual([])
   })
 
   it('prefers admin-configured rules over defaults', () => {

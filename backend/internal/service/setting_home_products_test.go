@@ -50,15 +50,52 @@ func TestHomeProductsSettingsRoundTrip(t *testing.T) {
 	require.Equal(t, []string{"双边每周补满"}, out2.DualCarpool.Rules)
 }
 
+func TestHomeProductsSettingsCopyRoundTrip(t *testing.T) {
+	svc := NewSettingService(&panelRateLimitSettingRepo{}, nil)
+	in := DefaultHomeProductsSettings()
+	in.Copy = HomeProductCopy{"subtitle": "  任意两订阅享 95 折  ", "title": "  ", "terminal_response": strings.Repeat("好", homeProductCopyMaxRunes)}
+	in.HideContact = true
+	in.GPTCarpool.Copy = HomeProductCopy{"highlight": "  最高 ${quota}  "}
+	in.GeminiCarpool.Copy = HomeProductCopy{"tagline": ""}
+	in.DualCarpool.Copy = HomeProductCopy{"view_rules": " 双拼说明 "}
+	in.DualCarpool.HideRules = true
+	in.ClaudeWeekly.Copy = HomeProductCopy{"name": " 周票 "}
+	in.ClaudeWeekly.HideRules = true
+	require.NoError(t, svc.SetHomeProductsSettings(context.Background(), in))
+
+	out, err := svc.GetHomeProductsSettings(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, "任意两订阅享 95 折", out.Copy["subtitle"])
+	require.Contains(t, out.Copy, "title")
+	require.Empty(t, out.Copy["title"])
+	require.NotContains(t, out.Copy, "hero_title")
+	require.Equal(t, strings.Repeat("好", homeProductCopyMaxRunes), out.Copy["terminal_response"])
+	require.True(t, out.HideContact)
+	require.Equal(t, HomeProductCopy{"highlight": "最高 ${quota}"}, out.GPTCarpool.Copy)
+	require.Equal(t, HomeProductCopy{"tagline": ""}, out.GeminiCarpool.Copy)
+	require.Equal(t, HomeProductCopy{"view_rules": "双拼说明"}, out.DualCarpool.Copy)
+	require.True(t, out.DualCarpool.HideRules)
+	require.Equal(t, HomeProductCopy{"name": "周票"}, out.ClaudeWeekly.Copy)
+	require.True(t, out.ClaudeWeekly.HideRules)
+}
+
 func TestHomeProductsSettingsRejectsInvalid(t *testing.T) {
 	svc := NewSettingService(&panelRateLimitSettingRepo{}, nil)
 	valid := func() *HomeProductsSettings { return DefaultHomeProductsSettings() }
 
 	cases := map[string]func(*HomeProductsSettings){
-		"status":      func(s *HomeProductsSettings) { s.GPTCarpool.Status = "free" },
-		"dual status": func(s *HomeProductsSettings) { s.DualCarpool.Status = "invalid" },
-		"plan id":     func(s *HomeProductsSettings) { s.ClaudeWeekly.PlanID = -1 },
-		"contact":     func(s *HomeProductsSettings) { s.Contact = strings.Repeat("长", homeProductContactMax+1) },
+		"status":             func(s *HomeProductsSettings) { s.GPTCarpool.Status = "free" },
+		"dual status":        func(s *HomeProductsSettings) { s.DualCarpool.Status = "invalid" },
+		"plan id":            func(s *HomeProductsSettings) { s.ClaudeWeekly.PlanID = -1 },
+		"contact":            func(s *HomeProductsSettings) { s.Contact = strings.Repeat("长", homeProductContactMax+1) },
+		"unknown page field": func(s *HomeProductsSettings) { s.Copy = HomeProductCopy{"name": "x"} },
+		"unknown card field": func(s *HomeProductsSettings) { s.GPTCarpool.Copy = HomeProductCopy{"price_cny": "0"} },
+		"page copy length": func(s *HomeProductsSettings) {
+			s.Copy = HomeProductCopy{"subtitle": strings.Repeat("长", homeProductCopyMaxRunes+1)}
+		},
+		"card copy length": func(s *HomeProductsSettings) {
+			s.ClaudeWeekly.Copy = HomeProductCopy{"name": strings.Repeat("长", homeProductCopyMaxRunes+1)}
+		},
 		"rule len": func(s *HomeProductsSettings) {
 			s.ClaudeWeekly.Rules = []string{strings.Repeat("长", homeProductRuleMaxRunes+1)}
 		},
