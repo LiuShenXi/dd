@@ -256,3 +256,42 @@ func TestClassifyNonStreamUnbilled(t *testing.T) {
 		})
 	}
 }
+
+func TestAcquireGatewayUserSlotWithWait_HoldsReleaseDuringNonStreamDrain(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		group *service.Group
+	}{
+		{"legacy", &service.Group{ID: 7, Platform: service.PlatformAnthropic}},
+		{"carpool fallback", &service.Group{ID: 9, Platform: service.PlatformOpenAI, SubscriptionType: service.SubscriptionTypeCarpool}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			h := newDrainTestHandler(1800)
+			cache := &helperConcurrencyCacheStub{userSeq: []bool{true}}
+			h.concurrencyHelper = NewConcurrencyHelper(service.NewConcurrencyService(cache), SSEPingFormatNone, 0)
+			key := &service.APIKey{ID: 99, UserID: 42, Group: test.group}
+			c, cancelClient := newDrainTestContext(t)
+			defer cancelClient()
+
+			slotCtx, tracker, cleanup := h.prepareNonStreamDisconnectDrain(c, zap.NewNop(), false)
+			defer cleanup()
+			release, err := h.acquireGatewayUserSlotWithWait(c, key, key.UserID, 5, false, new(bool))
+			require.NoError(t, err)
+			release = wrapReleaseOnDone(slotCtx, release)
+			defer release()
+
+			releases := func() int {
+				cache.mu.Lock()
+				defer cache.mu.Unlock()
+				return cache.userReleaseCalls
+			}
+			require.Equal(t, 1, cache.userAcquireCalls)
+			cancelClient()
+			waitDisconnected(t, tracker)
+			require.Never(t, func() bool { return releases() != 0 }, 50*time.Millisecond, 5*time.Millisecond)
+			release()
+			release()
+			require.Equal(t, 1, releases())
+		})
+	}
+}

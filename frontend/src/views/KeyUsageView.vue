@@ -542,6 +542,7 @@ const RING_GRADIENTS = [
   { from: '#F59E0B', to: '#FCD34D' },
 ]
 
+let unmounted = false
 const ringAnimated = ref(false)
 const displayPcts = ref<number[]>([])
 
@@ -981,6 +982,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  unmounted = true
   if (resetTimer) clearInterval(resetTimer)
 })
 </script>

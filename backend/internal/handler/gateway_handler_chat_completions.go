@@ -148,7 +148,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		h.handleConcurrencyError(c, err, "user", streamStarted)
 		return
 	}
-	userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
+	if nonStreamDrain != nil {
+		userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
+	}
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
@@ -404,9 +406,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				reqLog.Warn("gateway.cc.bind_sticky_session_after_profit_admission_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 			}
 		}
-		if claudeTermGatewayKey(apiKey) {
-			accountReleaseFunc = forwardCompletionRelease(accountReleaseFunc)
-		} else {
+		if !claudeTermGatewayKey(apiKey) {
 			accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 		}
 

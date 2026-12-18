@@ -272,7 +272,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	}
 	// Keep the selected carpool/term admission path, but hold the lease after
 	// client disconnect while a non-stream request is draining upstream.
-	userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
+	if nonStreamDrain != nil {
+		userReleaseFunc = wrapReleaseOnDone(slotCtx, userReleaseFunc)
+	}
 	if userReleaseFunc != nil {
 		defer userReleaseFunc()
 	}
@@ -1049,9 +1051,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			// 账号槽位/等待计数需要在超时或断开时安全回收
-			if claudeTermGatewayKey(apiKey) {
-				accountReleaseFunc = forwardCompletionRelease(accountReleaseFunc)
-			} else {
+			if !claudeTermGatewayKey(apiKey) {
 				accountReleaseFunc = wrapReleaseOnDone(slotCtx, accountReleaseFunc)
 			}
 
