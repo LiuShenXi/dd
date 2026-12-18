@@ -37,6 +37,7 @@ export interface HomePageCopy {
   tier_seats?: string
   tier_price?: string
   tier_quota?: string
+  tier_concurrency?: string
   seats?: string
 }
 

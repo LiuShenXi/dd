@@ -64,6 +64,7 @@ export default {
       tier_seats: 'Plan heading',
       tier_price: 'Price heading',
       tier_quota: 'Quota heading',
+      tier_concurrency: 'Concurrency heading',
       seats: 'Seat label (use {n} for seat count)',
       mark: 'Icon text',
       name: 'Card title',

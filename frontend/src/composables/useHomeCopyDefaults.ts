@@ -26,6 +26,7 @@ export function useHomeCopyDefaults() {
     tier_seats: t('home.products.tierSeats'),
     tier_price: t('home.products.tierPrice'),
     tier_quota: t('home.products.tierQuota'),
+    tier_concurrency: t('home.products.tierConcurrency'),
     seats: t('home.products.seats', { n: '{n}' })
   }))
 }

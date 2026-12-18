@@ -62,6 +62,7 @@ export default {
       tierSeats: 'Plan',
       tierPrice: 'Price',
       tierQuota: 'Weekly quota',
+      tierConcurrency: 'Parallel tasks',
       seats: '{n}-seat',
       viewRules: 'View detailed rules',
       contact: 'To sign up, add the conductor on WeChat {wechat} or QQ {qq}',
@@ -117,7 +118,7 @@ export default {
       dual: {
         mark: 'G+✦',
         name: 'GPT + Gemini Dual Carpool',
-        tagline: 'GPT + Gemini combined with a shared dual concurrency pool',
+        tagline: 'Split concurrent tasks between GPT and Gemini or run them all on either model.',
         priceUnit: 'from / 28 days',
         highlight: 'Up to GPT ${quota} + Gemini ${quota} / week',
         highlightPending: 'Loading prices',

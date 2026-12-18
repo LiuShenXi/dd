@@ -103,7 +103,7 @@ const defaults = useHomeCopyDefaults()
 const statuses = ['available', 'pilot', 'soon', 'sold_out']
 const mainFields = ['title', 'subtitle'] as const
 const groups = [
-  { key: 'tableCopy', fields: ['tier_seats', 'tier_price', 'tier_quota', 'seats', 'price_tbd'] },
+  { key: 'tableCopy', fields: ['tier_seats', 'tier_price', 'tier_quota', 'tier_concurrency', 'seats', 'price_tbd'] },
   { key: 'heroCopy', fields: ['hero_title', 'hero_subtitle', 'get_started', 'go_to_dashboard'] },
   { key: 'terminalCopy', fields: ['terminal_title', 'terminal_command', 'terminal_comment', 'terminal_status', 'terminal_response'] }
 ] as const

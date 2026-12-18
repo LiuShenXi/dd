@@ -254,6 +254,7 @@ describe('ProductConfigView', () => {
     await wrapper.get('#pc-gemini-status').setValue('sold_out')
     expect(value('gemini-status_label')).toContain('home.products.status.sold_out')
 
+    await wrapper.get('#pc-tier_concurrency').setValue('并行数')
     await wrapper.get('#pc-subtitle').setValue('限时 95 折')
     await wrapper.get('#pc-gpt-name').setValue('周末专车')
     await wrapper.get('#pc-gemini-tagline').setValue('')
@@ -261,7 +262,7 @@ describe('ProductConfigView', () => {
     await wrapper.get('#pc-claude-rules').setValue('')
     await wrapper.get('#pc-contact').setValue('')
     const saved = await save()
-    expect(saved.copy).toEqual({ subtitle: '限时 95 折' })
+    expect(saved.copy).toEqual({ subtitle: '限时 95 折', tier_concurrency: '并行数' })
     expect(saved.gpt_carpool.copy).toEqual({ name: '周末专车' })
     expect(saved.gemini_carpool.copy).toEqual({ tagline: '' })
     expect(saved.dual_carpool.rules).toEqual(['每 {cycle} 天补满', '共 {boosts} 次'])
@@ -270,7 +271,7 @@ describe('ProductConfigView', () => {
     expect(value('claude-rules')).toBe('')
     expect(value('contact')).toBe('')
 
-    for (const id of ['subtitle', 'gpt-name', 'claude-rules', 'contact']) {
+    for (const id of ['subtitle', 'tier_concurrency', 'gpt-name', 'claude-rules', 'contact']) {
       await wrapper.get(`[data-testid="pc-${id}-reset"]`).trigger('click')
     }
     const reset = await save()

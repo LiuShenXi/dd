@@ -53,7 +53,7 @@ func TestHomeProductsSettingsRoundTrip(t *testing.T) {
 func TestHomeProductsSettingsCopyRoundTrip(t *testing.T) {
 	svc := NewSettingService(&panelRateLimitSettingRepo{}, nil)
 	in := DefaultHomeProductsSettings()
-	in.Copy = HomeProductCopy{"subtitle": "  任意两订阅享 95 折  ", "title": "  ", "terminal_response": strings.Repeat("好", homeProductCopyMaxRunes)}
+	in.Copy = HomeProductCopy{"tier_concurrency": " 并发数 ", "subtitle": "  任意两订阅享 95 折  ", "title": "  ", "terminal_response": strings.Repeat("好", homeProductCopyMaxRunes)}
 	in.HideContact = true
 	in.GPTCarpool.Copy = HomeProductCopy{"highlight": "  最高 ${quota}  "}
 	in.GeminiCarpool.Copy = HomeProductCopy{"tagline": ""}
@@ -66,6 +66,7 @@ func TestHomeProductsSettingsCopyRoundTrip(t *testing.T) {
 	out, err := svc.GetHomeProductsSettings(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "任意两订阅享 95 折", out.Copy["subtitle"])
+	require.Equal(t, "并发数", out.Copy["tier_concurrency"])
 	require.Contains(t, out.Copy, "title")
 	require.Empty(t, out.Copy["title"])
 	require.NotContains(t, out.Copy, "hero_title")

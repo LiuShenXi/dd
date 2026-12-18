@@ -64,6 +64,7 @@ export default {
       tier_seats: '车型列标题',
       tier_price: '价格列标题',
       tier_quota: '额度列标题',
+      tier_concurrency: '并发列标题',
       seats: '车型格式（使用 {n} 表示人数）',
       mark: '图标文字',
       name: '卡片标题',

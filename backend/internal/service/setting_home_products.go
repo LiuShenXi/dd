@@ -86,7 +86,7 @@ const (
 var homePageCopyKeys = []string{
 	"hero_title", "hero_subtitle", "get_started", "go_to_dashboard",
 	"terminal_title", "terminal_command", "terminal_comment", "terminal_status", "terminal_response",
-	"title", "subtitle", "price_tbd", "tier_seats", "tier_price", "tier_quota", "seats",
+	"title", "subtitle", "price_tbd", "tier_seats", "tier_price", "tier_quota", "tier_concurrency", "seats",
 }
 
 var homeCardCopyKeys = []string{

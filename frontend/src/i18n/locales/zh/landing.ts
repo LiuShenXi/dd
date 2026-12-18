@@ -62,6 +62,7 @@ export default {
       tierSeats: '车型',
       tierPrice: '价格',
       tierQuota: '每周额度',
+      tierConcurrency: '并发数',
       seats: '{n} 人车',
       viewRules: '查看详细规则',
       contact: '开通请加列车长微信 {wechat} 或 QQ {qq}',
@@ -117,7 +118,7 @@ export default {
       dual: {
         mark: '双',
         name: 'GPT + Gemini 双拼',
-        tagline: 'GPT + Gemini 双边同开，共享双拼并发池',
+        tagline: '两边共享并发，可全部用于任一模型',
         priceUnit: '起 / 28 天',
         highlight: '每周最高 GPT ${quota} + Gemini ${quota}',
         highlightPending: '价格加载中',
