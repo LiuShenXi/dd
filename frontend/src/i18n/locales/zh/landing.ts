@@ -118,7 +118,7 @@ export default {
       dual: {
         mark: '双',
         name: 'GPT + Gemini 双拼',
-        tagline: '两边共享并发，可全部用于任一模型',
+        tagline: 'GPT 与 Gemini 并发独立，互不占用',
         priceUnit: '起 / 28 天',
         highlight: '每周最高 GPT ${quota} + Gemini ${quota}',
         highlightPending: '价格加载中',

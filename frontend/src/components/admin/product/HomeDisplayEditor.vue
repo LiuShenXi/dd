@@ -18,53 +18,61 @@
         />
       </div>
 
-      <details
-        v-for="card in cards" :key="card.id"
-        class="group border-t border-gray-100 dark:border-dark-700"
-        :data-testid="`pc-${card.id}-editor`"
-      >
-        <summary class="flex cursor-pointer list-none items-center gap-3 py-3.5 text-sm font-semibold text-gray-900 dark:text-white">
-          <Icon name="chevronRight" size="sm" class="shrink-0 transition-transform group-open:rotate-90" />
-          {{ card.defaults.name }}
-          <span class="ml-auto text-xs font-normal text-gray-500 dark:text-dark-400">
-            {{ card.config.enabled ? t('admin.productConfig.cardCopy') : t('admin.productConfig.hiddenCard') }}
-          </span>
-        </summary>
-        <div class="grid gap-4 pb-5 sm:grid-cols-2">
-          <div class="flex items-center gap-5 sm:col-span-2">
-            <ToggleSwitch
-              :label="t('admin.productConfig.showOnHome')" :checked="card.config.enabled"
-              @toggle="card.config.enabled = !card.config.enabled"
-            />
-            <div class="min-w-0 flex-1 sm:max-w-48">
-              <label class="input-label" :for="`pc-${card.id}-status`">{{ t('admin.productConfig.status') }}</label>
-              <select :id="`pc-${card.id}-status`" v-model="card.config.status" class="input">
-                <option v-for="status in statuses" :key="status" :value="status">
-                  {{ t(`home.products.status.${status}`) }}
-                </option>
-              </select>
+      <div v-for="card in cards" :key="card.id" class="relative border-t border-gray-100 dark:border-dark-700">
+        <button
+          type="button"
+          class="absolute right-0 top-2 inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-900/30"
+          :aria-label="`${card.defaults.name} · ${t('admin.productConfig.editDocument')}`"
+          :aria-controls="`pc-${card.id}-document`"
+          @click="editDocument(card.id)"
+        >
+          <Icon name="edit" size="xs" />
+          {{ t('admin.productConfig.editDocument') }}
+        </button>
+        <details class="group" :data-testid="`pc-${card.id}-editor`">
+          <summary class="flex cursor-pointer list-none items-center gap-2 py-3.5 pr-32 text-sm font-semibold text-gray-900 dark:text-white">
+            <Icon name="chevronRight" size="sm" class="shrink-0 transition-transform group-open:rotate-90" />
+            {{ card.defaults.name }}
+            <span class="ml-auto hidden text-xs font-normal text-gray-500 sm:inline dark:text-dark-400">
+              {{ card.config.enabled ? t('admin.productConfig.cardCopy') : t('admin.productConfig.hiddenCard') }}
+            </span>
+          </summary>
+          <div class="grid gap-4 pb-5 sm:grid-cols-2">
+            <div class="flex items-center gap-5 sm:col-span-2">
+              <ToggleSwitch
+                :label="t('admin.productConfig.showOnHome')" :checked="card.config.enabled"
+                @toggle="card.config.enabled = !card.config.enabled"
+              />
+              <div class="min-w-0 flex-1 sm:max-w-48">
+                <label class="input-label" :for="`pc-${card.id}-status`">{{ t('admin.productConfig.status') }}</label>
+                <select :id="`pc-${card.id}-status`" v-model="card.config.status" class="input">
+                  <option v-for="status in statuses" :key="status" :value="status">
+                    {{ t(`home.products.status.${status}`) }}
+                  </option>
+                </select>
+              </div>
             </div>
-          </div>
-          <HomeCopyField
-            v-for="field in cardFields" :id="`pc-${card.id}-${field}`" :key="field"
-            :label="label(field)" :default-text="card.defaults[field]" :model-value="card.config.copy?.[field]"
-            @update:model-value="card.config.copy = { ...card.config.copy, [field]: $event }"
-          />
-          <div class="sm:col-span-2">
             <HomeCopyField
-              :id="`pc-${card.id}-rules`" multiline :label="t('admin.productConfig.rules')"
-              :default-text="card.rules" :model-value="card.config.hide_rules ? '' : card.config.rules.join('\n') || undefined"
-              @update:model-value="setRules(card.config, $event)"
+              v-for="field in cardFields" :id="`pc-${card.id}-${field}`" :key="field"
+              :label="label(field)" :default-text="card.defaults[field]" :model-value="card.config.copy?.[field]"
+              @update:model-value="card.config.copy = { ...card.config.copy, [field]: $event }"
             />
-            <p class="input-hint">{{ t('admin.productConfig.rulesHint') }}</p>
-            <p class="input-hint">{{ card.variables }}</p>
+            <div class="sm:col-span-2">
+              <HomeCopyField
+                :id="`pc-${card.id}-rules`" multiline :label="t('admin.productConfig.rules')"
+                :default-text="card.rules" :model-value="card.config.hide_rules ? '' : card.config.rules.join('\n') || undefined"
+                @update:model-value="setRules(card.config, $event)"
+              />
+              <p class="input-hint">{{ t('admin.productConfig.rulesHint') }}</p>
+              <p class="input-hint">{{ card.variables }}</p>
+            </div>
+            <ProductRulesEditor
+              :id="`pc-${card.id}-document`" v-model="card.config.rules_markdown"
+              class="sm:col-span-2" :product-id="card.productId" :enabled="card.config.enabled"
+            />
           </div>
-          <ProductRulesEditor
-            :id="`pc-${card.id}-document`" v-model="card.config.rules_markdown"
-            class="sm:col-span-2" :product-id="card.productId" :enabled="card.config.enabled"
-          />
-        </div>
-      </details>
+        </details>
+      </div>
 
       <details v-for="group in groups" :key="group.key" class="group border-t border-gray-100 dark:border-dark-700">
         <summary class="flex cursor-pointer list-none items-center gap-3 py-3.5 text-sm font-semibold text-gray-900 dark:text-white">
@@ -142,6 +150,15 @@ const cards = computed(() => products.map(({ id, i18nKey, ruleKeys }) => {
     variables: t(weekly ? 'admin.productConfig.weeklyVariables' : 'admin.productConfig.poolVariables', variables)
   }
 }))
+
+function editDocument(id: string) {
+  const editor = document.getElementById(`pc-${id}-document`)
+  const panel = editor?.closest('details')
+  if (!editor || !panel) return
+  panel.open = true
+  editor.focus({ preventScroll: true })
+  editor.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+}
 
 function setPageText(key: keyof HomePageCopy, value?: string) {
   display.value.copy = { ...display.value.copy, [key]: value }

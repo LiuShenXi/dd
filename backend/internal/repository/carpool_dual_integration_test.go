@@ -10,7 +10,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/Wei-Shaw/sub2api/migrations"
+	"github.com/alicebob/miniredis/v2"
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 )
@@ -241,24 +243,27 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	dualPlans, err := svc.Plans(dualCtx)
 	require.NoError(t, err)
 	require.NotEmpty(t, dualPlans)
-	var dualFour, dualThree domain.CarpoolPlan
+	var dualFour, dualThree, dualTwo domain.CarpoolPlan
 	for _, p := range dualPlans {
 		switch p.Code {
 		case "four_seat":
 			dualFour = p
 		case "three_seat":
 			dualThree = p
+		case "two_seat":
+			dualTwo = p
 		}
 	}
 	require.NotZero(t, dualFour.ID)
 	require.NotZero(t, dualThree.ID)
-	require.Equal(t, 3, dualFour.DefaultConcurrency)
-	require.Equal(t, 4, dualThree.DefaultConcurrency)
+	require.Equal(t, 2, dualFour.DefaultConcurrency)
+	require.Equal(t, 2, dualThree.DefaultConcurrency)
+	require.Equal(t, 3, dualTwo.DefaultConcurrency)
 
 	// Preview dual opening.
 	preview, err := svc.PreviewDual(ctx, userID, service.CarpoolDualPreviewInput{PlanID: dualFour.ID})
 	require.NoError(t, err)
-	require.Equal(t, 3, preview.DefaultConcurrency)
+	require.Equal(t, dualFour.DefaultConcurrency, preview.DefaultConcurrency)
 	require.True(t, preview.GPTPreview.Plan.WeeklyQuotaUSD.Equal(dualFour.WeeklyQuotaUSD))
 	require.True(t, preview.GeminiPreview.Plan.WeeklyQuotaUSD.Equal(dualFour.WeeklyQuotaUSD))
 
@@ -281,7 +286,7 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	require.NotZero(t, dualTerm.GPTTermID)
 	require.NotZero(t, dualTerm.GeminiTermID)
 	require.Equal(t, domain.CarpoolTermActive, dualTerm.Status)
-	require.Equal(t, 3, dualTerm.UserConcurrency)
+	require.Equal(t, dualFour.DefaultConcurrency, dualTerm.UserConcurrency)
 	require.True(t, dualTerm.PaymentNetCNY.Equal(decimal.NewFromInt(490)))
 	require.NotNil(t, dualTerm.GPTTerm)
 	require.NotNil(t, dualTerm.GeminiTerm)
@@ -289,7 +294,7 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	// Verify auto-concurrency written on users.dual_carpool_concurrency.
 	var dualConc int
 	require.NoError(t, integrationDB.QueryRowContext(ctx, `SELECT dual_carpool_concurrency FROM users WHERE id=$1`, userID).Scan(&dualConc))
-	require.Equal(t, 3, dualConc)
+	require.Equal(t, dualFour.DefaultConcurrency, dualConc)
 
 	// Idempotent replay returns exact same dual term; payload change conflicts.
 	replayed, err := svc.OpenDual(ctx, userID, admin.ID, openInput, openKey)
@@ -351,36 +356,24 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	require.NotNil(t, dualList[0].GeminiTerm)
 	require.NotNil(t, dualList[0].GeminiTerm.CurrentCycle)
 
-	// Policy check: both OpenAI and Gemini carpool route to dual_carpool scope while active.
 	policyRepo := NewClaudeConcurrencyPolicyRepository(integrationDB).(service.CarpoolConcurrencyPolicyRepository)
-	for _, platform := range []string{service.PlatformOpenAI, service.PlatformGemini} {
-		var gotScope service.UserConcurrencyScope
-		var gotLimit int
-		err = policyRepo.WithCarpoolConcurrencyLimit(ctx, userID, platform, 2, 3, func(_ context.Context, scope service.UserConcurrencyScope, limit int) error {
-			gotScope = scope
-			gotLimit = limit
-			return nil
-		})
-		require.NoError(t, err)
-		require.Equal(t, service.UserConcurrencyDualCarpool, gotScope)
-		require.Equal(t, 3, gotLimit)
-	}
+	testDualConcurrencyScopes(t, policyRepo, userID)
 
-	// Renew dual upgrading to three_seat -> dual_carpool_concurrency auto-updates to 4.
+	// Renewal follows the concurrency value of the selected tier.
 	renewPreview, err := svc.PreviewDual(ctx, userID, service.CarpoolDualPreviewInput{
 		PlanID:              dualThree.ID,
 		RenewFromDualTermID: dualTerm.ID,
 	})
 	require.NoError(t, err)
 	require.True(t, renewPreview.StartsAt.Equal(dualTerm.ExpiresAt))
-	require.Equal(t, 4, renewPreview.DefaultConcurrency)
+	require.Equal(t, dualThree.DefaultConcurrency, renewPreview.DefaultConcurrency)
 
 	renewed, err := svc.RenewDual(ctx, dualTerm.ID, admin.ID, service.CarpoolDualRenewInput{PlanID: dualThree.ID}, uuid.NewString())
 	require.NoError(t, err)
 	require.True(t, renewed.StartsAt.Equal(dualTerm.ExpiresAt))
-	require.Equal(t, 4, renewed.UserConcurrency)
+	require.Equal(t, dualThree.DefaultConcurrency, renewed.UserConcurrency)
 	require.NoError(t, integrationDB.QueryRowContext(ctx, `SELECT dual_carpool_concurrency FROM users WHERE id=$1`, userID).Scan(&dualConc))
-	require.Equal(t, 4, dualConc)
+	require.Equal(t, dualThree.DefaultConcurrency, dualConc)
 
 	// Terminate active dual term -> closes dual term AND both GPT & Gemini terms + cycles atomically.
 	terminated, err := svc.TerminateDual(ctx, dualTerm.ID, admin.ID, service.CarpoolTerminateInput{Reason: "test terminate"}, uuid.NewString())
@@ -393,7 +386,7 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	require.NoError(t, integrationDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM carpool_cycles WHERE term_id IN ($1,$2) AND state='closing'`, dualTerm.GPTTermID, dualTerm.GeminiTermID).Scan(&closedCycles))
 	require.Equal(t, 2, closedCycles)
 
-	// After terminating the active dual term, policy falls back from dual_carpool to legacy/gemini.
+	// After terminating the active dual term, policy falls back to the original single-product scopes.
 	var openaiScope, geminiScope service.UserConcurrencyScope
 	require.NoError(t, policyRepo.WithCarpoolConcurrencyLimit(ctx, userID, service.PlatformOpenAI, 2, 3, func(_ context.Context, scope service.UserConcurrencyScope, _ int) error {
 		openaiScope = scope
@@ -405,6 +398,103 @@ func TestCarpoolDualLifecycleAndIsolation(t *testing.T) {
 	}))
 	require.Equal(t, service.UserConcurrencyLegacy, openaiScope)
 	require.Equal(t, service.UserConcurrencyGeminiCarpool, geminiScope)
+}
+
+// Exercise the SQL policy and the actual lease Lua scripts together. A slot on
+// one side must not count towards, or be borrowed by, the other side.
+func testDualConcurrencyScopes(t *testing.T, policy service.CarpoolConcurrencyPolicyRepository, userID int64) {
+	t.Helper()
+	ctx := context.Background()
+	rdb := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
+	defer rdb.Close()
+	cache := NewConcurrencyCache(rdb, 0, 0).(*concurrencyCache)
+	defer cache.CloseScopeCache()
+	limiter := service.NewConcurrencyService(cache)
+	limiter.ConfigureCarpoolConcurrency(policy, 9, 8)
+
+	acquire := func(platform string) *service.UserScopeLease {
+		t.Helper()
+		l, legacy, err := limiter.AcquireCarpoolUserLease(ctx, userID, platform, 0, nil)
+		require.NoError(t, err)
+		require.False(t, legacy)
+		require.NotNil(t, l)
+		return l
+	}
+	full := func(platform string) {
+		t.Helper()
+		l, legacy, err := limiter.AcquireCarpoolUserLease(ctx, userID, platform, 0, nil)
+		require.ErrorIs(t, err, service.ErrCarpoolConcurrencyWaitTimeout)
+		require.False(t, legacy)
+		require.Nil(t, l)
+	}
+	check := func(scope service.UserConcurrencyScope, active, waiting int) {
+		t.Helper()
+		stats, err := cache.GetScopeStats(ctx, scope, userID)
+		require.NoError(t, err)
+		require.Equal(t, active, stats.Active)
+		require.Equal(t, waiting, stats.Waiting)
+	}
+	setLimit := func(limit int) {
+		t.Helper()
+		_, err := integrationDB.ExecContext(ctx, `UPDATE users SET dual_carpool_concurrency=$1 WHERE id=$2`, limit, userID)
+		require.NoError(t, err)
+	}
+	// Older workers use this scope during the blue-green overlap.
+	_, err := integrationDB.ExecContext(ctx, `INSERT INTO settings(key,value) VALUES ('carpool_dual_concurrency_mode','shared')`)
+	require.NoError(t, err)
+	clearMode := func() {
+		_, err := integrationDB.ExecContext(ctx, `DELETE FROM settings WHERE key='carpool_dual_concurrency_mode'`)
+		require.NoError(t, err)
+	}
+	defer clearMode()
+	before := acquire(service.PlatformOpenAI)
+	defer before.Release()
+	during := acquire(service.PlatformGemini)
+	defer during.Release()
+	full(service.PlatformGemini)
+	check(service.UserConcurrencyDualCarpool, 2, 0)
+	before.Release()
+	during.Release()
+	clearMode()
+
+	for _, limit := range []int{2, 3} {
+		setLimit(limit)
+		var gpt, gemini []*service.UserScopeLease
+		for range limit {
+			l := acquire(service.PlatformOpenAI)
+			defer l.Release()
+			gpt = append(gpt, l)
+		}
+		full(service.PlatformOpenAI)
+		for range limit {
+			l := acquire(service.PlatformGemini)
+			defer l.Release()
+			gemini = append(gemini, l)
+		}
+		full(service.PlatformGemini)
+		check(service.UserConcurrencyDualGPT, limit, 0)
+		check(service.UserConcurrencyDualGemini, limit, 0)
+		check(service.UserConcurrencyDualCarpool, 0, 0)
+		check(service.UserConcurrencyGeminiCarpool, 0, 0)
+
+		gemini[0].Release()
+		full(service.PlatformOpenAI)
+		promoted, legacy, err := limiter.AcquireCarpoolUserLease(ctx, userID, service.PlatformOpenAI, 2*time.Second, func() error {
+			check(service.UserConcurrencyDualGPT, limit, 1)
+			check(service.UserConcurrencyDualGemini, limit-1, 0)
+			gpt[0].Release()
+			return nil
+		})
+		require.NoError(t, err)
+		require.False(t, legacy)
+		check(service.UserConcurrencyDualGPT, limit, 0)
+		promoted.Release()
+		for _, l := range append(gpt, gemini...) {
+			l.Release()
+		}
+		check(service.UserConcurrencyDualGPT, 0, 0)
+		check(service.UserConcurrencyDualGemini, 0, 0)
+	}
 }
 
 func TestCarpoolPlanConcurrencySync(t *testing.T) {

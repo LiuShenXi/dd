@@ -92,9 +92,10 @@ describe('buildCarpoolProducts', () => {
       status: 'pilot' as const,
       rules: [],
       tiers: [
-        { code: 'two_seat', name: 'Two-seat', seats: 2, price_cny: '973.00', weekly_quota_usd: '700.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 4 },
-        { code: 'three_seat', name: 'Three-seat', seats: 3, price_cny: '637.00', weekly_quota_usd: '455.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 4 },
-        { code: 'four_seat', name: 'Four-seat', seats: 4, price_cny: '490.00', weekly_quota_usd: '350.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 3 }
+        { code: 'tier_custom', name: 'ultra', seats: 0, price_cny: '1320.50', weekly_quota_usd: '1000.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 3 },
+        { code: 'two_seat', name: 'max', seats: 2, price_cny: '864.50', weekly_quota_usd: '650.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 3 },
+        { code: 'three_seat', name: 'pro', seats: 3, price_cny: '665.00', weekly_quota_usd: '500.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 2 },
+        { code: 'four_seat', name: 'lite', seats: 4, price_cny: '490.00', weekly_quota_usd: '350.00000000', duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_count: 2, default_concurrency: 2 }
       ]
     }
     const products = buildCarpoolProducts({ ...data, gemini_carpool: gemini, dual_carpool: dual })
@@ -120,12 +121,13 @@ describe('buildCarpoolProducts', () => {
       status: 'pilot',
       accent: 'dual',
       quotaFormat: 'dual',
-      highlight: { quota: 700 }
+      highlight: { quota: 1000 }
     })
     expect(products[2].tiers?.map((tier) => [tier.name, tier.priceCny, tier.weeklyQuotaUsd])).toEqual([
-      ['Four-seat', 490, 350],
-      ['Three-seat', 637, 455],
-      ['Two-seat', 973, 700]
+      ['lite', 490, 350],
+      ['pro', 665, 500],
+      ['max', 864.5, 650],
+      ['ultra', 1320.5, 1000]
     ])
     expect(carpoolProductRules(products[2], t)).toEqual([
       'home.products.dual.rules.term:{"days":28,"cycle":7,"boosts":2,"percent":10}',

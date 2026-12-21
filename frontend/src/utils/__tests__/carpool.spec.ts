@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adminNextNaturalResetAt, countdownParts, cycleGridTemplate, cycleProgress, formatCarpoolAmount, formatCarpoolTargetAmount, nextNaturalResetAt, previewNextNaturalResetAt, termEventPosition, timeRangeProgress } from '@/utils/carpool'
+import { adminNextNaturalResetAt, countdownParts, cycleGridTemplate, cycleProgress, defaultDualConcurrency, formatCarpoolAmount, formatCarpoolTargetAmount, nextNaturalResetAt, previewNextNaturalResetAt, termEventPosition, timeRangeProgress } from '@/utils/carpool'
 import type { CarpoolAdminTerm, CarpoolPlan, CarpoolPreview, CarpoolUserCycle, CarpoolUserTerm } from '@/types/carpool'
 
 const cycle: CarpoolUserCycle = {
@@ -8,6 +8,20 @@ const cycle: CarpoolUserCycle = {
   ends_at: '2026-09-08T00:00:00Z',
   status: 'active',
 }
+
+describe('dual concurrency per side', () => {
+  it('uses the saved limit for renamed and custom plans', () => {
+    expect(defaultDualConcurrency({ code: 'custom', default_concurrency: 5 })).toBe(5)
+    expect(defaultDualConcurrency({ code: 'four_seat', default_concurrency: 1 })).toBe(1)
+  })
+
+  it('uses per-side fallback limits for old snapshots', () => {
+    expect(defaultDualConcurrency({ code: 'four_seat' })).toBe(2)
+    expect(defaultDualConcurrency({ code: 'three_seat' })).toBe(2)
+    expect(defaultDualConcurrency({ code: 'two_seat' })).toBe(3)
+    expect(defaultDualConcurrency({ code: 'custom', default_concurrency: 0 })).toBe(2)
+  })
+})
 
 describe('carpool timeline helpers', () => {
   it('derives new and legacy visual proportions from snapshot cycle dates', () => {

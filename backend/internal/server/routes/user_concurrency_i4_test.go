@@ -35,9 +35,12 @@ func (c *concurrencyI4Cache) GetLegacyUserConcurrencyBounded(context.Context, in
 	}
 	return 5, nil
 }
-func (c *concurrencyI4Cache) GetScopeStats(context.Context, service.UserConcurrencyScope, int64) (service.UserScopeStats, error) {
+func (c *concurrencyI4Cache) GetScopeStats(_ context.Context, scope service.UserConcurrencyScope, _ int64) (service.UserScopeStats, error) {
 	if c.claudeFail {
 		return service.UserScopeStats{}, errors.New("Claude unavailable")
+	}
+	if scope == service.UserConcurrencyDualCarpool {
+		return service.UserScopeStats{}, nil
 	}
 	return service.UserScopeStats{Active: 2, Waiting: 1}, nil
 }
@@ -363,8 +366,13 @@ func TestCarpoolConcurrencyI4ActualAdminUpdateReasonAndProjections(t *testing.T)
 	require.Equal(t, float64(6), data["dual_carpool_concurrency"])
 	require.Equal(t, float64(3), data["default_dual_carpool_concurrency"])
 	require.Equal(t, float64(6), data["effective_dual_carpool_concurrency"])
-	require.Equal(t, float64(2), data["dual_current_concurrency"])
-	require.Equal(t, float64(1), data["dual_waiting_count"])
+	for _, side := range []string{"dual_gpt", "dual_gemini"} {
+		require.Equal(t, float64(2), data[side+"_current_concurrency"])
+		require.Equal(t, float64(1), data[side+"_waiting_count"])
+		require.Equal(t, "available", data[side+"_concurrency_status"])
+	}
+	require.Equal(t, float64(4), data["dual_current_concurrency"])
+	require.Equal(t, float64(2), data["dual_waiting_count"])
 	require.Equal(t, "available", data["dual_concurrency_status"])
 
 	// Self profile projects gemini & dual fields too.

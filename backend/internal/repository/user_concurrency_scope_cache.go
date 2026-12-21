@@ -82,6 +82,8 @@ func userScopeKeys(scope service.UserConcurrencyScope, userID int64) ([]string, 
 	switch scope {
 	case service.UserConcurrencyClaudeSubscription,
 		service.UserConcurrencyGeminiCarpool,
+		service.UserConcurrencyDualGPT,
+		service.UserConcurrencyDualGemini,
 		service.UserConcurrencyDualCarpool:
 		base := fmt.Sprintf("concurrency:scope:{%s:user:%d}", scope, userID)
 		return []string{base + ":active", base + ":waiting", base + ":released"}, nil

@@ -711,7 +711,7 @@ func (r *CarpoolRepository) TerminateDualTerm(ctx context.Context, dualTermID, a
 
 	var email string
 	var gptConc, geminiConc, dualConc int
-	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(email,''),COALESCE(concurrency,0),COALESCE(gemini_carpool_concurrency,2),COALESCE(dual_carpool_concurrency,3) FROM users WHERE id=$1`, dual.UserID).Scan(&email, &gptConc, &geminiConc, &dualConc); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRowContext(ctx, `SELECT COALESCE(email,''),COALESCE(concurrency,0),COALESCE(gemini_carpool_concurrency,2),COALESCE(dual_carpool_concurrency,2) FROM users WHERE id=$1`, dual.UserID).Scan(&email, &gptConc, &geminiConc, &dualConc); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	var paymentNetRaw string
@@ -795,7 +795,7 @@ func (r *CarpoolRepository) ListDualTerms(ctx context.Context, filters domain.Ca
 		return nil, 0, err
 	}
 	args = append(args, filters.PageSize, (filters.Page-1)*filters.PageSize)
-	query := `SELECT dt.id,dt.user_id,dt.plan_id,dt.plan_snapshot::text,dt.gpt_term_id,dt.gemini_term_id,dt.gpt_group_id,dt.gemini_group_id,dt.starts_at,dt.expires_at,dt.status,dt.notes,dt.created_at,COALESCE(SUM(CASE WHEN p.payment_kind='payment' THEN p.amount_cny ELSE -p.amount_cny END),0)::text,COALESCE(u.email,''),COALESCE(u.dual_carpool_concurrency,3) FROM carpool_dual_terms dt LEFT JOIN carpool_dual_payments p ON p.dual_term_id=dt.id LEFT JOIN users u ON u.id=dt.user_id WHERE ` + predicate + fmt.Sprintf(` GROUP BY dt.id,u.email,u.dual_carpool_concurrency ORDER BY dt.starts_at DESC,dt.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
+	query := `SELECT dt.id,dt.user_id,dt.plan_id,dt.plan_snapshot::text,dt.gpt_term_id,dt.gemini_term_id,dt.gpt_group_id,dt.gemini_group_id,dt.starts_at,dt.expires_at,dt.status,dt.notes,dt.created_at,COALESCE(SUM(CASE WHEN p.payment_kind='payment' THEN p.amount_cny ELSE -p.amount_cny END),0)::text,COALESCE(u.email,''),COALESCE(u.dual_carpool_concurrency,2) FROM carpool_dual_terms dt LEFT JOIN carpool_dual_payments p ON p.dual_term_id=dt.id LEFT JOIN users u ON u.id=dt.user_id WHERE ` + predicate + fmt.Sprintf(` GROUP BY dt.id,u.email,u.dual_carpool_concurrency ORDER BY dt.starts_at DESC,dt.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args))
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err

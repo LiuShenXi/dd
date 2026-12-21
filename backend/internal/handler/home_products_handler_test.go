@@ -187,7 +187,7 @@ func TestGetHomeProductsReadsRealPlans(t *testing.T) {
 	require.Equal(t, "490", dualTiers[0].(map[string]any)["price_cny"])
 	require.Equal(t, "350", dualTiers[0].(map[string]any)["weekly_quota_usd"])
 	require.Equal(t, float64(3), dualTiers[0].(map[string]any)["default_concurrency"])
-	require.Equal(t, float64(4), dualTiers[1].(map[string]any)["default_concurrency"])
+	require.Equal(t, float64(2), dualTiers[1].(map[string]any)["default_concurrency"])
 
 	weekly := data["claude_weekly"].(map[string]any)
 	require.Equal(t, float64(100), weekly["price_cny"])

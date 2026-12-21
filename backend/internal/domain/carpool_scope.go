@@ -39,10 +39,11 @@ func ValidCarpoolPlanScope(id int64) bool {
 func DefaultCarpoolConcurrency(scopeID int64, code string) int {
 	switch scopeID {
 	case CarpoolDualScopeID:
-		if code == "four_seat" {
+		// Each side gets this many independent slots. New tiers carry an explicit limit.
+		if code == "two_seat" {
 			return 3
 		}
-		return 4
+		return 2
 	case CarpoolGlobalScopeID, CarpoolGeminiScopeID:
 		if code == "four_seat" {
 			return 2

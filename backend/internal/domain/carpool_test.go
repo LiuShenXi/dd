@@ -149,9 +149,9 @@ func TestCarpoolPlanScopeAndDefaultConcurrency(t *testing.T) {
 	require.Equal(t, 2, DefaultCarpoolConcurrency(CarpoolGeminiScopeID, "four_seat"))
 	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolGeminiScopeID, "three_seat"))
 	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolGeminiScopeID, "two_seat"))
-	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolDualScopeID, "four_seat"))
-	require.Equal(t, 4, DefaultCarpoolConcurrency(CarpoolDualScopeID, "three_seat"))
-	require.Equal(t, 4, DefaultCarpoolConcurrency(CarpoolDualScopeID, "two_seat"))
+	require.Equal(t, 2, DefaultCarpoolConcurrency(CarpoolDualScopeID, "four_seat"))
+	require.Equal(t, 2, DefaultCarpoolConcurrency(CarpoolDualScopeID, "three_seat"))
+	require.Equal(t, 3, DefaultCarpoolConcurrency(CarpoolDualScopeID, "two_seat"))
 	require.Equal(t, 2, DefaultCarpoolConcurrency(99, "four_seat"))
 
 	snap := CarpoolPlan{

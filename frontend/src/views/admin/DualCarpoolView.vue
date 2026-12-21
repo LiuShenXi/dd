@@ -97,7 +97,10 @@
                 </template>
                 <span v-else>-</span>
               </td>
-              <td class="font-mono" data-testid="dual-term-concurrency">{{ term.user_concurrency }}</td>
+              <td class="font-mono" data-testid="dual-term-concurrency">
+                <div class="whitespace-nowrap">GPT {{ term.user_concurrency }}</div>
+                <div class="whitespace-nowrap">Gemini {{ term.user_concurrency }}</div>
+              </td>
               <td class="font-mono">¥{{ money(term.payment_net_cny) }}</td>
               <td>
                 <div class="flex flex-wrap gap-1">
@@ -137,7 +140,7 @@
               <th>{{ t('admin.carpool.dual.plans.perSideWeeklyUsd') }}</th>
               <th>{{ t('admin.carpool.plans.duration') }}</th>
               <th>{{ t('admin.carpool.plans.boostUsd') }}</th>
-              <th>{{ t('admin.carpool.plans.defaultConcurrency') }}</th>
+              <th>{{ t('admin.productConfig.dualConcurrency') }}</th>
               <th>{{ t('admin.carpool.plans.version') }}</th>
               <th>{{ t('admin.carpool.columns.action') }}</th>
             </tr>
@@ -205,7 +208,7 @@
           </p>
         </div>
         <label class="block">
-          <span class="input-label">{{ t('admin.carpool.concurrency.label') }}</span>
+          <span class="input-label">{{ t('admin.carpool.dual.columns.concurrency') }}</span>
           <input
             v-model.number="concurrencyValue"
             data-testid="dual-concurrency-input"
@@ -323,8 +326,8 @@
           <input v-model.number="planForm.boost_count" type="number" min="0" max="3" step="1" class="input" required />
         </div>
         <div>
-          <label class="input-label">{{ t('admin.carpool.plans.defaultConcurrency') }}</label>
-          <input v-model.number="planForm.default_concurrency" data-testid="dual-plan-default-concurrency" type="number" min="1" step="1" class="input" required /><p class="input-hint">{{ t('admin.productConfig.gptHint') }}</p>
+          <label class="input-label">{{ t('admin.productConfig.dualConcurrency') }}</label>
+          <input v-model.number="planForm.default_concurrency" data-testid="dual-plan-default-concurrency" type="number" min="1" step="1" class="input" required /><p class="input-hint">{{ t('admin.productConfig.dualHint') }}</p>
         </div>
         <label class="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2">
           <input v-model="planForm.enabled" type="checkbox" />{{ t('admin.carpool.plans.enabled') }}
@@ -352,7 +355,7 @@ import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
 import { useAppStore } from '@/stores/app'
-import { adminBoostTotal, formatCarpoolAmount } from '@/utils/carpool'
+import { adminBoostTotal, defaultDualConcurrency, formatCarpoolAmount } from '@/utils/carpool'
 import type { CarpoolDualAdminTerm, CarpoolPaymentKind, CarpoolPaymentRecord, CarpoolPlan } from '@/types/carpool'
 
 type Tab = 'terms' | 'plans'
@@ -437,12 +440,6 @@ function errorMessage(error: unknown) {
   return typeof error === 'object' && error !== null && 'message' in error
     ? String(error.message)
     : t('admin.carpool.saveFailed')
-}
-function defaultDualConcurrency(plan: CarpoolPlan): number {
-  if (typeof plan.default_concurrency === 'number' && Number.isInteger(plan.default_concurrency) && plan.default_concurrency >= 1) {
-    return plan.default_concurrency
-  }
-  return plan.code === 'four_seat' ? 3 : 4
 }
 function goToSinglePool(pool: 'gpt' | 'gemini', userId: number) {
   void router.push({
@@ -565,7 +562,7 @@ async function submitRenew() {
 }
 
 const concurrencyTarget = ref<CarpoolDualAdminTerm | null>(null)
-const concurrencyValue = ref<number>(3)
+const concurrencyValue = ref<number>(2)
 const validConcurrency = computed(() => Number.isInteger(concurrencyValue.value) && concurrencyValue.value >= 1)
 function openConcurrency(term: CarpoolDualAdminTerm) {
   beginModalAction()
@@ -591,7 +588,7 @@ async function submitConcurrency() {
     await adminAPI.dualCarpool.updateUserConcurrency(target.user_id, value)
     if (!isCurrent()) return
     closeConcurrency()
-    appStore.showSuccess(t('admin.carpool.concurrency.saved', { user: target.user_id, value: String(value) }))
+    appStore.showSuccess(t('admin.carpool.dual.concurrencySaved', { user: target.user_id, value: String(value) }))
     await loadActive()
   } catch (error) {
     if (isCurrent()) modalError.value = errorMessage(error)
@@ -733,7 +730,7 @@ const planForm = reactive({
   weekly_quota_usd: '',
   boost_ratio: '0.10000000',
   boost_count: 2,
-  default_concurrency: 3,
+  default_concurrency: 2,
   enabled: true,
 })
 let planKey = ''

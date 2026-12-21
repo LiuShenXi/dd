@@ -60,6 +60,12 @@ type ClaudeConcurrencyView struct {
 	DualCurrentConcurrency                 *int   `json:"dual_current_concurrency"`
 	DualWaitingCount                       *int   `json:"dual_waiting_count"`
 	DualConcurrencyStatus                  string `json:"dual_concurrency_status"`
+	DualGPTCurrentConcurrency              *int   `json:"dual_gpt_current_concurrency"`
+	DualGPTWaitingCount                    *int   `json:"dual_gpt_waiting_count"`
+	DualGPTConcurrencyStatus               string `json:"dual_gpt_concurrency_status"`
+	DualGeminiCurrentConcurrency           *int   `json:"dual_gemini_current_concurrency"`
+	DualGeminiWaitingCount                 *int   `json:"dual_gemini_waiting_count"`
+	DualGeminiConcurrencyStatus            string `json:"dual_gemini_concurrency_status"`
 }
 
 func claudeConcurrencyAuditValue(value *int) string {
@@ -71,10 +77,12 @@ func claudeConcurrencyAuditValue(value *int) string {
 
 func (s *ConcurrencyService) ClaudeConcurrencyView(ctx context.Context, user *User) ClaudeConcurrencyView {
 	out := ClaudeConcurrencyView{
-		LegacyConcurrencyStatus: "unavailable",
-		ClaudeConcurrencyStatus: "unavailable",
-		GeminiConcurrencyStatus: "unavailable",
-		DualConcurrencyStatus:   "unavailable",
+		LegacyConcurrencyStatus:     "unavailable",
+		ClaudeConcurrencyStatus:     "unavailable",
+		GeminiConcurrencyStatus:     "unavailable",
+		DualConcurrencyStatus:       "unavailable",
+		DualGPTConcurrencyStatus:    "unavailable",
+		DualGeminiConcurrencyStatus: "unavailable",
 	}
 	if s == nil || user == nil {
 		return out
@@ -153,7 +161,20 @@ func (s *ConcurrencyService) ClaudeConcurrencyView(ctx context.Context, user *Us
 	dualStatus := "unavailable"
 	resolveScope(UserConcurrencyDualCarpool, s.dualDefault, user.DualCarpoolConcurrency, &dualEffective, &dualCurrent, &dualWaiting, &dualStatus)
 
+	// The configured limit applies to each side. The compatibility total also
+	// includes any legacy leases still draining during a rolling upgrade.
+	resolveScope(UserConcurrencyDualGPT, s.dualDefault, user.DualCarpoolConcurrency, &dualEffective, &out.DualGPTCurrentConcurrency, &out.DualGPTWaitingCount, &out.DualGPTConcurrencyStatus)
+	resolveScope(UserConcurrencyDualGemini, s.dualDefault, user.DualCarpoolConcurrency, &dualEffective, &out.DualGeminiCurrentConcurrency, &out.DualGeminiWaitingCount, &out.DualGeminiConcurrencyStatus)
+
 	reads.Wait()
+	if dualStatus == "available" {
+		if out.DualGPTConcurrencyStatus == "available" && out.DualGeminiConcurrencyStatus == "available" {
+			*dualCurrent += *out.DualGPTCurrentConcurrency + *out.DualGeminiCurrentConcurrency
+			*dualWaiting += *out.DualGPTWaitingCount + *out.DualGeminiWaitingCount
+		} else {
+			dualStatus, dualCurrent, dualWaiting = "unavailable", nil, nil
+		}
+	}
 
 	out.LegacyCurrentConcurrency = legacyCurrent
 	out.LegacyConcurrencyStatus = legacyStatus

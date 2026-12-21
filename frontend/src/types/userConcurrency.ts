@@ -20,6 +20,13 @@ export interface UserConcurrencyProjection {
   dual_carpool_concurrency?: number | null
   default_dual_carpool_concurrency?: number
   effective_dual_carpool_concurrency?: number | null
+  dual_gpt_current_concurrency?: number | null
+  dual_gpt_waiting_count?: number | null
+  dual_gpt_concurrency_status?: ScopedConcurrencyStatus
+  dual_gemini_current_concurrency?: number | null
+  dual_gemini_waiting_count?: number | null
+  dual_gemini_concurrency_status?: ScopedConcurrencyStatus
+  // Pre-split responses have one reading for the entire dual plan.
   dual_current_concurrency?: number | null
   dual_waiting_count?: number | null
   dual_concurrency_status?: ScopedConcurrencyStatus

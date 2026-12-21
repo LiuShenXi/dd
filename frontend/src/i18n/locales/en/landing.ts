@@ -118,7 +118,7 @@ export default {
       dual: {
         mark: 'G+✦',
         name: 'GPT + Gemini Dual Carpool',
-        tagline: 'Split concurrent tasks between GPT and Gemini or run them all on either model.',
+        tagline: 'GPT and Gemini have separate concurrency limits.',
         priceUnit: 'from / 28 days',
         highlight: 'Up to GPT ${quota} + Gemini ${quota} / week',
         highlightPending: 'Loading prices',

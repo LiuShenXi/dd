@@ -54,7 +54,7 @@
                   <th scope="col">{{ t('admin.productConfig.tier') }}</th>
                   <th scope="col">{{ t('admin.productConfig.priceCny') }}</th>
                   <th scope="col">{{ quotaLabel(pool.id) }}</th>
-                  <th scope="col">{{ t('admin.productConfig.defaultConcurrency') }}</th>
+                  <th scope="col">{{ concurrencyLabel(pool.id) }}</th>
                   <th scope="col">{{ t('admin.productConfig.boost') }}</th>
                   <th scope="col">{{ t('admin.productConfig.onSale') }}</th>
                   <th scope="col"><span class="sr-only">{{ t('common.actions') }}</span></th>
@@ -88,7 +88,7 @@
                   <td :data-label="quotaLabel(pool.id)">
                     <input v-model="row.form.weekly_quota_usd" type="text" inputmode="decimal" class="input" :disabled="row.saving" :aria-label="`${tierLabel(row)} ${quotaLabel(pool.id)}`" />
                   </td>
-                  <td :data-label="t('admin.productConfig.defaultConcurrency')">
+                  <td :data-label="concurrencyLabel(pool.id)">
                     <input
                       v-model.number="row.form.default_concurrency"
                       type="number"
@@ -97,7 +97,7 @@
                       class="input"
                       :disabled="row.saving"
                       :data-testid="`pc-concurrency-${pool.id}-${row.plan?.code ?? 'draft'}`"
-                      :aria-label="`${tierLabel(row)} ${t('admin.productConfig.defaultConcurrency')}`"
+                      :aria-label="`${tierLabel(row)} ${concurrencyLabel(pool.id)}`"
                     />
                   </td>
                   <td :data-label="t('admin.productConfig.boost')">
@@ -256,6 +256,7 @@ import { adminPaymentAPI } from '@/api/admin/payment'
 import { getHomeProductsSettings, updateHomeProductsSettings, type HomeProductsSettings } from '@/api/homeProducts'
 import { useAppStore } from '@/stores/app'
 import { extractI18nErrorMessage } from '@/utils/apiError'
+import { defaultDualConcurrency } from '@/utils/carpool'
 import { formatQuotaUSD, validQuotaInput } from '@/utils/claudeQuota'
 import type { CarpoolPlan, CarpoolPlanVersionRequest } from '@/types/carpool'
 import type { SubscriptionPlan } from '@/types/payment'
@@ -330,18 +331,16 @@ function quotaLabel(pool: Pool) {
   return pool === 'dual' ? t('admin.productConfig.weeklyQuotaPerSideUsd') : t('admin.productConfig.weeklyQuotaUsd')
 }
 
-function defaultCarpoolConcurrency(pool: Pool, code: string): number {
-  if (pool === 'dual') {
-    return code === 'four_seat' ? 3 : 4
-  }
-  return code === 'four_seat' ? 2 : 3
+function concurrencyLabel(pool: Pool) {
+  return t(pool === 'dual' ? 'admin.productConfig.dualConcurrency' : 'admin.productConfig.defaultConcurrency')
 }
 
 function resolveDefaultConcurrency(plan: CarpoolPlan, pool: Pool): number {
+  if (pool === 'dual') return defaultDualConcurrency(plan)
   if (typeof plan.default_concurrency === 'number' && Number.isInteger(plan.default_concurrency) && plan.default_concurrency >= 1) {
     return plan.default_concurrency
   }
-  return defaultCarpoolConcurrency(pool, plan.code)
+  return plan.code === 'four_seat' ? 2 : 3
 }
 
 function trimDecimal(value: string | number) {
@@ -382,7 +381,7 @@ async function addCarpoolRow(pool: Pool) {
       name: '',
       list_price_cny: '',
       weekly_quota_usd: '',
-      default_concurrency: pool === 'dual' ? 3 : 2,
+      default_concurrency: 2,
       boost_count: 2,
       enabled: true
     },

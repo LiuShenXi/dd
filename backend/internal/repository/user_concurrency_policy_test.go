@@ -63,6 +63,16 @@ func TestUserScopeKeysForAllSupportedScopes(t *testing.T) {
 		"concurrency:scope:{dual_carpool:user:42}:released",
 	}, keys)
 
+	for scope, label := range map[service.UserConcurrencyScope]string{
+		service.UserConcurrencyDualGPT:    "dual_gpt",
+		service.UserConcurrencyDualGemini: "dual_gemini",
+	} {
+		keys, err = userScopeKeys(scope, 42)
+		require.NoError(t, err)
+		base := "concurrency:scope:{" + label + ":user:42}:"
+		require.Equal(t, []string{base + "active", base + "waiting", base + "released"}, keys)
+	}
+
 	_, err = userScopeKeys(service.UserConcurrencyLegacy, 42)
 	require.ErrorIs(t, err, service.ErrTermConcurrencyUnavailable)
 

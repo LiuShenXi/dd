@@ -133,3 +133,16 @@ Migration 257 separates GPT (default scope 1) and Gemini (scope 2) plans and bin
 - Select the latest version per code before filtering archived rows. Earlier versions must never reappear. Suspension keeps a tier editable. Archival retains plan IDs, term snapshots and audit history. A new tier with the same name has a different renewal identity.
 - In the admin term expansion, closed cycles use expired_usd from expiry ledger entries and used_usd from the cycle list. available_usd is the spendable balance, which is normally zero after closing. A fully unused cycle and a fully spent one must remain distinguishable. Never credit expired quota to fix a display.
 - Regression coverage lives in TestCarpoolCatalogLifecycle, TestCarpoolDualAndConcurrencyAdminRoutes, ProductConfigView.spec.ts and CarpoolView.async.spec.ts.
+
+### Dual carpool concurrency
+
+The dual plan and user override store one per-platform limit. An active dual
+membership uses separate Redis leases and queues for `dual_gpt` and
+`dual_gemini`. Neither side can borrow from the other. The compatibility
+projection totals include draining `dual_carpool` leases and are unavailable
+if any component read fails. A plan version update synchronizes only current
+members of that plan code whose limit still equals the old default.
+
+For the first upgrade from shared limits follow the transition in
+`deploy/blue-green/HOST_RELEASE.md`. Test admission in both directions at
+2+2 and 3+3 with one queue saturated, including promotion and release.

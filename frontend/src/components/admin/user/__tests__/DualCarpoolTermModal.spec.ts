@@ -43,7 +43,7 @@ vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
 const dualFourSeat: CarpoolPlan = {
   plan_id: 9,
   code: 'four_seat',
-  name: '4 人车',
+  name: 'lite',
   version: 1,
   list_price_cny: '490.00',
   weekly_quota_usd: '350.00000000',
@@ -54,7 +54,7 @@ const dualFourSeat: CarpoolPlan = {
   boost_ratio: '0.10000000',
   boost_amount_usd: '35.00000000',
   boost_count: 2,
-  default_concurrency: 3,
+  default_concurrency: 2,
   rounding_mode: 'half_up',
   enabled: true,
   is_latest: true,
@@ -64,11 +64,11 @@ const dualThreeSeat: CarpoolPlan = {
   ...dualFourSeat,
   plan_id: 10,
   code: 'three_seat',
-  name: '3 人车',
-  list_price_cny: '637.00',
-  weekly_quota_usd: '455.00000000',
-  boost_amount_usd: '45.50000000',
-  default_concurrency: 4,
+  name: 'pro',
+  list_price_cny: '665.00',
+  weekly_quota_usd: '500.00000000',
+  boost_amount_usd: '50.00000000',
+  default_concurrency: 2,
 }
 
 const activeDualTerm: CarpoolDualAdminTerm = {
@@ -85,7 +85,7 @@ const activeDualTerm: CarpoolDualAdminTerm = {
   expires_at: '2026-09-29T12:00:00+08:00',
   status: 'active',
   payment_net_cny: '490.00',
-  user_concurrency: 3,
+  user_concurrency: 2,
   notes: null,
   created_at: '2026-09-01T12:00:00+08:00',
   gpt_term: {
@@ -173,7 +173,7 @@ const samplePreview: CarpoolDualPreview = {
   plan: dualFourSeat,
   starts_at: '2026-09-01T12:00:00+08:00',
   expires_at: '2026-09-29T12:00:00+08:00',
-  default_concurrency: 3,
+  default_concurrency: 2,
   gpt_preview: {
     calculated_at: '2026-09-01T12:00:00+08:00',
     mode: 'new',
@@ -267,7 +267,7 @@ describe('DualCarpoolTermModal', () => {
     await button(wrapper, 'admin.carpool.preview.action').trigger('click')
     await flushPromises()
     expect(api.previewDualTerm).toHaveBeenCalledWith(42, { plan_id: 9, starts_at: null })
-    expect(wrapper.get('[data-testid="dual-preview-concurrency"]').text()).toContain('3')
+    expect(wrapper.get('[data-testid="dual-preview-concurrency"]').text()).toContain('GPT 2 · Gemini 2')
     expect(wrapper.text()).toContain(zhAdminCarpool.carpool.preview.initialAction.grant)
     expect(wrapper.text()).toContain('future_action')
     expect(wrapper.text()).toContain('GPT warning preserved')
@@ -306,7 +306,7 @@ describe('DualCarpoolTermModal', () => {
     await flushPromises()
 
     const amount = wrapper.get('input[min="0.01"]')
-    expect((amount.element as HTMLInputElement).value).toBe('637.00')
+    expect((amount.element as HTMLInputElement).value).toBe('665.00')
 
     await amount.setValue('600')
     await planSelect.vm.$emit('update:modelValue', 9)
@@ -327,7 +327,7 @@ describe('DualCarpoolTermModal', () => {
     expect(summary.text()).toContain('2/2')
     expect(summary.text()).toContain('$260.00')
     expect(summary.text()).toContain('1/2')
-    expect(summary.text()).toContain('3')
+    expect(summary.text()).toContain('GPT 2 · Gemini 2')
     expect(summary.text()).toContain('¥490.00')
 
     await button(wrapper, 'admin.carpool.actions.renew').trigger('click')

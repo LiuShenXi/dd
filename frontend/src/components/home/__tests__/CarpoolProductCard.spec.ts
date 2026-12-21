@@ -46,31 +46,43 @@ const sampleData: HomeProducts = {
         cycle_days: 7,
         boost_ratio: '0.10000000',
         boost_count: 2,
-        default_concurrency: 3
+        default_concurrency: 2
       },
       {
         code: 'three_seat',
         name: 'pro',
         seats: 3,
-        price_cny: '637.00',
-        weekly_quota_usd: '455.00000000',
+        price_cny: '665.00',
+        weekly_quota_usd: '500.00000000',
         duration_days: 28,
         cycle_days: 7,
         boost_ratio: '0.10000000',
         boost_count: 2,
-        default_concurrency: 4
+        default_concurrency: 2
       },
       {
         code: 'two_seat',
         name: 'max',
         seats: 2,
-        price_cny: '973.00',
-        weekly_quota_usd: '700.00000000',
+        price_cny: '864.50',
+        weekly_quota_usd: '650.00000000',
         duration_days: 28,
         cycle_days: 7,
         boost_ratio: '0.10000000',
         boost_count: 2,
-        default_concurrency: 4
+        default_concurrency: 3
+      },
+      {
+        code: 'tier_custom',
+        name: 'ultra',
+        seats: 0,
+        price_cny: '1320.50',
+        weekly_quota_usd: '1000.00000000',
+        duration_days: 28,
+        cycle_days: 7,
+        boost_ratio: '0.10000000',
+        boost_count: 2,
+        default_concurrency: 3
       }
     ]
   },
@@ -118,7 +130,7 @@ describe('CarpoolProductCard', () => {
     expect(wrapper.text()).toContain('两个号池')
     expect(wrapper.text()).toContain('开放中')
     expect(wrapper.text()).toContain('起 / 28 天')
-    expect(wrapper.text()).toContain('单边最高 $700，每 7 天重置')
+    expect(wrapper.text()).toContain('单边最高 $1000，每 7 天重置')
     expect(wrapper.findAll('th').map((cell) => cell.text())).toEqual(['座位', '总价', '周额度'])
     expect(wrapper.findAll('tbody tr:first-child td').map((cell) => cell.text())).toEqual(['lite', '¥490', '$350 × 2'])
     expect(wrapper.get('li').text()).toBe('每期加油 2 次')
@@ -182,13 +194,16 @@ describe('CarpoolProductCard', () => {
       global
     })
     const dualText = dualWrapper.text()
-    expect(dualText).toContain('$350 × 2')
-    expect(dualText).toContain('$455 × 2')
-    expect(dualText).toContain('$700 × 2')
-    expect(dualText).toContain('home.products.dual.highlight:{"quota":700}')
+    expect(dualWrapper.findAll('tbody tr').map(row => row.findAll('td').map(cell => cell.text()))).toEqual([
+      ['lite', '¥490', '$350 × 2'],
+      ['pro', '¥665', '$500 × 2'],
+      ['max', '¥864.5', '$650 × 2'],
+      ['ultra', '¥1320.5', '$1000 × 2']
+    ])
+    expect(dualText).toContain('home.products.dual.highlight:{"quota":1000}')
     expect(dualText).toContain('home.products.dual.rules.agyOnly')
     expect(dualWrapper.get('th:last-child').text()).toBe('home.products.tierQuota')
-    expect(dualWrapper.findAll('tbody tr td:first-child').map(cell => cell.text())).toEqual(['lite', 'pro', 'max'])
+    expect(dualWrapper.findAll('th')).toHaveLength(3)
     dualWrapper.unmount()
 
     const gptWrapper = mount(CarpoolProductCard, {

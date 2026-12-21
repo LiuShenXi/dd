@@ -32,13 +32,18 @@
             <template v-for="term in terms" :key="term.id">
               <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3"><div class="flex flex-wrap items-center gap-1.5"><span>{{ term.plan_snapshot.name }}</span><span v-if="term.dual_term_id" data-testid="carpool-dual-badge" class="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ t('admin.carpool.dual.badge') }}</span></div></td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">{{ term.current_cycle ? '$' + money(term.current_cycle.available_usd) : '—' }}</td>
                 <td class="px-3 py-3 font-mono">{{ term.boost_remaining }}/{{ adminBoostTotal(term) }}</td>
-                <td class="px-3 py-3 font-mono" data-testid="carpool-term-concurrency">{{ termConcurrencyLabel(term) }}</td>
+                <td class="px-3 py-3 font-mono" data-testid="carpool-term-concurrency">
+                  <button v-if="term.dual_term_id" type="button" data-testid="carpool-dual-concurrency" class="table-action" @click="router.push({ path: '/admin/dual-carpool', query: { user_id: String(term.user_id) } })">
+                    {{ t('admin.carpool.dual.manage') }}
+                  </button>
+                  <span v-else>{{ termConcurrencyLabel(term) }}</span>
+                </td>
                 <td class="px-3 py-3 font-mono">¥{{ money(term.payment_net_cny) }}</td>
                 <td class="px-3 py-3">
                   <div class="flex flex-wrap gap-1">
                     <button v-if="term.status === 'active' && (term.plan_snapshot.duration_days === 28 || term.plan_snapshot.duration_days === 7) && !term.plan_snapshot.code.startsWith('legacy_')" class="table-action" @click="openRenew(term)">{{ t('admin.carpool.actions.renew') }}</button>
                     <button v-if="canGrantBoosts(term)" type="button" class="table-action" @click="openBoostGrant(term)">{{ t('admin.carpool.boostGrant.action') }}</button>
-                    <button type="button" data-testid="carpool-edit-concurrency" class="table-action" @click="openConcurrency(term)">{{ t('admin.carpool.concurrency.action') }}</button>
+                    <button v-if="!term.dual_term_id" type="button" data-testid="carpool-edit-concurrency" class="table-action" @click="openConcurrency(term)">{{ t('admin.carpool.concurrency.action') }}</button>
                     <button class="table-action" @click="openPayment(term)">{{ t('admin.carpool.actions.payment') }}</button>
                     <button v-if="term.status === 'active' || term.status === 'pending'" class="table-action text-red-600 dark:text-red-400" @click="openTerminate(term)">{{ t('admin.carpool.actions.terminate') }}</button>
                   </div>
@@ -58,7 +63,7 @@
       </div>
 
       <div v-else-if="activeTab === 'cycles'" class="overflow-x-auto">
-        <table class="min-w-[1680px] w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.columns.user') }}</th><th>{{ t('admin.carpool.columns.cycle') }}</th><th>{{ t('admin.carpool.columns.period') }}</th><th>{{ t('admin.carpool.columns.baseQuotaUsd') }}</th><th>{{ t('admin.carpool.columns.initialGrantUsd') }}</th><th>{{ t('admin.carpool.columns.resetUsd') }}</th><th>{{ t('admin.carpool.columns.boostUsd') }}</th><th>{{ t('admin.carpool.columns.adjustmentNetUsd') }}</th><th>{{ t('admin.carpool.columns.usedUsd') }}</th><th>{{ t('admin.carpool.columns.expiredUsd') }}</th><th>{{ t('admin.carpool.columns.baseBalanceUsd') }}</th><th>{{ t('admin.carpool.columns.boostBalanceUsd') }}</th><th>{{ t('admin.carpool.columns.manualBalanceUsd') }}</th><th>{{ t('admin.carpool.columns.availableUsd') }}</th><th>{{ t('admin.carpool.columns.status') }}</th><th>{{ t('admin.carpool.columns.action') }}</th></tr></thead><tbody class="table-body"><tr v-for="cycle in cycles" :key="cycle.id"><td><p>{{ userLabel(cycle) }}</p><p v-if="cycle.user_email" class="text-xs text-gray-500">#{{ cycle.user_id }}</p></td><td>#{{ cycle.term_id }} / {{ cycle.cycle_no }}</td><td class="whitespace-nowrap text-xs">{{ date(cycle.starts_at) }}<br>{{ date(cycle.ends_at) }}</td><td class="font-mono">${{ money(cycle.base_quota_usd) }}</td><td class="font-mono">${{ money(cycle.initial_granted_usd) }}</td><td class="font-mono">${{ money(cycle.reset_granted_usd) }}</td><td class="font-mono">${{ money(cycle.boost_granted_usd) }}</td><td class="font-mono">${{ money(cycle.adjustment_net_usd) }}</td><td class="font-mono">${{ money(cycle.used_usd) }}</td><td class="font-mono">${{ money(cycle.expired_usd) }}</td><td class="font-mono">${{ money(cycle.base_balance_usd) }}</td><td class="font-mono">${{ money(cycle.boost_balance_usd) }}</td><td class="font-mono">${{ money(cycle.manual_balance_usd) }}</td><td class="font-mono">${{ money(cycle.available_usd) }}</td><td><span class="status-pill">{{ status(cycle.state) }}</span></td><td><button class="table-action" @click="openAdjustment(cycle)">{{ t('admin.carpool.actions.adjust') }}</button></td></tr></tbody></table>
+        <table class="min-w-[1680px] w-full text-left text-sm"><thead class="table-head"><tr><th>{{ t('admin.carpool.columns.user') }}</th><th>{{ t('admin.carpool.columns.cycle') }}</th><th>{{ t('admin.carpool.columns.period') }}</th><th>{{ t('admin.carpool.columns.baseQuotaUsd') }}</th><th>{{ t('admin.carpool.columns.initialGrantUsd') }}</th><th>{{ t('admin.carpool.columns.resetUsd') }}</th><th>{{ t('admin.carpool.columns.boostUsd') }}</th><th>{{ t('admin.carpool.columns.adjustmentNetUsd') }}</th><th>{{ t('admin.carpool.columns.usedUsd') }}</th><th>{{ t('admin.carpool.columns.expiredUsd') }}</th><th>{{ t('admin.carpool.columns.baseBalanceUsd') }}</th><th>{{ t('admin.carpool.columns.boostBalanceUsd') }}</th><th>{{ t('admin.carpool.columns.manualBalanceUsd') }}</th><th>{{ t('admin.carpool.columns.availableUsd') }}</th><th>{{ t('admin.carpool.columns.status') }}</th><th>{{ t('admin.carpool.columns.action') }}</th></tr></thead><tbody class="table-body"><tr v-for="cycle in cycles" :key="cycle.id"><td><p>{{ userLabel(cycle) }}</p><p v-if="cycle.user_email" class="text-xs text-gray-500">#{{ cycle.user_id }}</p></td><td>#{{ cycle.term_id }} / {{ cycle.cycle_no }}</td><td class="whitespace-nowrap text-xs">{{ date(cycle.starts_at) }}<br>{{ date(cycle.ends_at) }}</td><td class="font-mono">${{ money(cycle.base_quota_usd) }}</td><td class="font-mono">${{ money(cycle.initial_granted_usd) }}</td><td class="font-mono">${{ money(cycle.reset_granted_usd) }}</td><td class="font-mono">${{ money(cycle.boost_granted_usd) }}</td><td class="font-mono">${{ money(cycle.adjustment_net_usd) }}</td><td class="font-mono">${{ money(cycle.used_usd) }}</td><td class="font-mono">${{ money(cycle.expired_usd) }}</td><td class="font-mono">${{ money(cycle.base_balance_usd) }}</td><td class="font-mono">${{ money(cycle.boost_balance_usd) }}</td><td class="font-mono">${{ money(cycle.manual_balance_usd) }}</td><td class="font-mono">{{ cycle.state === 'closed' ? '—' : '$' + money(cycle.available_usd) }}</td><td><span class="status-pill">{{ status(cycle.state) }}</span></td><td><button class="table-action" @click="openAdjustment(cycle)">{{ t('admin.carpool.actions.adjust') }}</button></td></tr></tbody></table>
       </div>
 
       <div v-else-if="activeTab === 'ledger'" class="overflow-x-auto">
@@ -372,6 +377,7 @@ const validConcurrency = computed(() =>
   && (gemini ? concurrencyValue.value >= 1 : concurrencyValue.value >= 0)
 )
 function openConcurrency(term: CarpoolAdminTerm) {
+  if (term.dual_term_id) return
   beginModalAction()
   concurrencyTarget.value = term
   const fallback = defaultPlanConcurrency(term.plan_snapshot)
@@ -385,7 +391,7 @@ function closeConcurrency() {
 }
 async function submitConcurrency() {
   const target = concurrencyTarget.value
-  if (!target || submitting.value || !validConcurrency.value) return
+  if (!target || target.dual_term_id || submitting.value || !validConcurrency.value) return
   const requestGeneration = modalGeneration
   const value = concurrencyValue.value
   const isCurrent = () => requestGeneration === modalGeneration && concurrencyTarget.value?.id === target.id

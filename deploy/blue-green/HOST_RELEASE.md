@@ -248,3 +248,22 @@ failures, crashes, stale identities, late usage, foreign drains, legacy evidence
 and old worker/socket lifetimes. Separate isolated real-Nginx SSE/WS/HTTP
 validation must prove old requests survive reload and timeout, new domains reach
 the candidate, and retirement occurs only after real ingress completion.
+
+### First upgrade from shared dual concurrency
+
+Only for a transition from the old shared gateway to per-platform limits,
+after backups and before the candidate starts, insert the temporary setting
+`carpool_dual_concurrency_mode=shared` and verify it. Both slots must use
+the legacy Redis pool while they coexist. Preserve all leases and queues.
+After verifying old-slot retirement and new leadership, use versioned plan
+saves to apply the per-side values and verify eligible member updates.
+
+To remove the setting, prevent concurrent dual membership changes and lock
+the corresponding users for update in a short transaction. Admission takes
+a share lock on the same users before reading the setting. Count unexpired
+active and waiting members of each legacy pool against Redis time under
+these locks. On contention, unavailable data or any remaining lease, roll
+back and retry later. Delete the setting and commit only on confirmed zero.
+Verify per-platform projections and the absence of the temporary setting.
+After this point a shared-only gateway is incompatible until split traffic
+has drained. Do not reinsert the setting for ordinary split-to-split releases.

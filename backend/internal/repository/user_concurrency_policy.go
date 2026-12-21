@@ -90,7 +90,10 @@ func (r *claudeConcurrencyPolicyRepository) WithCarpoolConcurrencyLimit(
 		return service.ErrCarpoolConcurrencyUnavailable
 	}
 
-	var hasActiveDual bool
+	// During the first blue-green rollout, both versions must admit into the
+	// same pool until legacy leases and waiting tickets have drained. Read this
+	// temporary setting under the user lock on each attempt, including promotion.
+	var hasActiveDual, sharedDuringRollout bool
 	err = tx.QueryRowContext(
 		ctx,
 		`SELECT EXISTS (
@@ -107,9 +110,11 @@ func (r *claudeConcurrencyPolicyRepository) WithCarpoolConcurrencyLimit(
 			   AND gt.terminated_at IS NULL
 			   AND mt.status <> 'terminated'
 			   AND mt.terminated_at IS NULL
+		), EXISTS (
+			SELECT 1 FROM settings WHERE key = 'carpool_dual_concurrency_mode' AND value = 'shared'
 		)`,
 		userID,
-	).Scan(&hasActiveDual)
+	).Scan(&hasActiveDual, &sharedDuringRollout)
 	if err != nil {
 		return service.ErrCarpoolConcurrencyUnavailable.WithCause(err)
 	}
@@ -122,7 +127,13 @@ func (r *claudeConcurrencyPolicyRepository) WithCarpoolConcurrencyLimit(
 		if !service.ValidScopedConcurrency(limit) {
 			return service.ErrCarpoolConcurrencyUnavailable
 		}
-		if err = apply(ctx, service.UserConcurrencyDualCarpool, limit); err != nil {
+		scope := service.UserConcurrencyDualGPT
+		if sharedDuringRollout {
+			scope = service.UserConcurrencyDualCarpool
+		} else if platform == service.PlatformGemini {
+			scope = service.UserConcurrencyDualGemini
+		}
+		if err = apply(ctx, scope, limit); err != nil {
 			return err
 		}
 		return tx.Commit()

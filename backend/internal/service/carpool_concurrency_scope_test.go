@@ -263,7 +263,7 @@ func TestCarpoolConcurrencyGeminiPoolIsolatedAndPromotesWaiter(t *testing.T) {
 	require.Equal(t, beforeMetrics, GetClaudeConcurrencyMetricsSnapshot().Operations)
 }
 
-func TestCarpoolConcurrencyDualPoolSharedAcrossOpenAIAndGemini(t *testing.T) {
+func TestCarpoolConcurrencyRollingUpgradeRetainsSharedPool(t *testing.T) {
 	cache := newMultiScopeUnitCache()
 	svc := NewConcurrencyService(cache)
 	svc.ConfigureCarpoolConcurrency(carpoolScopePolicyFunc(func(ctx context.Context, _ int64, _ string, _, defaultDual int, apply func(context.Context, UserConcurrencyScope, int) error) error {
@@ -308,7 +308,7 @@ func TestCarpoolConcurrencyDualPoolSharedAcrossOpenAIAndGemini(t *testing.T) {
 
 func TestCarpoolConcurrencyMidWaitFallbackToLegacyCleansWaitingTicket(t *testing.T) {
 	cache := newMultiScopeUnitCache()
-	cache.activeMap(UserConcurrencyDualCarpool)["other"] = true
+	cache.activeMap(UserConcurrencyDualGPT)["other"] = true
 
 	var calls atomic.Int32
 	svc := NewConcurrencyService(cache)
@@ -317,7 +317,7 @@ func TestCarpoolConcurrencyMidWaitFallbackToLegacyCleansWaitingTicket(t *testing
 		if calls.Add(1) >= 3 {
 			return apply(ctx, UserConcurrencyLegacy, 0)
 		}
-		return apply(ctx, UserConcurrencyDualCarpool, 1)
+		return apply(ctx, UserConcurrencyDualGPT, 1)
 	}), 2, 1)
 
 	lease, useLegacy, err := svc.AcquireCarpoolUserLease(context.Background(), 7, PlatformOpenAI, 2*time.Second, nil)
@@ -326,8 +326,8 @@ func TestCarpoolConcurrencyMidWaitFallbackToLegacyCleansWaitingTicket(t *testing
 	require.Nil(t, lease)
 
 	cache.mu.Lock()
-	require.Empty(t, cache.waiting[UserConcurrencyDualCarpool])
-	require.Equal(t, map[string]bool{"other": true}, cache.active[UserConcurrencyDualCarpool])
+	require.Empty(t, cache.waiting[UserConcurrencyDualGPT])
+	require.Equal(t, map[string]bool{"other": true}, cache.active[UserConcurrencyDualGPT])
 	cache.mu.Unlock()
 }
 
@@ -335,7 +335,7 @@ func TestCarpoolConcurrencyCommitFailureReclaimsConfirmedRedisLease(t *testing.T
 	cache := newMultiScopeUnitCache()
 	svc := NewConcurrencyService(cache)
 	svc.ConfigureCarpoolConcurrency(carpoolScopePolicyFunc(func(ctx context.Context, _ int64, _ string, _, _ int, apply func(context.Context, UserConcurrencyScope, int) error) error {
-		if err := apply(ctx, UserConcurrencyDualCarpool, 3); err != nil {
+		if err := apply(ctx, UserConcurrencyDualGPT, 3); err != nil {
 			return err
 		}
 		return errors.New("commit failed")
@@ -346,8 +346,8 @@ func TestCarpoolConcurrencyCommitFailureReclaimsConfirmedRedisLease(t *testing.T
 	require.False(t, useLegacy)
 
 	cache.mu.Lock()
-	require.Empty(t, cache.active[UserConcurrencyDualCarpool])
-	require.Equal(t, 1, cache.releases[UserConcurrencyDualCarpool])
+	require.Empty(t, cache.active[UserConcurrencyDualGPT])
+	require.Equal(t, 1, cache.releases[UserConcurrencyDualGPT])
 	cache.mu.Unlock()
 }
 

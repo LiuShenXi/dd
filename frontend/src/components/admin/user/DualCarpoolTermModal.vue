@@ -38,7 +38,7 @@
           </div>
           <div>
             <p class="text-xs text-gray-500">{{ t('admin.carpool.dual.columns.concurrency') }}</p>
-            <p class="mt-1 font-mono text-gray-900 dark:text-white">{{ relevantTerm.user_concurrency }}</p>
+            <p class="mt-1 font-mono text-gray-900 dark:text-white">GPT {{ relevantTerm.user_concurrency }} · Gemini {{ relevantTerm.user_concurrency }}</p>
           </div>
           <div>
             <p class="text-xs text-gray-500">{{ t('admin.carpool.columns.netPaidCny') }}</p>
@@ -130,7 +130,7 @@
             </div>
             <div data-testid="dual-preview-concurrency">
               <dt class="text-gray-500">{{ t('admin.carpool.dual.preview.autoConcurrency') }}</dt>
-              <dd class="mt-1 font-mono font-semibold text-indigo-700 dark:text-indigo-300">{{ preview.default_concurrency }}</dd>
+              <dd class="mt-1 font-mono font-semibold text-indigo-700 dark:text-indigo-300">GPT {{ preview.default_concurrency }} · Gemini {{ preview.default_concurrency }}</dd>
             </div>
           </dl>
 
@@ -205,7 +205,7 @@ import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Select from '@/components/common/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { adminAPI } from '@/api/admin'
-import { adminBoostTotal, formatCarpoolAmount } from '@/utils/carpool'
+import { adminBoostTotal, defaultDualConcurrency, formatCarpoolAmount } from '@/utils/carpool'
 import type { AdminUser, Group } from '@/types'
 import type {
   CarpoolDualAdminTerm,
@@ -320,12 +320,6 @@ function formatDate(value: string) {
     minute: '2-digit',
     hour12: false,
   }).format(new Date(value))
-}
-function defaultDualConcurrency(plan: CarpoolPlan): number {
-  if (typeof plan.default_concurrency === 'number' && Number.isInteger(plan.default_concurrency) && plan.default_concurrency >= 1) {
-    return plan.default_concurrency
-  }
-  return plan.code === 'four_seat' ? 3 : 4
 }
 function localizedValue(namespace: string, value: string) {
   const key = `admin.carpool.${namespace}.${value}`

@@ -14,7 +14,10 @@ const (
 	UserConcurrencyLegacy             UserConcurrencyScope = "legacy_user"
 	UserConcurrencyClaudeSubscription UserConcurrencyScope = "claude_subscription"
 	UserConcurrencyGeminiCarpool      UserConcurrencyScope = "gemini_carpool"
-	UserConcurrencyDualCarpool        UserConcurrencyScope = "dual_carpool"
+	UserConcurrencyDualGPT            UserConcurrencyScope = "dual_gpt"
+	UserConcurrencyDualGemini         UserConcurrencyScope = "dual_gemini"
+	// Kept until shared leases and tickets from a rolling upgrade have drained.
+	UserConcurrencyDualCarpool UserConcurrencyScope = "dual_carpool"
 )
 
 type UserScopeMemberKind string
@@ -57,9 +60,7 @@ type UserScopeStats struct {
 	ServerTime time.Time
 }
 
-// Separate from the legacy ConcurrencyCache interface: existing GPT callers,
-// mocks, keys and error policy remain unchanged. New methods accept only the
-// Claude scope; legacy callers continue through the existing adapters.
+// Scoped Claude and carpool leases are separate from the legacy GPT adapter.
 type UserScopedConcurrencyCache interface {
 	TryAcquireScope(context.Context, UserScopeOperation) (UserScopeResult, error)
 	TryEnqueueScope(context.Context, UserScopeOperation) (UserScopeResult, error)
@@ -90,9 +91,9 @@ type ClaudeConcurrencyPolicyRepository interface {
 	WithClaudeConcurrencyLimit(context.Context, int64, int, func(context.Context, int) error) error
 }
 
-// CarpoolConcurrencyPolicyRepository resolves whether a GPT or Gemini carpool
-// request uses the shared dual_carpool pool, the independent gemini_carpool pool,
-// or falls back to the legacy GPT user concurrency pool.
+// CarpoolConcurrencyPolicyRepository chooses a platform-specific dual pool
+// for active dual memberships, or the original single-product pool otherwise.
+// The dual concurrency value is the limit for each platform independently.
 type CarpoolConcurrencyPolicyRepository interface {
 	WithCarpoolConcurrencyLimit(ctx context.Context, userID int64, platform string, defaultGemini int, defaultDual int, apply func(ctx context.Context, scope UserConcurrencyScope, limit int) error) error
 }

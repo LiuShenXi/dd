@@ -39,13 +39,13 @@ const fourSeat: CarpoolPlan = {
   default_concurrency: 2, rounding_mode: 'half_up', enabled: true, is_latest: true
 }
 const dualFourSeat: CarpoolPlan = {
-  plan_id: 90, code: 'four_seat', name: 'Four-seat', version: 1, list_price_cny: '490.00', weekly_quota_usd: '350.00000000',
+  plan_id: 90, code: 'four_seat', name: 'lite', version: 1, list_price_cny: '490.00', weekly_quota_usd: '350.00000000',
   duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_amount_usd: '35.00000000', boost_count: 2,
-  default_concurrency: 3, rounding_mode: 'half_up', enabled: true, is_latest: true
+  default_concurrency: 2, rounding_mode: 'half_up', enabled: true, is_latest: true
 }
 const dualThreeSeatNoConcurrency: CarpoolPlan = {
-  plan_id: 91, code: 'three_seat', name: 'Three-seat', version: 1, list_price_cny: '637.00', weekly_quota_usd: '455.00000000',
-  duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_amount_usd: '45.50000000', boost_count: 2,
+  plan_id: 91, code: 'three_seat', name: 'pro', version: 1, list_price_cny: '665.00', weekly_quota_usd: '500.00000000',
+  duration_days: 28, cycle_days: 7, boost_ratio: '0.10000000', boost_amount_usd: '50.00000000', boost_count: 2,
   rounding_mode: 'half_up', enabled: true, is_latest: true
 }
 const termGroup = { id: 7, name: 'Claude 周卡', platform: 'anthropic', subscription_quota_mode: 'term', rate_multiplier: 0.2 }
@@ -130,12 +130,13 @@ describe('ProductConfigView', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="product-config-dual"]').exists()).toBe(true)
-    expect((wrapper.get('[data-testid="pc-concurrency-dual-three_seat"]').element as HTMLInputElement).value).toBe('4')
+    expect((wrapper.get('[data-testid="pc-concurrency-dual-three_seat"]').element as HTMLInputElement).value).toBe('2')
 
     const row = wrapper.get('[data-testid="pc-tier-dual-four_seat"]')
     const [price, quota] = row.findAll('input[inputmode="decimal"]')
     const concurrency = row.get('[data-testid="pc-concurrency-dual-four_seat"]')
-    expect((concurrency.element as HTMLInputElement).value).toBe('3')
+    expect((concurrency.element as HTMLInputElement).value).toBe('2')
+    expect(concurrency.attributes('aria-label')).toContain('admin.productConfig.dualConcurrency')
     await price.setValue('510')
     await quota.setValue('360')
     await concurrency.setValue('5')
@@ -148,7 +149,7 @@ describe('ProductConfigView', () => {
     expect(dualCarpool.createPlanVersion).toHaveBeenCalledWith(
       90,
       {
-        name: 'Four-seat',
+        name: 'lite',
         list_price_cny: '510',
         weekly_quota_usd: '360',
         default_concurrency: 5,
@@ -217,7 +218,7 @@ describe('ProductConfigView', () => {
     await wrapper.get('.do-confirm').trigger('click')
     await flushPromises()
     expect(dualCarpool.createPlan).toHaveBeenCalledWith({
-      name: 'custom', list_price_cny: '550', weekly_quota_usd: '390', default_concurrency: 3,
+      name: 'custom', list_price_cny: '550', weekly_quota_usd: '390', default_concurrency: 2,
       boost_ratio: '0.10000000', boost_count: 2, enabled: true
     }, expect.any(String))
     expect(carpool.createPlan).not.toHaveBeenCalled()
@@ -381,6 +382,21 @@ describe('ProductConfigView', () => {
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
     expect(payment.updatePlan).not.toHaveBeenCalled()
     expect(groups.update).not.toHaveBeenCalled()
+  })
+
+  it('opens and focuses each detailed rules editor from a visible shortcut without saving', async () => {
+    const wrapper = mount(ProductConfigView, { attachTo: document.body, global: { stubs } })
+    await flushPromises()
+    for (const product of ['gpt', 'gemini', 'dual', 'claude']) {
+      const panel = wrapper.get<HTMLDetailsElement>(`[data-testid="pc-${product}-editor"]`)
+      const shortcut = wrapper.get(`button[aria-controls="pc-${product}-document"]`)
+      expect(panel.element.open).toBe(false)
+      expect(shortcut.isVisible()).toBe(true)
+      await shortcut.trigger('click')
+      expect(panel.element.open).toBe(true)
+      expect(document.activeElement).toBe(panel.get('textarea[id$="-document"]').element)
+    }
+    expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
   })
 
   it('previews Markdown per product, saves independently of summaries and can clear the published text', async () => {

@@ -1,6 +1,14 @@
-import type { CarpoolAdminTerm, CarpoolPreview, CarpoolUserCycle, CarpoolUserTerm } from '@/types/carpool'
+import type { CarpoolAdminTerm, CarpoolPlan, CarpoolPreview, CarpoolUserCycle, CarpoolUserTerm } from '@/types/carpool'
 
 const DAY_MS = 86_400_000
+
+// Only old snapshots without an explicit per-side limit need the legacy tier code.
+export function defaultDualConcurrency(plan: Pick<CarpoolPlan, 'code' | 'default_concurrency'>): number {
+  if (typeof plan.default_concurrency === 'number' && Number.isInteger(plan.default_concurrency) && plan.default_concurrency >= 1) {
+    return plan.default_concurrency
+  }
+  return plan.code === 'two_seat' ? 3 : 2
+}
 
 export function parseCarpoolAmount(value: string | null | undefined): number {
   const parsed = Number(value)

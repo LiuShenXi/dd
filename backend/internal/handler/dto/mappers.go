@@ -23,6 +23,12 @@ func UserFromServiceShallow(u *service.User) *User {
 	if view.GeminiConcurrencyStatus == "" {
 		view.GeminiConcurrencyStatus = "unavailable"
 	}
+	if view.DualGPTConcurrencyStatus == "" {
+		view.DualGPTConcurrencyStatus = "unavailable"
+	}
+	if view.DualGeminiConcurrencyStatus == "" {
+		view.DualGeminiConcurrencyStatus = "unavailable"
+	}
 	if view.DualConcurrencyStatus == "" {
 		view.DualConcurrencyStatus = "unavailable"
 	}

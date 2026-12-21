@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   executeOfficialReset: vi.fn(), updateUserConcurrency: vi.fn(),
 }))
 const geminiAPI = vi.hoisted(() => ({ listPlans: vi.fn(), listTerms: vi.fn(), grantBoosts: vi.fn(), updateUserConcurrency: vi.fn() }))
+const push = vi.hoisted(() => vi.fn())
 const routeQuery = vi.hoisted(() => ({ value: {} as Record<string, string> }))
 const showSuccess = vi.hoisted(() => vi.fn())
 const listUsers = vi.hoisted(() => vi.fn())
@@ -28,7 +29,7 @@ vi.mock('vue-i18n', async (importOriginal) => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({ t: (key: string, values: Record<string, unknown> = {}) => (i18nTranslations.get(key) ?? key).replace(/\{(\w+)\}/g, (match, name: string) => name in values ? String(values[name]) : match) }),
 }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ query: routeQuery.value }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }), useRoute: () => ({ query: routeQuery.value }) }))
 
 const plan: CarpoolPlan = {
   plan_id: 3, code: 'four-seat', name: 'Four-seat', version: 1, list_price_cny: '330.00', weekly_quota_usd: '550.00000000',
@@ -158,6 +159,26 @@ describe('CarpoolView async identity guards', () => {
       ['$490.34', '$9.66'], ['$500.00', '$0.00'], ['$483.89', '$16.11'], ['$204.45', '$295.55'],
       ['$0.00', '$500.00'], ['$433.56', '$66.44'], ['$500.00'], ['$500.00'],
     ])
+  })
+
+  it.each([zhAdminCarpool, enAdminCarpool])('separates expired and available amounts in the cycles table %#', async ({ carpool }) => {
+    const { expiredUsd, availableUsd } = carpool.columns
+    i18nTranslations.set('admin.carpool.columns.expiredUsd', expiredUsd)
+    i18nTranslations.set('admin.carpool.columns.availableUsd', availableUsd)
+    const common = { starts_at: '2026-12-01T00:00:00Z', ends_at: '2026-12-08T00:00:00Z', available_usd: '0' }
+    const items = [
+      { ...common, id: 1, state: 'closed', expired_usd: '500' },
+      { ...common, id: 2, state: 'closed', expired_usd: '0' },
+      { ...common, id: 3, state: 'active', expired_usd: '0' },
+    ]
+    api.listCycles.mockResolvedValue({ items, total: items.length })
+    const wrapper = await mountTermsView()
+    await button(wrapper, 'admin.carpool.tabs.cycles').trigger('click')
+    await flushPromises()
+    const headers = wrapper.findAll('thead th').map(cell => cell.text())
+    const values = (name: string) => wrapper.findAll('tbody tr').map(row => row.findAll('td')[headers.indexOf(name)].text())
+    expect(values(expiredUsd)).toEqual(['$500.00', '$0.00', '$0.00'])
+    expect(values(availableUsd)).toEqual(['—', '—', '$0.00'])
   })
 
   it('refreshes expanded periods without letting an earlier load overwrite a newly closed period', async () => {
@@ -580,22 +601,27 @@ describe('CarpoolView async identity guards', () => {
     }, expect.any(String))
   })
 
-  it('reads initial user_id query param and displays concurrency column and dual badge', async () => {
+  it('reads initial user_id and routes dual members to dual management instead of editing the single limit', async () => {
     routeQuery.value = { user_id: '101' }
     api.listTerms.mockResolvedValue({
       items: [
         { ...term(1, 101), user_concurrency: 0, dual_term_id: 77 },
         { ...term(2, 102), user_concurrency: 3, dual_term_id: null },
+        { ...term(3, 103), user_concurrency: 0, dual_term_id: null },
       ],
-      total: 2,
+      total: 3,
       page: 1,
       page_size: 20,
     })
     const wrapper = await mountTermsView()
     expect(api.listTerms).toHaveBeenCalledWith({ page: 1, page_size: 20, user_id: 101, status: undefined })
     const cells = wrapper.findAll('[data-testid="carpool-term-concurrency"]')
-    expect(cells[0].text()).toBe('admin.carpool.concurrency.unlimited')
+    expect(cells[0].text()).toBe('admin.carpool.dual.manage')
     expect(cells[1].text()).toBe('3')
+    expect(cells[2].text()).toBe('admin.carpool.concurrency.unlimited')
+    expect(wrapper.findAll('[data-testid="carpool-edit-concurrency"]')).toHaveLength(2)
+    await cells[0].get('[data-testid="carpool-dual-concurrency"]').trigger('click')
+    expect(push).toHaveBeenCalledWith({ path: '/admin/dual-carpool', query: { user_id: '101' } })
     expect(wrapper.findAll('[data-testid="carpool-dual-badge"]')).toHaveLength(1)
   })
 

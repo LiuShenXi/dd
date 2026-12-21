@@ -32,7 +32,12 @@ func (s *ConcurrencyService) ConfigureCarpoolConcurrency(policy CarpoolConcurren
 }
 
 func isCarpoolConcurrencyScope(scope UserConcurrencyScope) bool {
-	return scope == UserConcurrencyGeminiCarpool || scope == UserConcurrencyDualCarpool
+	switch scope {
+	case UserConcurrencyGeminiCarpool, UserConcurrencyDualGPT, UserConcurrencyDualGemini, UserConcurrencyDualCarpool:
+		return true
+	default:
+		return false
+	}
 }
 
 func scopeUnavailableError(scope UserConcurrencyScope) error {
