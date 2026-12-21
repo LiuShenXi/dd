@@ -126,3 +126,10 @@ Migration 256 adds `carpool_terms.boost_granted` for manual grants. Historical s
 `POST /admin/carpool/terms/:id/boosts` replays a matching operation before checking live state. A new grant locks the term, checks its effective dates using database time and compares `expected_total` with the current total. Record the grant and its audit receipt together. Only a member claim credits the cycle using the term's precomputed `boost_amount_usd`. A renewal starts with zero manual grants. Run `TestCarpoolGrantBoosts` against PostgreSQL and `TestCarpoolGrantBoostsAdminRoute` when changing this path.
 
 Migration 257 separates GPT (default scope 1) and Gemini (scope 2) plans and bindings. Use the request scope for term selection, grants, claims and status, and check both scope and term ID when locking a grant target. Keep GPT fingerprints stable and use scoped fingerprints for Gemini. Run `TestCarpoolGeminiAndGPTIndependent` to verify isolation and reject cross-product replay.
+
+## Editable tier catalog and closed-cycle amounts
+
+- Admin POST /carpool/plans creates an independent code. POST /carpool/plans/:id/versions keeps the code. DELETE /carpool/plans/:id disables and archives the latest row. All three require Idempotency-Key and use the scope-aware fingerprint. Restrict writes to the current version and scope.
+- Select the latest version per code before filtering archived rows. Earlier versions must never reappear. Suspension keeps a tier editable. Archival retains plan IDs, term snapshots and audit history. A new tier with the same name has a different renewal identity.
+- In the admin term expansion, closed cycles use expired_usd from expiry ledger entries and used_usd from the cycle list. available_usd is the spendable balance, which is normally zero after closing. A fully unused cycle and a fully spent one must remain distinguishable. Never credit expired quota to fix a display.
+- Regression coverage lives in TestCarpoolCatalogLifecycle, TestCarpoolDualAndConcurrencyAdminRoutes, ProductConfigView.spec.ts and CarpoolView.async.spec.ts.

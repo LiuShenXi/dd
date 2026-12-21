@@ -78,6 +78,17 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 	if response.ErrorFrom(c, err) {
 		return
 	}
+	// Only the details page needs the long-form documents. Disabled cards
+	// never publish their contents, even when explicitly requested.
+	includeRules := c.Query("include_rules") == "true"
+	for _, card := range []*service.HomeProductGPTCarpool{&settings.GPTCarpool, &settings.GeminiCarpool, &settings.DualCarpool} {
+		if !includeRules || !card.Enabled {
+			card.RulesMarkdown = ""
+		}
+	}
+	if !includeRules || !settings.ClaudeWeekly.Enabled {
+		settings.ClaudeWeekly.RulesMarkdown = ""
+	}
 	plans, err := h.carpoolService.Plans(ctx)
 	if response.ErrorFrom(c, err) {
 		return

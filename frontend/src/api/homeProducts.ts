@@ -56,6 +56,7 @@ export interface HomeProductDisplay {
   enabled: boolean
   status: HomeProductStatus
   rules: string[]
+  rules_markdown?: string
   hide_rules?: boolean
   copy?: HomeProductCopy
 }
@@ -88,8 +89,10 @@ export interface HomeProductsSettings extends HomePageDisplay {
   claude_weekly: HomeProductDisplay & { plan_id: number }
 }
 
-export async function getHomeProducts(): Promise<HomeProducts> {
-  const { data } = await apiClient.get<HomeProducts>('/home/products')
+export async function getHomeProducts({ includeRules = false } = {}): Promise<HomeProducts> {
+  const { data } = await apiClient.get<HomeProducts>('/home/products', {
+    params: includeRules ? { include_rules: true } : undefined
+  })
   return data
 }
 

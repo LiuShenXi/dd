@@ -39,7 +39,13 @@
           </ul>
         </section>
 
+        <PlanRulesDocument
+          v-if="product.rulesMarkdown?.trim()"
+          :markdown="product.rulesMarkdown"
+          class="rounded-2xl border border-gray-200/70 bg-white p-5 sm:p-8 dark:border-dark-700 dark:bg-dark-800"
+        />
         <div
+          v-else
           data-testid="plan-rules-pending"
           class="rounded-2xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-400"
         >
@@ -62,13 +68,14 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
+import PlanRulesDocument from '@/components/home/PlanRulesDocument.vue'
 import { carpoolProductRules, findCarpoolProduct } from '@/constants/carpoolProducts'
 import { useHomeProducts } from '@/composables/useHomeProducts'
 
 const { t } = useI18n()
 const route = useRoute()
 
-const { products, loading } = useHomeProducts()
+const { products, loading } = useHomeProducts({ includeRules: true })
 const product = computed(() => findCarpoolProduct(products.value, String(route.params.productId || '')))
 const name = computed(() => product.value && (product.value.copy?.name ?? t(`home.products.${product.value.i18nKey}.name`)))
 const tagline = computed(() => product.value && (product.value.copy?.tagline ?? t(`home.products.${product.value.i18nKey}.tagline`)))

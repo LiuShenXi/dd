@@ -64,9 +64,9 @@ func (r *CarpoolRepository) GetPreviewPlan(ctx context.Context, userID, planID i
 }
 
 func (r *CarpoolRepository) ListPlans(ctx context.Context, enabledOnly bool) ([]domain.CarpoolPlan, error) {
-	query := `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM (SELECT DISTINCT ON (code) id,code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,default_concurrency,enabled,version FROM carpool_plans WHERE scope_id=$1 ORDER BY code,version DESC,id DESC) latest`
+	query := `SELECT id,code,name,list_price_cny::text,weekly_quota_usd::text,duration_days,cycle_days,boost_ratio::text,boost_count,default_concurrency,enabled,version FROM (SELECT DISTINCT ON (code) id,code,name,list_price_cny,weekly_quota_usd,duration_days,cycle_days,boost_ratio,boost_count,default_concurrency,enabled,version,archived_at FROM carpool_plans WHERE scope_id=$1 ORDER BY code,version DESC,id DESC) latest WHERE archived_at IS NULL`
 	if enabledOnly {
-		query += ` WHERE enabled=TRUE`
+		query += ` AND enabled=TRUE`
 	}
 	query += ` ORDER BY weekly_quota_usd ASC,id ASC`
 	rows, err := r.db.QueryContext(ctx, query, domain.CarpoolScope(ctx))

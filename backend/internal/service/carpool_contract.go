@@ -12,6 +12,7 @@ import (
 )
 
 var (
+	ErrCarpoolInvalidPlan         = infraerrors.BadRequest("CARPOOL_INVALID_PLAN", "invalid carpool plan values")
 	ErrCarpoolNotFound            = infraerrors.NotFound("CARPOOL_NOT_FOUND", "carpool record not found")
 	ErrCarpoolOverlap             = infraerrors.Conflict("CARPOOL_TERM_OVERLAP", "carpool term overlaps an existing term")
 	ErrCarpoolUnavailable         = infraerrors.Forbidden("CARPOOL_UNAVAILABLE", "carpool membership is unavailable")

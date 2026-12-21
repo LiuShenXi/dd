@@ -59,7 +59,7 @@ export default {
         sold_out: 'Sold out'
       },
       priceTbd: 'TBD',
-      tierSeats: 'Plan',
+      tierSeats: 'Tier',
       tierPrice: 'Price',
       tierQuota: 'Weekly quota',
       tierConcurrency: 'Parallel tasks',

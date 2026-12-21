@@ -35,9 +35,9 @@ func TestUpdateHomeProductsSettingsCopy(t *testing.T) {
 
 	saved := put(`{
 		"copy":{"title":"套餐","subtitle":"  95 折  "},"hide_contact":true,
-		"gpt_carpool":{"copy":{"name":"专车","tagline":""},"hide_rules":true},
+		"gpt_carpool":{"copy":{"name":"专车","tagline":""},"hide_rules":true,"rules_markdown":"## 说明\n\n    示例  "},
 		"dual_carpool":{"enabled":false,"copy":{"mark":"双"}},
-		"claude_weekly":{"copy":{"price_unit":"每周"},"hide_rules":true}
+		"claude_weekly":{"copy":{"price_unit":"每周"},"hide_rules":true,"rules_markdown":"**周卡**"}
 	}`, http.StatusOK)
 	require.Equal(t, "95 折", saved.Copy["subtitle"])
 	require.Equal(t, service.HomeProductCopy{"name": "专车", "tagline": ""}, saved.GPTCarpool.Copy)
@@ -52,6 +52,8 @@ func TestUpdateHomeProductsSettingsCopy(t *testing.T) {
 	require.Equal(t, service.HomeProductStatusPilot, legacy.GPTCarpool.Status)
 	require.Equal(t, saved.GPTCarpool.Copy, legacy.GPTCarpool.Copy)
 	require.True(t, legacy.GPTCarpool.HideRules)
+	require.Equal(t, "## 说明\n\n    示例  ", legacy.GPTCarpool.RulesMarkdown)
+	require.Equal(t, "**周卡**", legacy.ClaudeWeekly.RulesMarkdown)
 	require.Equal(t, saved.DualCarpool, legacy.DualCarpool)
 	require.False(t, legacy.DualCarpool.Enabled)
 	require.Equal(t, int64(7), legacy.ClaudeWeekly.PlanID)
@@ -60,13 +62,15 @@ func TestUpdateHomeProductsSettingsCopy(t *testing.T) {
 
 	reset := put(`{
 		"copy":{"subtitle":" "},"hide_contact":false,
-		"gpt_carpool":{"copy":{},"hide_rules":false},
+		"gpt_carpool":{"copy":{},"hide_rules":false,"rules_markdown":""},
 		"claude_weekly":{"copy":{},"hide_rules":false}
 	}`, http.StatusOK)
 	require.Equal(t, service.HomeProductCopy{"subtitle": ""}, reset.Copy)
 	require.False(t, reset.HideContact)
 	require.Empty(t, reset.GPTCarpool.Copy)
 	require.False(t, reset.GPTCarpool.HideRules)
+	require.Empty(t, reset.GPTCarpool.RulesMarkdown)
+	require.Equal(t, legacy.ClaudeWeekly.RulesMarkdown, reset.ClaudeWeekly.RulesMarkdown)
 	require.Empty(t, reset.ClaudeWeekly.Copy)
 	require.False(t, reset.ClaudeWeekly.HideRules)
 	require.Equal(t, saved.DualCarpool.Copy, reset.DualCarpool.Copy)

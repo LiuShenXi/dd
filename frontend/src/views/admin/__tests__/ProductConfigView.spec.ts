@@ -5,9 +5,9 @@ import type { CarpoolPlan } from '@/types/carpool'
 
 enableAutoUnmount(afterEach)
 
-const carpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
-const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
-const dualCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn() }))
+const carpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
+const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
+const dualCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
 const homeProducts = vi.hoisted(() => ({ getHomeProductsSettings: vi.fn(), updateHomeProductsSettings: vi.fn() }))
@@ -180,15 +180,106 @@ describe('ProductConfigView', () => {
     const wrapper = mount(ProductConfigView, { global: { stubs } })
     await flushPromises()
     const row = wrapper.get('[data-testid="pc-tier-gemini-four_seat"]')
-    await row.get('input').setValue('355')
+    await row.get('#pc-name-gemini-four_seat').setValue(' pro（4人车，约 5x） ')
+    await row.get('input[inputmode="decimal"]').setValue('355')
     await row.get('button').trigger('click')
     expect(wrapper.get('.confirm').text()).not.toContain('admin.productConfig.syncNotice')
     await wrapper.get('.do-confirm').trigger('click')
     await flushPromises()
-    expect(geminiCarpool.createPlanVersion).toHaveBeenCalledWith(50, expect.objectContaining({ list_price_cny: '355' }), expect.any(String))
+    expect(geminiCarpool.createPlanVersion).toHaveBeenCalledWith(50, expect.objectContaining({ name: 'pro（4人车，约 5x）', list_price_cny: '355' }), expect.any(String))
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="pc-tier-gemini-four_seat"]').text()).toContain('v6')
     expect(wrapper.get('[data-testid="pc-tier-four_seat"]').text()).toContain('v5')
+  })
+
+  it('creates a dual tier after confirmation, reuses the key on retry and resorts by saved price', async () => {
+    dualCarpool.createPlan.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({
+      ...dualFourSeat, name: 'custom', code: 'tier_123', plan_id: 123, list_price_cny: '550', weekly_quota_usd: '390'
+    })
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const add = wrapper.get('[data-testid="pc-add-dual"]')
+    await add.trigger('click')
+    expect(add.attributes('disabled')).toBeDefined()
+    const draft = wrapper.get('[data-testid="pc-tier-dual-draft"]')
+    const [price, quota] = draft.findAll('input[inputmode="decimal"]')
+    await price.setValue('550')
+    await quota.setValue('390')
+    await draft.get('#pc-name-dual-draft').setValue(' ')
+    await draft.get('button').trigger('click')
+    expect(wrapper.find('.confirm').exists()).toBe(false)
+    expect(toast.showError).toHaveBeenCalledWith('admin.productConfig.invalidCarpool')
+
+    await draft.get('#pc-name-dual-draft').setValue(' custom ')
+    await draft.get('button').trigger('click')
+    expect(wrapper.get('.confirm').text()).toContain('custom')
+    expect(dualCarpool.createPlan).not.toHaveBeenCalled()
+    await wrapper.get('.do-confirm').trigger('click')
+    await flushPromises()
+    expect(dualCarpool.createPlan).toHaveBeenCalledWith({
+      name: 'custom', list_price_cny: '550', weekly_quota_usd: '390', default_concurrency: 3,
+      boost_ratio: '0.10000000', boost_count: 2, enabled: true
+    }, expect.any(String))
+    expect(carpool.createPlan).not.toHaveBeenCalled()
+    expect(dualCarpool.createPlanVersion).not.toHaveBeenCalled()
+    expect(add.attributes('disabled')).toBeDefined()
+    await draft.get('button').trigger('click')
+    await wrapper.get('.do-confirm').trigger('click')
+    await flushPromises()
+    expect(dualCarpool.createPlan.mock.calls[1]).toEqual(dualCarpool.createPlan.mock.calls[0])
+    expect(wrapper.findAll('[data-testid="product-config-dual"] tbody tr').map(row => row.attributes('data-testid'))).toEqual([
+      'pc-tier-dual-four_seat', 'pc-tier-dual-tier_123', 'pc-tier-dual-three_seat'
+    ])
+    expect(add.attributes('disabled')).toBeUndefined()
+  })
+
+  it('supports adding the first tier, cancelling a draft locally and assigning a fresh key after edits', async () => {
+    carpool.listPlans.mockResolvedValueOnce([])
+    carpool.createPlan.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(fourSeat)
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const add = wrapper.get('[data-testid="pc-add-gpt"]')
+    await add.trigger('click')
+    await wrapper.get('[data-testid="pc-delete-gpt-draft"]').trigger('click')
+    expect(carpool.deletePlan).not.toHaveBeenCalled()
+    expect(wrapper.find('#pc-name-gpt-draft').exists()).toBe(false)
+    await add.trigger('click')
+    const draft = wrapper.get('[data-testid="pc-tier-draft"]')
+    const [price, quota] = draft.findAll('input[inputmode="decimal"]')
+    await price.setValue('330')
+    await quota.setValue('500')
+    for (const name of ['First', 'Four-seat']) {
+      await draft.get('#pc-name-gpt-draft').setValue(name)
+      await draft.get('button').trigger('click')
+      await wrapper.get('.do-confirm').trigger('click')
+      await flushPromises()
+    }
+    expect(carpool.createPlan.mock.calls[0][1]).not.toEqual(carpool.createPlan.mock.calls[1][1])
+    expect(wrapper.get('#pc-name-gpt-four_seat').element).toHaveProperty('value', 'Four-seat')
+  })
+
+  it('deletes only the confirmed persisted tier, leaving the row on failure and keeping other pools', async () => {
+    geminiCarpool.deletePlan.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce({ enabled: false })
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const remove = wrapper.get('[data-testid="pc-delete-gemini-four_seat"]')
+    await wrapper.get('#pc-name-gemini-four_seat').setValue('unsaved')
+    await remove.trigger('click')
+    expect(wrapper.get('.confirm').text()).toContain('Four-seat')
+    expect(wrapper.get('.confirm').text()).not.toContain('unsaved')
+    expect(geminiCarpool.deletePlan).not.toHaveBeenCalled()
+    await wrapper.get('.do-confirm').trigger('click')
+    await flushPromises()
+    expect(geminiCarpool.deletePlan).toHaveBeenCalledWith(50, expect.any(String))
+    expect(wrapper.find('#pc-name-gemini-four_seat').exists()).toBe(true)
+    await remove.trigger('click')
+    await wrapper.get('.do-confirm').trigger('click')
+    await flushPromises()
+    expect(geminiCarpool.deletePlan.mock.calls[1]).toEqual(geminiCarpool.deletePlan.mock.calls[0])
+    expect(wrapper.find('#pc-name-gemini-four_seat').exists()).toBe(false)
+    expect(wrapper.find('#pc-name-gpt-four_seat').exists()).toBe(true)
+    expect(carpool.deletePlan).not.toHaveBeenCalled()
+    expect(dualCarpool.deletePlan).not.toHaveBeenCalled()
   })
 
   it('writes Claude price/quota to the subscription plan and rate to the group', async () => {
@@ -258,7 +349,7 @@ describe('ProductConfigView', () => {
     await wrapper.get('#pc-gemini-status').setValue('sold_out')
     expect(value('gemini-status_label')).toContain('home.products.status.sold_out')
 
-    await wrapper.get('#pc-tier_concurrency').setValue('并行数')
+    expect(wrapper.find('#pc-tier_concurrency, #pc-seats').exists()).toBe(false)
     await wrapper.get('#pc-subtitle').setValue('限时 95 折')
     await wrapper.get('#pc-gpt-name').setValue('周末专车')
     await wrapper.get('#pc-gemini-tagline').setValue('')
@@ -266,7 +357,7 @@ describe('ProductConfigView', () => {
     await wrapper.get('#pc-claude-rules').setValue('')
     await wrapper.get('#pc-contact').setValue('')
     const saved = await save()
-    expect(saved.copy).toEqual({ subtitle: '限时 95 折', tier_concurrency: '并行数' })
+    expect(saved.copy).toEqual({ subtitle: '限时 95 折' })
     expect(saved.gpt_carpool.copy).toEqual({ name: '周末专车' })
     expect(saved.gemini_carpool.copy).toEqual({ tagline: '' })
     expect(saved.dual_carpool.rules).toEqual(['每 {cycle} 天补满', '共 {boosts} 次'])
@@ -275,7 +366,7 @@ describe('ProductConfigView', () => {
     expect(value('claude-rules')).toBe('')
     expect(value('contact')).toBe('')
 
-    for (const id of ['subtitle', 'tier_concurrency', 'gpt-name', 'claude-rules', 'contact']) {
+    for (const id of ['subtitle', 'gpt-name', 'claude-rules', 'contact']) {
       await wrapper.get(`[data-testid="pc-${id}-reset"]`).trigger('click')
     }
     const reset = await save()
@@ -290,6 +381,48 @@ describe('ProductConfigView', () => {
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
     expect(payment.updatePlan).not.toHaveBeenCalled()
     expect(groups.update).not.toHaveBeenCalled()
+  })
+
+  it('previews Markdown per product, saves independently of summaries and can clear the published text', async () => {
+    homeProducts.updateHomeProductsSettings.mockImplementation(async (s) => s)
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const gpt = wrapper.get('[data-testid="pc-gpt-editor"]')
+    const markdown = '## 开通说明\n\n- **第一步**\n\n<script>bad()</script>'
+    await gpt.get('#pc-gpt-document').setValue(markdown)
+    await wrapper.get('#pc-claude-document').setValue('## 周卡')
+    expect(gpt.get('article h2').text()).toBe('开通说明')
+    expect(gpt.get('article li strong').text()).toBe('第一步')
+    expect(gpt.find('script').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="pc-claude-editor"] article h2').text()).toBe('周卡')
+    expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
+    await wrapper.get('[data-testid="pc-display-save"]').trigger('click')
+    await flushPromises()
+    expect(homeProducts.updateHomeProductsSettings.mock.lastCall?.[0]).toMatchObject({
+      gpt_carpool: { rules_markdown: markdown, rules: [] },
+      claude_weekly: { rules_markdown: '## 周卡' }
+    })
+    await gpt.get('#pc-gpt-document').setValue('')
+    await wrapper.get('[data-testid="pc-display-save"]').trigger('click')
+    await flushPromises()
+    expect(homeProducts.updateHomeProductsSettings.mock.lastCall?.[0]).toMatchObject({
+      gpt_carpool: { rules_markdown: '' },
+      claude_weekly: { rules_markdown: '## 周卡' }
+    })
+    expect(gpt.text()).toContain('home.products.docPending')
+    expect(carpool.createPlanVersion).not.toHaveBeenCalled()
+  })
+
+  it('formats the selected text in the document editor', async () => {
+    const wrapper = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const editor = wrapper.get<HTMLTextAreaElement>('#pc-gpt-document')
+    await editor.setValue('第一步')
+    editor.element.setSelectionRange(0, 3)
+    await button(wrapper, 'admin.productConfig.documentTools.bold').trigger('click')
+    await flushPromises()
+    expect(editor.element.value).toBe('**第一步**')
+    expect(wrapper.get('[data-testid="pc-gpt-editor"] article strong').text()).toBe('第一步')
   })
 
   it('saves display settings separately', async () => {

@@ -165,11 +165,35 @@ func (h *CarpoolHandler) Terminate(c *gin.Context) {
 	}
 	response.Success(c, result)
 }
+func (h *CarpoolHandler) ArchivePlan(c *gin.Context) {
+	planID, ok := parseID(c, "id")
+	if !ok {
+		return
+	}
+	key, ok := operationKey(c)
+	if !ok {
+		return
+	}
+	result, err := h.service.ArchivePlan(c.Request.Context(), planID, getAdminIDFromContext(c), key)
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, result.AdminProjection())
+}
+
+func (h *CarpoolHandler) CreatePlan(c *gin.Context) {
+	h.savePlan(c, 0)
+}
+
 func (h *CarpoolHandler) CreatePlanVersion(c *gin.Context) {
 	planID, ok := parseID(c, "id")
 	if !ok {
 		return
 	}
+	h.savePlan(c, planID)
+}
+
+func (h *CarpoolHandler) savePlan(c *gin.Context, planID int64) {
 	key, ok := operationKey(c)
 	if !ok {
 		return

@@ -40,9 +40,9 @@ describe('buildCarpoolProducts', () => {
     const products = buildCarpoolProducts(payload())
     const [gpt, weekly] = products
     expect(gpt.priceCny).toBe(330)
-    expect(gpt.tiers?.map((tier) => [tier.seats, tier.priceCny, tier.weeklyQuotaUsd])).toEqual([
-      [4, 330, 500],
-      [2, 655, 1000]
+    expect(gpt.tiers?.map((tier) => [tier.name, tier.priceCny, tier.weeklyQuotaUsd])).toEqual([
+      ['Four-seat', 330, 500],
+      ['Two-seat', 655, 1000]
     ])
     expect(gpt.highlight).toEqual({ quota: 1000 })
     expect(gpt.ruleParams).toEqual({ days: 28, cycle: 7, boosts: 2, percent: 10 })
@@ -122,10 +122,10 @@ describe('buildCarpoolProducts', () => {
       quotaFormat: 'dual',
       highlight: { quota: 700 }
     })
-    expect(products[2].tiers?.map((tier) => [tier.seats, tier.priceCny, tier.weeklyQuotaUsd, tier.defaultConcurrency])).toEqual([
-      [4, 490, 350, 3],
-      [3, 637, 455, 4],
-      [2, 973, 700, 4]
+    expect(products[2].tiers?.map((tier) => [tier.name, tier.priceCny, tier.weeklyQuotaUsd])).toEqual([
+      ['Four-seat', 490, 350],
+      ['Three-seat', 637, 455],
+      ['Two-seat', 973, 700]
     ])
     expect(carpoolProductRules(products[2], t)).toEqual([
       'home.products.dual.rules.term:{"days":28,"cycle":7,"boosts":2,"percent":10}',

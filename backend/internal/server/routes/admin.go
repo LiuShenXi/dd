@@ -158,6 +158,7 @@ func carpoolScope(c *gin.Context) {
 		fullPath := c.FullPath()
 		allowed := strings.HasSuffix(fullPath, "/carpool/plans") ||
 			strings.HasSuffix(fullPath, "/carpool/plans/:id/versions") ||
+			strings.HasSuffix(fullPath, "/carpool/plans/:id") ||
 			strings.HasSuffix(fullPath, "/carpool/users/:id/concurrency")
 		if !allowed {
 			response.BadRequest(c, "Dual carpool scope is only supported on plan and concurrency endpoints")
@@ -178,6 +179,8 @@ func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	carpool := admin.Group("/carpool", carpoolScope)
 	{
 		carpool.GET("/plans", h.Admin.Carpool.Plans)
+		carpool.POST("/plans", h.Admin.Carpool.CreatePlan)
+		carpool.DELETE("/plans/:id", h.Admin.Carpool.ArchivePlan)
 		carpool.POST("/plans/:id/versions", h.Admin.Carpool.CreatePlanVersion)
 		carpool.PUT("/users/:id/concurrency", h.Admin.Carpool.UpdateUserConcurrency)
 		carpool.GET("/terms", h.Admin.Carpool.Terms)

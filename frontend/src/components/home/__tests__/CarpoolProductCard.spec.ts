@@ -19,7 +19,7 @@ const sampleData: HomeProducts = {
     tiers: [
       {
         code: 'four_seat',
-        name: 'Four-seat',
+        name: 'pro（4人车，约 5x）',
         seats: 4,
         price_cny: '350.00',
         weekly_quota_usd: '500.00000000',
@@ -38,7 +38,7 @@ const sampleData: HomeProducts = {
     tiers: [
       {
         code: 'four_seat',
-        name: 'Four-seat',
+        name: 'lite',
         seats: 4,
         price_cny: '490.00',
         weekly_quota_usd: '350.00000000',
@@ -50,7 +50,7 @@ const sampleData: HomeProducts = {
       },
       {
         code: 'three_seat',
-        name: 'Three-seat',
+        name: 'pro',
         seats: 3,
         price_cny: '637.00',
         weekly_quota_usd: '455.00000000',
@@ -62,7 +62,7 @@ const sampleData: HomeProducts = {
       },
       {
         code: 'two_seat',
-        name: 'Two-seat',
+        name: 'max',
         seats: 2,
         price_cny: '973.00',
         weekly_quota_usd: '700.00000000',
@@ -119,17 +119,17 @@ describe('CarpoolProductCard', () => {
     expect(wrapper.text()).toContain('开放中')
     expect(wrapper.text()).toContain('起 / 28 天')
     expect(wrapper.text()).toContain('单边最高 $700，每 7 天重置')
-    expect(wrapper.findAll('th').map((cell) => cell.text())).toEqual(['座位', '总价', '周额度', '任务数'])
-    expect(wrapper.findAll('tbody tr:first-child td').map((cell) => cell.text())).toEqual(['4 人组', '¥490', '$350 × 2', '3'])
+    expect(wrapper.findAll('th').map((cell) => cell.text())).toEqual(['座位', '总价', '周额度'])
+    expect(wrapper.findAll('tbody tr:first-child td').map((cell) => cell.text())).toEqual(['lite', '¥490', '$350 × 2'])
     expect(wrapper.get('li').text()).toBe('每期加油 2 次')
     expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/plans/dual-carpool')
     expect(wrapper.getComponent(RouterLinkStub).text()).toBe('了解套餐')
   })
 
-  it('removes empty elements, the seat column and all headers while keeping prices and quotas', () => {
+  it('keeps the name, price and quota when all column headings are hidden', () => {
     const product = buildCarpoolProducts({
       ...sampleData,
-      copy: { seats: '', tier_price: '', tier_quota: '', tier_concurrency: '' },
+      copy: { seats: '', tier_seats: '', tier_price: '', tier_quota: '', tier_concurrency: '' },
       gpt_carpool: {
         ...sampleData.gpt_carpool,
         copy: { mark: '', name: '', tagline: '', status_label: '', price_unit: '', highlight: '', view_rules: '' },
@@ -139,16 +139,28 @@ describe('CarpoolProductCard', () => {
     const wrapper = mount(CarpoolProductCard, { props: { product }, global })
     expect(wrapper.find('h3, p, ul, thead, a').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('home.products.')
-    expect(wrapper.findAll('td').map((cell) => cell.text())).toEqual(['¥350', '$500'])
+    expect(wrapper.findAll('td').map((cell) => cell.text())).toEqual(['pro（4人车，约 5x）', '¥350', '$500'])
   })
 
-  it('uses configured values without doubling shared slots or guessing missing limits', async () => {
-    const dual = buildCarpoolProducts(sampleData).find(p => p.id === 'dual-carpool')!
-    const tiers = dual.tiers!.map(tier => ({ ...tier, defaultConcurrency: undefined }))
-    const wrapper = mount(CarpoolProductCard, { props: { product: { ...dual, tiers } }, global })
+  it('renders arbitrary tier names literally in price order and ignores legacy seat and concurrency options', () => {
+    const base = sampleData.gpt_carpool
+    const product = buildCarpoolProducts({
+      ...sampleData,
+      copy: { seats: '{n}人', tier_concurrency: '并发数' },
+      gpt_carpool: { ...base, tiers: [
+        ...base.tiers,
+        ...Array.from({ length: 4 }, (_, n) => ({
+          ...base.tiers[0], code: `custom_${n}`, name: `<em>档位${n}</em>`, seats: 0, price_cny: String(310 - n)
+        }))
+      ] }
+    })[0]
+    const wrapper = mount(CarpoolProductCard, { props: { product }, global })
     expect(wrapper.findAll('th')).toHaveLength(3)
-    await wrapper.setProps({ product: { ...dual, tiers: [tiers[0], { ...tiers[1], defaultConcurrency: 7 }] } })
-    expect(wrapper.findAll('tbody tr td:last-child').map(cell => cell.text())).toEqual(['—', '7'])
+    expect(wrapper.find('em').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('并发数')
+    expect(wrapper.findAll('tbody tr td:first-child').map(cell => cell.text())).toEqual([
+      '<em>档位3</em>', '<em>档位2</em>', '<em>档位1</em>', '<em>档位0</em>', 'pro（4人车，约 5x）'
+    ])
   })
 
   it('uses the configured pending copy until the weekly plan is linked', () => {
@@ -175,8 +187,8 @@ describe('CarpoolProductCard', () => {
     expect(dualText).toContain('$700 × 2')
     expect(dualText).toContain('home.products.dual.highlight:{"quota":700}')
     expect(dualText).toContain('home.products.dual.rules.agyOnly')
-    expect(dualWrapper.get('th:last-child').text()).toBe('home.products.tierConcurrency')
-    expect(dualWrapper.findAll('tbody tr td:last-child').map(cell => cell.text())).toEqual(['3', '4', '4'])
+    expect(dualWrapper.get('th:last-child').text()).toBe('home.products.tierQuota')
+    expect(dualWrapper.findAll('tbody tr td:first-child').map(cell => cell.text())).toEqual(['lite', 'pro', 'max'])
     dualWrapper.unmount()
 
     const gptWrapper = mount(CarpoolProductCard, {
@@ -185,7 +197,7 @@ describe('CarpoolProductCard', () => {
     })
     expect(gptWrapper.text()).toContain('$500')
     expect(gptWrapper.text()).not.toContain('× 2')
-    expect(gptWrapper.get('tbody td:last-child').text()).toBe('2')
+    expect(gptWrapper.get('tbody td:last-child').text()).toBe('$500')
     gptWrapper.unmount()
   })
 })

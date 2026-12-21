@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { get, post, put } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
+const { get, post, put, remove } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), remove: vi.fn() }))
 
-vi.mock('@/api/client', () => ({ apiClient: { get, post, put } }))
+vi.mock('@/api/client', () => ({ apiClient: { get, post, put, delete: remove } }))
 
 import { carpoolAdminAPI, dualCarpoolAdminAPI, geminiCarpoolAdminAPI } from '@/api/admin/carpool'
 
@@ -47,6 +47,23 @@ describe('carpool admin API', () => {
     expect(post).toHaveBeenCalledWith('/admin/carpool/plans/9/versions?scope_id=3', input, {
       headers: { 'Idempotency-Key': 'dual-plan-key' }
     })
+  })
+
+  it.each([
+    [carpoolAdminAPI, ''],
+    [geminiCarpoolAdminAPI, '?scope_id=2'],
+    [dualCarpoolAdminAPI, '?scope_id=3']
+  ] as const)('scopes tier creation and archival and sends both idempotency keys (case %#)', async (api, query) => {
+    const input = {
+      name: 'new tier', list_price_cny: '500', weekly_quota_usd: '400', default_concurrency: 3,
+      boost_ratio: '0.10000000', boost_count: 2, enabled: true
+    }
+    post.mockResolvedValueOnce({ data: { plan_id: 32 } })
+    remove.mockResolvedValueOnce({ data: { enabled: false } })
+    await expect(api.createPlan(input, 'add')).resolves.toEqual({ plan_id: 32 })
+    expect(post).toHaveBeenCalledWith(`/admin/carpool/plans${query}`, input, { headers: { 'Idempotency-Key': 'add' } })
+    await expect(api.deletePlan(32, 'del')).resolves.toEqual({ enabled: false })
+    expect(remove).toHaveBeenLastCalledWith(`/admin/carpool/plans/32${query}`, { headers: { 'Idempotency-Key': 'del' } })
   })
 
   it('updates user concurrency for GPT, Gemini, and Dual scopes', async () => {

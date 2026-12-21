@@ -59,6 +59,8 @@ func TestHomeProductsSettingsCopyRoundTrip(t *testing.T) {
 	in.GeminiCarpool.Copy = HomeProductCopy{"tagline": ""}
 	in.DualCarpool.Copy = HomeProductCopy{"view_rules": " 双拼说明 "}
 	in.DualCarpool.HideRules = true
+	in.DualCarpool.RulesMarkdown = strings.Repeat("好", homeProductDocumentMaxRunes)
+	in.GeminiCarpool.RulesMarkdown = " \n  "
 	in.ClaudeWeekly.Copy = HomeProductCopy{"name": " 周票 "}
 	in.ClaudeWeekly.HideRules = true
 	require.NoError(t, svc.SetHomeProductsSettings(context.Background(), in))
@@ -76,6 +78,8 @@ func TestHomeProductsSettingsCopyRoundTrip(t *testing.T) {
 	require.Equal(t, HomeProductCopy{"tagline": ""}, out.GeminiCarpool.Copy)
 	require.Equal(t, HomeProductCopy{"view_rules": "双拼说明"}, out.DualCarpool.Copy)
 	require.True(t, out.DualCarpool.HideRules)
+	require.Equal(t, in.DualCarpool.RulesMarkdown, out.DualCarpool.RulesMarkdown)
+	require.Empty(t, out.GeminiCarpool.RulesMarkdown)
 	require.Equal(t, HomeProductCopy{"name": "周票"}, out.ClaudeWeekly.Copy)
 	require.True(t, out.ClaudeWeekly.HideRules)
 }
@@ -102,6 +106,9 @@ func TestHomeProductsSettingsRejectsInvalid(t *testing.T) {
 		},
 		"dual rule len": func(s *HomeProductsSettings) {
 			s.DualCarpool.Rules = []string{strings.Repeat("长", homeProductRuleMaxRunes+1)}
+		},
+		"markdown length": func(s *HomeProductsSettings) {
+			s.ClaudeWeekly.RulesMarkdown = strings.Repeat("长", homeProductDocumentMaxRunes+1)
 		},
 		"rule count": func(s *HomeProductsSettings) {
 			s.GPTCarpool.Rules = make([]string, homeProductRulesMax+1)

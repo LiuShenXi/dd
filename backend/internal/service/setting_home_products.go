@@ -56,8 +56,9 @@ type HomeProductGPTCarpool struct {
 	Status  string          `json:"status"`
 	Copy    HomeProductCopy `json:"copy,omitempty"`
 	// 旧配置中 rules 为空表示默认规则，隐藏要单独标记。
-	Rules     []string `json:"rules"`
-	HideRules bool     `json:"hide_rules"`
+	Rules         []string `json:"rules"`
+	HideRules     bool     `json:"hide_rules"`
+	RulesMarkdown string   `json:"rules_markdown,omitempty"`
 }
 
 // HomeProductClaudeWeekly Claude 周卡卡片展示配置。
@@ -66,9 +67,10 @@ type HomeProductClaudeWeekly struct {
 	Status  string          `json:"status"`
 	Copy    HomeProductCopy `json:"copy,omitempty"`
 	// PlanID 关联的 Claude 周卡订阅套餐（term 模式），0 表示未关联
-	PlanID    int64    `json:"plan_id"`
-	Rules     []string `json:"rules"`
-	HideRules bool     `json:"hide_rules"`
+	PlanID        int64    `json:"plan_id"`
+	Rules         []string `json:"rules"`
+	HideRules     bool     `json:"hide_rules"`
+	RulesMarkdown string   `json:"rules_markdown,omitempty"`
 }
 
 const (
@@ -77,10 +79,11 @@ const (
 	HomeProductStatusSoon      = "soon"
 	HomeProductStatusSoldOut   = "sold_out"
 
-	homeProductRulesMax     = 10
-	homeProductRuleMaxRunes = 120
-	homeProductContactMax   = 200
-	homeProductCopyMaxRunes = 200
+	homeProductRulesMax         = 10
+	homeProductRuleMaxRunes     = 120
+	homeProductDocumentMaxRunes = 20000
+	homeProductContactMax       = 200
+	homeProductCopyMaxRunes     = 200
 )
 
 var homePageCopyKeys = []string{
@@ -177,6 +180,15 @@ func ValidateHomeProductsSettings(s *HomeProductsSettings) error {
 	s.GPTCarpool.Rules = normalizeHomeProductRules(s.GPTCarpool.Rules)
 	s.DualCarpool.Rules = normalizeHomeProductRules(s.DualCarpool.Rules)
 	s.ClaudeWeekly.Rules = normalizeHomeProductRules(s.ClaudeWeekly.Rules)
+	for _, doc := range []*string{&s.GeminiCarpool.RulesMarkdown, &s.GPTCarpool.RulesMarkdown, &s.DualCarpool.RulesMarkdown, &s.ClaudeWeekly.RulesMarkdown} {
+		if utf8.RuneCountInString(*doc) > homeProductDocumentMaxRunes {
+			return fmt.Errorf("rules_markdown must be at most %d characters per product", homeProductDocumentMaxRunes)
+		}
+		// Keep Markdown indentation and hard line breaks intact.
+		if strings.TrimSpace(*doc) == "" {
+			*doc = ""
+		}
+	}
 	for _, rules := range [][]string{s.GeminiCarpool.Rules, s.GPTCarpool.Rules, s.DualCarpool.Rules, s.ClaudeWeekly.Rules} {
 		if len(rules) > homeProductRulesMax {
 			return fmt.Errorf("at most %d rules per product", homeProductRulesMax)

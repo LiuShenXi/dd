@@ -497,18 +497,41 @@ func (s *CarpoolService) Terminate(ctx context.Context, termID, actorID int64, i
 	}
 	return adminTermFrom(term, term.OperationCycles), nil
 }
+func (s *CarpoolService) ArchivePlan(ctx context.Context, planID, actorID int64, key string) (*domain.CarpoolPlan, error) {
+	fp, err := scopedCarpoolFingerprint(ctx, "plan_archive", actorID, planID, nil)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.CreatePlanVersion(ctx, planID, domain.CarpoolPlan{}, domain.CarpoolOperation{
+		Kind: "plan_archive", ActorID: actorID, Key: key, Fingerprint: fp,
+	})
+}
+
+// A zero predecessor creates a new tier with an independent renewal code.
 func (s *CarpoolService) CreatePlanVersion(ctx context.Context, oldID, actorID int64, input CarpoolPlanVersionInput, key string) (*domain.CarpoolPlan, error) {
 	if input.DefaultConcurrency < 0 || input.DefaultConcurrency > MaxClaudeSubscriptionConcurrency {
 		return nil, infraerrors.BadRequest("CARPOOL_INVALID_PLAN_CONCURRENCY", "default_concurrency must be a positive integer")
 	}
+	kind := "plan_version"
+	if oldID == 0 {
+		kind = "plan_create"
+		if !ValidScopedConcurrency(input.DefaultConcurrency) {
+			return nil, infraerrors.BadRequest("CARPOOL_INVALID_PLAN_CONCURRENCY", "default_concurrency must be a positive integer")
+		}
+	}
+	rawName := input.Name
+	input.Name = strings.TrimSpace(input.Name)
+	if (input.Name == "" && (oldID == 0 || rawName != "")) || strings.ContainsRune(input.Name, 0) || utf8.RuneCountInString(input.Name) > 100 {
+		return nil, infraerrors.BadRequest("CARPOOL_INVALID_PLAN_NAME", "Plan name must contain 1 to 100 characters")
+	}
 	input.ListPriceCNY = input.ListPriceCNY.Round(2)
 	input.WeeklyQuotaUSD = input.WeeklyQuotaUSD.Round(8)
 	input.BoostRatio = input.BoostRatio.Round(8)
-	fp, err := scopedCarpoolFingerprint(ctx, "plan_version", actorID, oldID, input)
+	fp, err := scopedCarpoolFingerprint(ctx, kind, actorID, oldID, input)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, DefaultConcurrency: input.DefaultConcurrency, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: "plan_version", ActorID: actorID, Key: key, Fingerprint: fp})
+	plan, err := s.repo.CreatePlanVersion(ctx, oldID, domain.CarpoolPlan{Name: input.Name, ListPriceCNY: input.ListPriceCNY, WeeklyQuotaUSD: input.WeeklyQuotaUSD, BoostRatio: input.BoostRatio, BoostCount: input.BoostCount, DefaultConcurrency: input.DefaultConcurrency, Enabled: input.Enabled}, domain.CarpoolOperation{Kind: kind, ActorID: actorID, Key: key, Fingerprint: fp})
 	if err != nil {
 		return nil, err
 	}

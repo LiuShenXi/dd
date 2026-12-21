@@ -25,12 +25,12 @@
       <div v-if="loading" class="flex min-h-56 items-center justify-center"><LoadingSpinner /></div>
       <div v-else-if="loadError" class="flex min-h-56 flex-col items-center justify-center border-y border-gray-200 dark:border-dark-700"><p class="text-sm text-red-600 dark:text-red-400">{{ t('admin.carpool.loadFailed') }}</p><button class="btn btn-secondary mt-4" @click="loadActive">{{ t('carpool.retry') }}</button></div>
 
-      <div v-else-if="activeTab === 'terms'" class="overflow-x-auto">
+      <div v-else-if="activeTab === 'terms'" class="overflow-x-auto [container-type:inline-size]">
         <table class="min-w-[1340px] w-full text-left text-sm">
           <thead class="border-y border-gray-200 bg-gray-50 text-xs text-gray-500 dark:border-dark-700 dark:bg-dark-800"><tr><th class="px-3 py-3"></th><th class="px-3 py-3">{{ t('admin.carpool.columns.user') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.plan') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.period') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.status') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.currentCycle') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.nextGrant') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.availableUsd') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.boosts') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.concurrency') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.netPaidCny') }}</th><th class="px-3 py-3">{{ t('admin.carpool.columns.action') }}</th></tr></thead>
           <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
             <template v-for="term in terms" :key="term.id">
-              <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3"><div class="flex flex-wrap items-center gap-1.5"><span>{{ term.plan_snapshot.name }}</span><span v-if="term.dual_term_id" data-testid="carpool-dual-badge" class="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ t('admin.carpool.dual.badge') }}</span></div></td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">${{ money(term.current_cycle?.available_usd) }}</td>
+              <tr class="hover:bg-gray-50 dark:hover:bg-dark-800/60"><td class="px-3 py-3"><button class="rounded p-1 hover:bg-gray-100 dark:hover:bg-dark-700" :aria-label="expandedTerms.has(term.id) ? t('admin.carpool.actions.collapse') : t('admin.carpool.actions.expand')" @click="toggleTerm(term)"><Icon :name="expandedTerms.has(term.id) ? 'chevronDown' : 'chevronRight'" size="sm" /></button></td><td class="px-3 py-3"><p class="font-medium text-gray-900 dark:text-white">{{ userLabel(term) }}</p><p v-if="term.user_email" class="text-xs text-gray-500">#{{ term.user_id }}</p></td><td class="px-3 py-3"><div class="flex flex-wrap items-center gap-1.5"><span>{{ term.plan_snapshot.name }}</span><span v-if="term.dual_term_id" data-testid="carpool-dual-badge" class="inline-flex items-center rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-medium text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ t('admin.carpool.dual.badge') }}</span></div></td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ date(term.starts_at) }}<br>{{ date(term.expires_at) }}</td><td class="px-3 py-3"><span class="status-pill">{{ status(term.status) }}</span></td><td class="px-3 py-3 font-mono">{{ term.current_cycle?.cycle_no ?? '-' }}</td><td class="whitespace-nowrap px-3 py-3 text-xs">{{ adminNextNaturalResetAt(term) ? date(adminNextNaturalResetAt(term)!) : t('admin.carpool.noNaturalRefill') }}</td><td class="px-3 py-3 font-mono">{{ term.current_cycle ? '$' + money(term.current_cycle.available_usd) : '—' }}</td>
                 <td class="px-3 py-3 font-mono">{{ term.boost_remaining }}/{{ adminBoostTotal(term) }}</td>
                 <td class="px-3 py-3 font-mono" data-testid="carpool-term-concurrency">{{ termConcurrencyLabel(term) }}</td>
                 <td class="px-3 py-3 font-mono">¥{{ money(term.payment_net_cny) }}</td>
@@ -44,7 +44,13 @@
                   </div>
                 </td>
               </tr>
-              <tr v-if="expandedTerms.has(term.id)"><td colspan="12" class="bg-gray-50 px-8 py-4 dark:bg-dark-800/50"><p v-if="cycleLoading.has(term.id)" class="text-xs text-gray-500">{{ t('common.loading') }}</p><div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5"><div v-for="cycle in termCycles[term.id] ?? []" :key="cycle.id" class="rounded border border-gray-200 bg-white p-3 dark:border-dark-700 dark:bg-dark-800"><div class="flex justify-between"><span class="font-medium">{{ t('admin.carpool.columns.cycle') }} {{ cycle.cycle_no }}</span><span class="text-xs text-gray-500">{{ status(cycle.state) }}</span></div><p class="mt-2 font-mono text-sm">${{ money(cycle.available_usd) }}</p><p class="mt-1 text-[11px] text-gray-500">{{ date(cycle.starts_at) }} - {{ date(cycle.ends_at) }}</p></div></div></td></tr>
+              <tr v-if="expandedTerms.has(term.id)">
+                <td colspan="12" class="bg-gray-50 px-8 py-4 dark:bg-dark-800/50">
+                  <div class="sticky left-8 w-[min(100%,calc(100cqw_-_4rem))]">
+                    <CarpoolTermCycles :term-id="term.id" :list-cycles="poolAPI.listCycles" :format-date="date" />
+                  </div>
+                </td>
+              </tr>
             </template>
           </tbody>
         </table>
@@ -175,6 +181,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
+import CarpoolTermCycles from '@/components/admin/user/CarpoolTermCycles.vue'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -204,7 +211,7 @@ const activeTab = ref<Tab>('terms'); const loading = ref(false); const loadError
 const terms = ref<CarpoolAdminTerm[]>([]); const cycles = ref<CarpoolAdminCycle[]>([]); const ledger = ref<CarpoolLedgerEntry[]>([]); const billingExceptions = ref<CarpoolBillingException[]>([]); const plans = ref<CarpoolPlan[]>([]); const resetBatches = ref<CarpoolResetBatch[]>([]); const resetObservations = ref<CarpoolResetObservation[]>([])
 const filters = reactive<{ user_id: number | null; status: string }>({ user_id: parseQueryUserId(route?.query?.user_id), status: '' })
 const paginations = reactive<Record<Exclude<Tab, 'plans'>, { page: number; page_size: number; total: number }>>({ terms: { page: 1, page_size: 20, total: 0 }, cycles: { page: 1, page_size: 20, total: 0 }, ledger: { page: 1, page_size: 20, total: 0 }, exceptions: { page: 1, page_size: 20, total: 0 }, resets: { page: 1, page_size: 20, total: 0 } })
-const expandedTerms = reactive(new Set<number>()); const termCycles = reactive<Record<number, CarpoolAdminCycle[]>>({}); const cycleLoading = reactive(new Set<number>())
+const expandedTerms = reactive(new Set<number>())
 let activeLoadGeneration = 0
 const tabs = computed(() => (['terms', 'cycles', 'ledger', 'exceptions', 'resets', 'plans'] as Tab[]).map((key) => ({ key, label: t(`admin.carpool.tabs.${key}`) })))
 const statusOptions = computed(() => [{ value: '', label: t('admin.carpool.filters.allStatuses') }, ...['pending', 'active', 'expired', 'terminated', 'scheduled', 'missed', 'closing', 'closed', 'reconcile_required', 'settled'].map((value) => ({ value, label: status(value) }))])
@@ -271,7 +278,10 @@ function switchTab(tab: Tab) { activeTab.value = tab; void loadActive() }
 function applyFilters() { if (activeTab.value !== 'plans') paginations[activeTab.value].page = 1; void loadActive() }
 function clearFilters() { filters.user_id = null; filters.status = ''; applyFilters() }
 function changePage(page: number) { if (activeTab.value === 'plans') return; paginations[activeTab.value].page = page; void loadActive() }
-async function toggleTerm(term: CarpoolAdminTerm) { if (expandedTerms.has(term.id)) { expandedTerms.delete(term.id); return } expandedTerms.add(term.id); if (termCycles[term.id]) return; if (term.cycles?.length) { termCycles[term.id] = term.cycles; return } cycleLoading.add(term.id); try { termCycles[term.id] = (await poolAPI.listCycles({ page: 1, page_size: 10, term_id: term.id })).items } finally { cycleLoading.delete(term.id) } }
+function toggleTerm(term: CarpoolAdminTerm) {
+  if (expandedTerms.has(term.id)) expandedTerms.delete(term.id)
+  else expandedTerms.add(term.id)
+}
 
 const renewTarget = ref<CarpoolAdminTerm | null>(null); const renewForm = reactive<{ plan_id: number | null; notes: string }>({ plan_id: null, notes: '' }); let renewKey = ''; let renewRequestFingerprint = ''
 const renewPlanOptions = computed(() => {

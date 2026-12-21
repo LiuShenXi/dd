@@ -121,6 +121,66 @@ describe('CarpoolView async identity guards', () => {
   })
 
   it.each([
+    { locale: 'zh', messages: zhAdminCarpool },
+    { locale: 'en', messages: enAdminCarpool },
+  ])('shows expired funds separately from spendable balances and actual usage in $locale', async ({ messages }) => {
+    const labels = messages.carpool.cycleAmounts
+    Object.entries(labels).forEach(([key, value]) => i18nTranslations.set(`admin.carpool.cycleAmounts.${key}`, value))
+    const membership = term(38, 101)
+    api.listTerms.mockResolvedValue({ items: [membership], total: 1 })
+    const common = {
+      term_id: membership.id, starts_at: membership.starts_at, ends_at: membership.expires_at,
+      base_quota_usd: '500', available_usd: '0', used_usd: '0', expired_usd: '0',
+    }
+    const items = [
+      { state: 'active', available_usd: '490.34', used_usd: '9.66' },
+      { state: 'closed', expired_usd: '500' },
+      { state: 'closed', expired_usd: '483.89141372', used_usd: '16.10858628' },
+      { state: 'closed', expired_usd: '204.45447524', used_usd: '295.54552476' },
+      { state: 'closed', expired_usd: '0', used_usd: '500' },
+      { state: 'closing', available_usd: '433.56', used_usd: '66.44' },
+      { state: 'scheduled' },
+      { state: 'missed' },
+    ].map((item, i) => ({ ...common, id: i + 1, cycle_no: i + 1, ...item }))
+    api.listCycles.mockResolvedValue({ items, total: items.length })
+
+    const wrapper = await mountTermsView()
+    await wrapper.get('[aria-label="admin.carpool.actions.expand"]').trigger('click')
+    await flushPromises()
+    expect(api.listCycles).toHaveBeenCalledWith(expect.objectContaining({ term_id: membership.id }))
+    const cards = wrapper.findAll('[data-testid="carpool-term-cycle"]')
+    expect(cards.map(card => card.findAll('dt').map(label => label.text()))).toEqual([
+      [labels.available, labels.used], [labels.expired, labels.used], [labels.expired, labels.used],
+      [labels.expired, labels.used], [labels.expired, labels.used], [labels.closing, labels.used],
+      [labels.planned], [labels.planned],
+    ])
+    expect(cards.map(card => card.findAll('dd').map(value => value.text()))).toEqual([
+      ['$490.34', '$9.66'], ['$500.00', '$0.00'], ['$483.89', '$16.11'], ['$204.45', '$295.55'],
+      ['$0.00', '$500.00'], ['$433.56', '$66.44'], ['$500.00'], ['$500.00'],
+    ])
+  })
+
+  it('refreshes expanded periods without letting an earlier load overwrite a newly closed period', async () => {
+    const membership = term(1, 101)
+    const cycle = { id: 1, cycle_no: 1, starts_at: membership.starts_at, ends_at: membership.expires_at, used_usd: '0' }
+    api.listTerms.mockResolvedValue({ items: [membership], total: 1 })
+    let finish!: (value: unknown) => void
+    api.listCycles.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ items: [{ ...cycle, state: 'closed', available_usd: '0', expired_usd: '500' }], total: 1 })
+
+    const wrapper = await mountTermsView()
+    await wrapper.get('[aria-label="admin.carpool.actions.expand"]').trigger('click')
+    await button(wrapper, 'carpool.refresh').trigger('click')
+    await flushPromises()
+    expect(api.listCycles).toHaveBeenCalledTimes(2)
+    finish({ items: [{ ...cycle, state: 'active', available_usd: '400' }], total: 1 })
+    await flushPromises()
+    const card = wrapper.get('[data-testid="carpool-term-cycle"]')
+    expect(card.get('dt').text()).toBe('admin.carpool.cycleAmounts.expired')
+    expect(card.get('dd').text()).toBe('$500.00')
+  })
+
+  it.each([
     { tab: 'cycles', load: api.listCycles, fields: { starts_at: '2026-09-08T09:40:16+08:00', ends_at: '2026-09-15T09:40:16+08:00', state: 'active' } },
     { tab: 'ledger', load: api.listLedger, fields: { effective_at: '2026-09-08T09:40:16+08:00', event_type: 'usage', bucket: 'base', delta_usd: '-1.00000000', event_key: 'usage-test' } },
     { tab: 'exceptions', load: api.listBillingExceptions, fields: { admitted_at: '2026-09-08T09:40:16+08:00', status: 'reconcile_required', request_id: 'request-test' } },

@@ -59,6 +59,10 @@
             <p class="input-hint">{{ t('admin.productConfig.rulesHint') }}</p>
             <p class="input-hint">{{ card.variables }}</p>
           </div>
+          <ProductRulesEditor
+            :id="`pc-${card.id}-document`" v-model="card.config.rules_markdown"
+            class="sm:col-span-2" :product-id="card.productId" :enabled="card.config.enabled"
+          />
         </div>
       </details>
 
@@ -94,6 +98,7 @@ import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import Icon from '@/components/icons/Icon.vue'
 import ToggleSwitch from '@/components/payment/ToggleSwitch.vue'
 import HomeCopyField from './HomeCopyField.vue'
+import ProductRulesEditor from './ProductRulesEditor.vue'
 
 defineProps<{ saving: boolean }>()
 const display = defineModel<HomeProductsSettings>({ required: true })
@@ -103,7 +108,7 @@ const defaults = useHomeCopyDefaults()
 const statuses = ['available', 'pilot', 'soon', 'sold_out']
 const mainFields = ['title', 'subtitle'] as const
 const groups = [
-  { key: 'tableCopy', fields: ['tier_seats', 'tier_price', 'tier_quota', 'tier_concurrency', 'seats', 'price_tbd'] },
+  { key: 'tableCopy', fields: ['tier_seats', 'tier_price', 'tier_quota', 'price_tbd'] },
   { key: 'heroCopy', fields: ['hero_title', 'hero_subtitle', 'get_started', 'go_to_dashboard'] },
   { key: 'terminalCopy', fields: ['terminal_title', 'terminal_command', 'terminal_comment', 'terminal_status', 'terminal_response'] }
 ] as const
@@ -113,7 +118,7 @@ const label = (key: keyof HomePageCopy | keyof HomeProductCopy) => t(`admin.prod
 // 使用与访客页面相同的默认规则和顺序，但显示可编辑的变量，避免保存后冻结套餐数值。
 const products = buildCarpoolProducts(null)
 const variables = { days: '{days}', cycle: '{cycle}', boosts: '{boosts}', percent: '{percent}', quota: '{quota}', rate: '{rate}' }
-const cards = computed(() => products.map(({ i18nKey, ruleKeys }) => {
+const cards = computed(() => products.map(({ id, i18nKey, ruleKeys }) => {
   const weekly = i18nKey === 'claudeWeekly'
   const config = weekly ? display.value.claude_weekly
     : i18nKey === 'dual' ? display.value.dual_carpool
@@ -121,6 +126,7 @@ const cards = computed(() => products.map(({ i18nKey, ruleKeys }) => {
   const prefix = `home.products.${i18nKey}`
   return {
     id: weekly ? 'claude' : i18nKey,
+    productId: id,
     config,
     defaults: {
       name: t(`${prefix}.name`),

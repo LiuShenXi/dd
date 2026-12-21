@@ -8,7 +8,7 @@ import PlanRulesView from '../PlanRulesView.vue'
 vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn() }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { productId: 'claude-weekly' } }) }))
 
-async function mountRules(hidden = false) {
+async function mountRules(hidden = false, markdown?: string) {
   vi.mocked(getHomeProducts).mockResolvedValueOnce({
     gpt_carpool: { enabled: false, status: 'available', rules: [], tiers: [] },
     claude_weekly: {
@@ -23,6 +23,7 @@ async function mountRules(hidden = false) {
       duration_days: 7,
       copy: hidden ? { name: '', tagline: '' } : { name: '体验周卡', tagline: '限时开放' },
       rules: hidden ? [] : ['每周 ${quota} 额度', '{rate} 倍率'],
+      rules_markdown: markdown,
       hide_rules: hidden
     },
     contact: ''
@@ -38,6 +39,33 @@ async function mountRules(hidden = false) {
 }
 
 describe('PlanRulesView', () => {
+  it('requests detailed rules and renders safe Markdown with tables, links and images', async () => {
+    const wrapper = await mountRules(false, [
+      '## 开通流程',
+      '- **步骤一**',
+      '',
+      '| 车型 | 额度 |',
+      '| --- | --- |',
+      '| pro | 500 |',
+      '',
+      '![图解](https://example.org/a.png)',
+      '[说明](https://example.org/rules)',
+      '[危险](javascript:alert(1))',
+      '![危险](data:text/html,evil)',
+      '',
+      '<img onerror="bad()" src="/evil"><script>bad()</script>'
+    ].join('\n'))
+    expect(getHomeProducts).toHaveBeenLastCalledWith({ includeRules: true })
+    expect(wrapper.find('[data-testid="plan-rules-pending"]').exists()).toBe(false)
+    const doc = wrapper.get('article')
+    expect(doc.get('h2').text()).toBe('开通流程')
+    expect(doc.get('li strong').text()).toBe('步骤一')
+    expect(doc.get('table td').text()).toBe('pro')
+    expect(doc.findAll('img').map(img => img.attributes('src'))).toEqual(['https://example.org/a.png'])
+    expect(doc.findAll('a[href]').map(a => a.attributes('href'))).toEqual(['https://example.org/rules'])
+    expect(doc.find('script,[onerror]').exists()).toBe(false)
+  })
+
   it('renders the card copy and resolves rule variables from the linked plan', async () => {
     const wrapper = await mountRules()
     expect(wrapper.get('h1').text()).toBe('体验周卡')

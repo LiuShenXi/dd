@@ -7,6 +7,7 @@ export default {
     tabs: { terms: '月卡总览', cycles: '全部周期', ledger: '额度流水', exceptions: '计费异常', resets: '重置运营', plans: '档位配置' },
     filters: { searchUser: '用户 ID', allStatuses: '全部状态', apply: '应用筛选', clear: '清除' },
     status: { pending: '尚未生效', active: '生效中', expired: '已到期', terminated: '已终止', scheduled: '待开始', missed: '未发放', closing: '结算中', closed: '已结束', reconcile_required: '待人工核账', settled: '已结算' },
+    cycleAmounts: { available: '当前可用', closing: '暂余', expired: '到期未用', planned: '计划额度', used: '已用' },
     columns: {
       user: '用户', plan: '档位', period: '有效期', status: '状态', currentCycle: '当前账期', nextGrant: '下一次自然补额', initialGrantUsd: '初始实发（USD）', usedUsd: '已用（USD）', availableUsd: '可用（USD）', boosts: '加油余次', concurrency: '并发', netPaidCny: '实收/退款净额（CNY）', action: '操作', cycle: '账期', baseQuotaUsd: '计划基础额度（USD）', baseBalanceUsd: '基础余额（USD）', boostBalanceUsd: '加油余额（USD）', manualBalanceUsd: '人工余额（USD）', resetUsd: '重置补额（USD）', boostUsd: '加油（USD）', adjustmentNetUsd: '调整净额（USD）', manualUsd: '人工调整（USD）', expiredUsd: '失效（USD）', event: '事件', bucket: '额度桶', deltaUsd: '美元变化', reference: '关联', actor: '操作人', reason: '原因', time: '发生时间',
     },

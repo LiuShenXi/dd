@@ -80,6 +80,33 @@ func TestGetHomeProductsReturnsConfiguredCopy(t *testing.T) {
 	require.True(t, body.Data.ClaudeWeekly.HideRules)
 }
 
+func TestGetHomeProductsPublishesOnlyRequestedVisibleDocuments(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &homeProductsSettingRepo{values: map[string]string{
+		service.SettingKeyHomeProductsSettings: `{
+			"gpt_carpool":{"rules_markdown":"# GPT"},
+			"gemini_carpool":{"enabled":false,"rules_markdown":"Hidden A"},
+			"dual_carpool":{"rules_markdown":"# Dual"},
+			"claude_weekly":{"enabled":false,"rules_markdown":"Hidden B"}
+		}`,
+	}}
+	h := NewHomeProductsHandler(service.NewSettingService(repo, nil), service.NewCarpoolService(&homeProductsCarpoolRepo{}), nil)
+	for _, query := range []string{"", "?include_rules=true"} {
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/home/products"+query, nil)
+		h.GetHomeProducts(c)
+		require.Equal(t, http.StatusOK, w.Code)
+		require.NotContains(t, w.Body.String(), "Hidden")
+		if query == "" {
+			require.NotContains(t, w.Body.String(), "rules_markdown")
+		} else {
+			require.Contains(t, w.Body.String(), "# GPT")
+			require.Contains(t, w.Body.String(), "# Dual")
+		}
+	}
+}
+
 func TestGetHomeProductsReadsRealPlans(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := sql.Open("sqlite", "file:home_products_handler?mode=memory&cache=shared")

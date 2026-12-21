@@ -7,6 +7,7 @@ export default {
     tabs: { terms: 'Terms', cycles: 'All cycles', ledger: 'Quota ledger', exceptions: 'Billing exceptions', resets: 'Reset operations', plans: 'Plans' },
     filters: { searchUser: 'User ID', allStatuses: 'All statuses', apply: 'Apply filters', clear: 'Clear' },
     status: { pending: 'Not started', active: 'Active', expired: 'Expired', terminated: 'Terminated', scheduled: 'Scheduled', missed: 'Missed', closing: 'Closing', closed: 'Closed', reconcile_required: 'Reconciliation required', settled: 'Settled' },
+    cycleAmounts: { available: 'Available', closing: 'Provisional balance', expired: 'Expired unused', planned: 'Planned quota', used: 'Used' },
     columns: {
       user: 'User', plan: 'Plan', period: 'Period', status: 'Status', currentCycle: 'Current period', nextGrant: 'Next natural refill', initialGrantUsd: 'Initial grant (USD)', usedUsd: 'Used (USD)', availableUsd: 'Available (USD)', boosts: 'Boosts', concurrency: 'Concurrency', netPaidCny: 'Net receipts (CNY)', action: 'Action', cycle: 'Accounting period', baseQuotaUsd: 'Base quota (USD)', baseBalanceUsd: 'Base balance (USD)', boostBalanceUsd: 'Boost balance (USD)', manualBalanceUsd: 'Manual balance (USD)', resetUsd: 'Reset grants (USD)', boostUsd: 'Boosts (USD)', adjustmentNetUsd: 'Adjustment net (USD)', manualUsd: 'Manual (USD)', expiredUsd: 'Expired (USD)', event: 'Event', bucket: 'Bucket', deltaUsd: 'Change (USD)', reference: 'Reference', actor: 'Actor', reason: 'Reason', time: 'Time',
     },

@@ -197,6 +197,24 @@ func TestCarpoolDualAndConcurrencyAdminRoutes(t *testing.T) {
 	require.Equal(t, 4, repo.planVersionInput.DefaultConcurrency)
 	require.Contains(t, string(quotaRouteData(t, w)), `"default_concurrency":4`)
 
+	const catalog = "/api/v1/admin/carpool/plans"
+	const payload = `{"name":"  ultra  ","list_price_cny":"1320.50","weekly_quota_usd":"1000","boost_ratio":"0.1","boost_count":2,"default_concurrency":5,"enabled":true}`
+	w = quotaRouteRequest(router, http.MethodPost, catalog+"?scope_id=3", payload, "admin", "create-ultra")
+	require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+	require.Equal(t, "ultra", repo.planVersionInput.Name)
+	require.Equal(t, "plan_create", repo.planVersionOp.Kind)
+	require.Equal(t, domain.CarpoolDualScopeID, repo.planVersionScope)
+	w = quotaRouteRequest(router, http.MethodDelete, catalog+"/9?scope_id=3", "", "admin", "archive-ultra")
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.Equal(t, "plan_archive", repo.planVersionOp.Kind)
+	require.Equal(t, domain.CarpoolDualScopeID, repo.planVersionScope)
+	w = quotaRouteRequest(router, http.MethodDelete, catalog+"/9?scope_id=3", "", "admin", "")
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	w = quotaRouteRequest(router, http.MethodPost, catalog, `{"name":"   ","default_concurrency":1}`, "admin", "invalid")
+	require.Equal(t, http.StatusBadRequest, w.Code)
+	w = quotaRouteRequest(router, http.MethodPost, catalog, payload, "user", "unauthorized")
+	require.Equal(t, http.StatusForbidden, w.Code)
+
 	// Scope 3 must be rejected on single-side ledger/terms/reset endpoints.
 	for _, blocked := range []struct{ method, path string }{
 		{http.MethodGet, "/api/v1/admin/carpool/terms?scope_id=3"},

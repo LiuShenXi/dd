@@ -45,6 +45,20 @@ function createCarpoolAdminAPI(scope: 1 | 2 | 3) {
     return Array.isArray(data) ? data : []
   }
 
+  async function createPlan(input: CarpoolPlanVersionRequest, key: string): Promise<CarpoolPlan> {
+    const { data } = await apiClient.post<CarpoolPlan>(url('/admin/carpool/plans'), input, {
+      headers: idempotencyHeaders(key),
+    })
+    return data
+  }
+
+  async function deletePlan(planId: number, key: string): Promise<CarpoolPlan> {
+    const { data } = await apiClient.delete<CarpoolPlan>(url(`/admin/carpool/plans/${planId}`), {
+      headers: idempotencyHeaders(key),
+    })
+    return data
+  }
+
   async function createPlanVersion(planId: number, input: CarpoolPlanVersionRequest, key: string): Promise<CarpoolPlan> {
     const { data } = await apiClient.post<CarpoolPlan>(url(`/admin/carpool/plans/${planId}/versions`), input, {
       headers: idempotencyHeaders(key),
@@ -210,6 +224,8 @@ function createCarpoolAdminAPI(scope: 1 | 2 | 3) {
 
   return {
     listPlans,
+    createPlan,
+    deletePlan,
     createPlanVersion,
     previewTerm,
     openTerm,
@@ -297,6 +313,8 @@ export const dualCarpoolAdminAPI = {
 }
 export const {
   listPlans,
+  createPlan,
+  deletePlan,
   createPlanVersion,
   previewTerm,
   openTerm,

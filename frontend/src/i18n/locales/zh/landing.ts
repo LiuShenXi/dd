@@ -59,7 +59,7 @@ export default {
         sold_out: '已售罄'
       },
       priceTbd: '待定',
-      tierSeats: '车型',
+      tierSeats: '档位',
       tierPrice: '价格',
       tierQuota: '每周额度',
       tierConcurrency: '并发数',

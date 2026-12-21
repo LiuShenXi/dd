@@ -65,29 +65,25 @@
     <!-- Tier table -->
     <div
       v-if="product.tiers?.length"
-      class="overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700"
+      class="tier-table overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700"
     >
       <table class="w-full text-sm">
         <thead
-          v-if="(showSeats && copy.tierSeats) || copy.tierPrice || copy.tierQuota || showConcurrency"
+          v-if="copy.tierSeats || copy.tierPrice || copy.tierQuota"
           class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900/60 dark:text-dark-400"
         >
           <tr>
-            <th v-if="showSeats" scope="col" class="px-1.5 py-2 text-left font-medium">{{ copy.tierSeats }}</th>
+            <th scope="col" class="px-1.5 py-2 text-left font-medium">{{ copy.tierSeats }}</th>
             <th scope="col" class="px-1.5 py-2 text-right font-medium">{{ copy.tierPrice }}</th>
             <th scope="col" class="px-1.5 py-2 text-right font-medium">{{ copy.tierQuota }}</th>
-            <th v-if="showConcurrency" scope="col" class="px-1.5 py-2 text-right font-medium">{{ copy.tierConcurrency }}</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
           <tr v-for="tier in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
-            <td v-if="showSeats" class="px-1.5 py-2">{{ tier.seats ? seatLabel(tier.seats) : tier.name }}</td>
+            <td class="px-1.5 py-2 font-medium [text-wrap:pretty]">{{ tier.name }}</td>
             <td class="whitespace-nowrap px-1.5 py-2 text-right tabular-nums">¥{{ tier.priceCny }}</td>
             <td class="whitespace-nowrap px-1.5 py-2 text-right font-medium tabular-nums" :class="theme.text">
               ${{ tier.weeklyQuotaUsd }}<template v-if="product.quotaFormat === 'dual' || product.id === 'dual-carpool'"> × 2</template>
-            </td>
-            <td v-if="showConcurrency" class="px-1.5 py-2 text-right font-semibold tabular-nums" :class="theme.text">
-              {{ tier.defaultConcurrency ?? '—' }}
             </td>
           </tr>
         </tbody>
@@ -148,20 +144,10 @@ const copy = computed(() => {
     priceTbd: pageCopy?.price_tbd ?? t('home.products.priceTbd'),
     tierSeats: pageCopy?.tier_seats ?? t('home.products.tierSeats'),
     tierPrice: pageCopy?.tier_price ?? t('home.products.tierPrice'),
-    tierQuota: pageCopy?.tier_quota ?? t('home.products.tierQuota'),
-    tierConcurrency: pageCopy?.tier_concurrency ?? t('home.products.tierConcurrency')
+    tierQuota: pageCopy?.tier_quota ?? t('home.products.tierQuota')
   }
 })
 const showPrice = computed(() => props.product.priceCny !== null || !!copy.value.priceTbd)
-const showSeats = computed(() => props.product.pageCopy?.seats !== '')
-const showConcurrency = computed(() =>
-  !!copy.value.tierConcurrency && props.product.tiers?.some(tier => tier.defaultConcurrency != null)
-)
-
-function seatLabel(n: number) {
-  const template = props.product.pageCopy?.seats
-  return template === undefined ? t('home.products.seats', { n }) : formatProductText(template, { n })
-}
 
 // Tailwind 需要完整类名，按强调色静态映射
 const THEMES = {
@@ -214,3 +200,11 @@ const THEMES = {
 const theme = computed(() => THEMES[props.product.accent])
 const rules = computed(() => carpoolProductRules(props.product, t))
 </script>
+
+<style scoped>
+.tier-table { container-type: inline-size; }
+@container (max-width: 17rem) {
+  .tier-table table { font-size: 0.75rem; line-height: 1.125rem; }
+  .tier-table th, .tier-table td { padding-inline: 0.1875rem; }
+}
+</style>

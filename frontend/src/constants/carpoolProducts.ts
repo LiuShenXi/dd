@@ -8,11 +8,9 @@ export type CarpoolProductStatus = HomeProductStatus
 
 export interface CarpoolProductTier {
   key: string
-  seats: number
   name: string
   priceCny: number
   weeklyQuotaUsd: number
-  defaultConcurrency?: number
 }
 
 export interface CarpoolProduct {
@@ -36,6 +34,7 @@ export interface CarpoolProduct {
   hideRules?: boolean
   // 管理端配置的规则，非空时替代默认规则
   customRules?: string[]
+  rulesMarkdown?: string
   // 默认规则文案的插值参数
   ruleParams?: Record<string, string | number>
 }
@@ -124,11 +123,9 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
     const tiers: CarpoolProductTier[] = card.tiers
       .map((tier) => ({
         key: tier.code,
-        seats: tier.seats,
         name: tier.name,
         priceCny: plain(num(tier.price_cny) ?? 0),
-        weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0),
-        defaultConcurrency: tier.default_concurrency
+        weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0)
       }))
       .sort((a, b) => a.priceCny - b.priceCny)
     const first = card.tiers[0]
@@ -143,6 +140,7 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
       tiers,
       highlight: tiers.length ? { quota: maxQuota } : undefined,
       customRules: card.rules,
+      rulesMarkdown: card.rules_markdown,
       ruleParams: first
         ? {
             days: first.duration_days,
@@ -171,6 +169,7 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
       priceCny: priced ? plain(w.price_cny as number) : null,
       highlight: priced ? { quota: plain(quota as number), rate } : undefined,
       customRules: w.rules,
+      rulesMarkdown: w.rules_markdown,
       ruleParams: priced ? { quota: plain(quota as number), rate: rate as number } : undefined
     })
   }

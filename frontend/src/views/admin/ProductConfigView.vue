@@ -21,7 +21,7 @@
         <!-- GPT, Gemini, and Dual use the same editor with independent plan versions. -->
         <section
           v-for="pool in pools" :key="pool.id"
-          class="card p-6"
+          class="card p-4 sm:p-6"
           :aria-labelledby="`pc-${pool.id}-title`"
           :data-testid="`product-config-${pool.id}`"
         >
@@ -35,72 +35,111 @@
                 {{ pool.id === 'dual' ? t('admin.productConfig.dualHint') : t('admin.productConfig.gptHint') }}
               </p>
             </div>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :data-testid="`pc-add-${pool.id}`"
+              :disabled="carpoolRows[pool.id].some(row => !row.plan)"
+              @click="addCarpoolRow(pool.id)"
+            >
+              <Icon name="plus" size="sm" />
+              {{ t('admin.productConfig.addTier') }}
+            </button>
           </header>
 
-          <div class="relative overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700">
-            <table class="w-full min-w-[840px] text-left text-sm">
+          <div class="tier-editor overflow-x-auto rounded-xl border border-gray-100 dark:border-dark-700">
+            <table class="w-full text-left text-sm">
               <thead class="bg-gray-50 text-xs text-gray-500 dark:bg-dark-900/60 dark:text-dark-400">
                 <tr>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.tier') }}</th>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.priceCny') }}</th>
-                  <th scope="col" class="px-3 py-2 font-medium">
-                    {{ pool.id === 'dual' ? t('admin.productConfig.weeklyQuotaPerSideUsd') : t('admin.productConfig.weeklyQuotaUsd') }}
-                  </th>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.defaultConcurrency') }}</th>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.boost') }}</th>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.onSale') }}</th>
-                  <th scope="col" class="px-3 py-2 font-medium">{{ t('admin.productConfig.version') }}</th>
-                  <th scope="col" class="px-3 py-2"><span class="sr-only">{{ t('common.actions') }}</span></th>
+                  <th scope="col">{{ t('admin.productConfig.tier') }}</th>
+                  <th scope="col">{{ t('admin.productConfig.priceCny') }}</th>
+                  <th scope="col">{{ quotaLabel(pool.id) }}</th>
+                  <th scope="col">{{ t('admin.productConfig.defaultConcurrency') }}</th>
+                  <th scope="col">{{ t('admin.productConfig.boost') }}</th>
+                  <th scope="col">{{ t('admin.productConfig.onSale') }}</th>
+                  <th scope="col"><span class="sr-only">{{ t('common.actions') }}</span></th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-                <tr v-for="row in carpoolRows[pool.id]" :key="row.plan.plan_id" :data-testid="`pc-tier-${pool.id === 'gpt' ? '' : `${pool.id}-`}${row.plan.code}`">
-                  <td class="px-3 py-2">
-                    <div class="font-medium text-gray-900 dark:text-white">{{ tierLabel(row.plan) }}</div>
-                    <div class="font-mono text-xs text-gray-400">{{ row.plan.code }}</div>
+                <tr
+                  v-for="row in carpoolRows[pool.id]"
+                  :key="row.plan?.code ?? 'draft'"
+                  :data-testid="`pc-tier-${pool.id === 'gpt' ? '' : `${pool.id}-`}${row.plan?.code ?? 'draft'}`"
+                >
+                  <td :data-label="t('admin.productConfig.tier')">
+                    <input
+                      :id="`pc-name-${pool.id}-${row.plan?.code ?? 'draft'}`"
+                      v-model="row.form.name"
+                      type="text"
+                      class="input"
+                      :placeholder="pool.id === 'dual' ? 'lite' : t('admin.productConfig.nameExample')"
+                      :aria-label="`${tierLabel(row)} ${t('admin.productConfig.tier')}`"
+                      :disabled="row.saving"
+                      required
+                      maxlength="100"
+                    />
+                    <div v-if="row.plan" class="mt-1 text-xs text-gray-500 dark:text-dark-400">
+                      #{{ row.plan.plan_id }} · v{{ row.plan.version }}
+                    </div>
                   </td>
-                  <td class="px-3 py-2">
-                    <input v-model="row.form.list_price_cny" type="text" inputmode="decimal" class="input w-28" :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.priceCny')}`" />
+                  <td :data-label="t('admin.productConfig.priceCny')">
+                    <input v-model="row.form.list_price_cny" type="text" inputmode="decimal" class="input" :disabled="row.saving" :aria-label="`${tierLabel(row)} ${t('admin.productConfig.priceCny')}`" />
                   </td>
-                  <td class="px-3 py-2">
-                    <input v-model="row.form.weekly_quota_usd" type="text" inputmode="decimal" class="input w-28" :aria-label="`${tierLabel(row.plan)} ${pool.id === 'dual' ? t('admin.productConfig.weeklyQuotaPerSideUsd') : t('admin.productConfig.weeklyQuotaUsd')}`" />
+                  <td :data-label="quotaLabel(pool.id)">
+                    <input v-model="row.form.weekly_quota_usd" type="text" inputmode="decimal" class="input" :disabled="row.saving" :aria-label="`${tierLabel(row)} ${quotaLabel(pool.id)}`" />
                   </td>
-                  <td class="px-3 py-2">
+                  <td :data-label="t('admin.productConfig.defaultConcurrency')">
                     <input
                       v-model.number="row.form.default_concurrency"
                       type="number"
                       min="1"
                       step="1"
-                      class="input w-20"
-                      :data-testid="`pc-concurrency-${pool.id}-${row.plan.code}`"
-                      :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.defaultConcurrency')}`"
+                      class="input"
+                      :disabled="row.saving"
+                      :data-testid="`pc-concurrency-${pool.id}-${row.plan?.code ?? 'draft'}`"
+                      :aria-label="`${tierLabel(row)} ${t('admin.productConfig.defaultConcurrency')}`"
                     />
                   </td>
-                  <td class="px-3 py-2">
+                  <td :data-label="t('admin.productConfig.boost')">
                     <div class="flex items-center gap-1">
-                      <input v-model.number="row.form.boost_count" type="number" min="0" max="3" class="input w-16" :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.boostCount')}`" />
-                      <span class="text-xs text-gray-400">×</span>
-                      <input v-model="row.form.boost_ratio_percent" type="text" inputmode="decimal" class="input w-16" :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.boostRatio')}`" />
-                      <span class="text-xs text-gray-400">%</span>
+                      <select v-model.number="row.form.boost_count" class="input" :disabled="row.saving" :aria-label="`${tierLabel(row)} ${t('admin.productConfig.boostCount')}`">
+                        <option :value="2">2</option>
+                        <option :value="3">3</option>
+                      </select>
+                      <span class="whitespace-nowrap text-xs text-gray-500 dark:text-dark-400">× 10%</span>
                     </div>
                   </td>
-                  <td class="px-3 py-2">
-                    <input v-model="row.form.enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" :aria-label="`${tierLabel(row.plan)} ${t('admin.productConfig.onSale')}`" />
+                  <td>
+                    <label class="inline-flex items-center gap-2">
+                      <input v-model="row.form.enabled" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500" :disabled="row.saving" :aria-label="`${tierLabel(row)} ${t('admin.productConfig.onSale')}`" />
+                      <span class="mobile-label">{{ t('admin.productConfig.onSale') }}</span>
+                    </label>
                   </td>
-                  <td class="px-3 py-2 text-xs text-gray-500">v{{ row.plan.version }}</td>
-                  <td class="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      class="btn btn-primary btn-sm"
-                      :disabled="!rowDirty(row, pool.id) || row.saving"
-                      @click="saveCarpoolRow(row, pool.id)"
-                    >
-                      {{ row.saving ? t('common.saving') : t('common.save') }}
-                    </button>
+                  <td>
+                    <div class="flex items-center justify-end gap-2 whitespace-nowrap">
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-sm"
+                        :disabled="!rowDirty(row, pool.id) || row.saving"
+                        @click="saveCarpoolRow(row, pool.id)"
+                      >
+                        {{ row.saving ? t('common.saving') : t('common.save') }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        :class="{ 'text-red-600 dark:text-red-400': row.plan }"
+                        :disabled="row.saving"
+                        :data-testid="`pc-delete-${pool.id}-${row.plan?.code ?? 'draft'}`"
+                        @click="removeCarpoolRow(row, pool.id)"
+                      >
+                        {{ row.plan ? t('common.delete') : t('common.cancel') }}
+                      </button>
+                    </div>
                   </td>
                 </tr>
                 <tr v-if="carpoolRows[pool.id].length === 0">
-                  <td colspan="8" class="px-3 py-6 text-center text-sm text-gray-400">{{ t('admin.productConfig.noCarpoolPlans') }}</td>
+                  <td colspan="7" class="text-center text-gray-500">{{ t('admin.productConfig.noCarpoolPlans') }}</td>
                 </tr>
               </tbody>
             </table>
@@ -195,9 +234,10 @@
 
     <ConfirmDialog
       :show="!!confirmState"
-      :title="t('admin.productConfig.confirmTitle')"
+      :title="confirmState?.danger ? t('admin.productConfig.deleteTier') : t('admin.productConfig.confirmTitle')"
+      :danger="confirmState?.danger"
       :message="confirmState?.message || ''"
-      :confirm-text="t('common.confirm')"
+      :confirm-text="confirmState?.danger ? t('common.delete') : t('common.confirm')"
       @confirm="runConfirmed"
       @cancel="confirmState = null"
     />
@@ -205,7 +245,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -217,7 +257,7 @@ import { getHomeProductsSettings, updateHomeProductsSettings, type HomeProductsS
 import { useAppStore } from '@/stores/app'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 import { formatQuotaUSD, validQuotaInput } from '@/utils/claudeQuota'
-import type { CarpoolPlan } from '@/types/carpool'
+import type { CarpoolPlan, CarpoolPlanVersionRequest } from '@/types/carpool'
 import type { SubscriptionPlan } from '@/types/payment'
 import type { AdminGroup } from '@/types'
 
@@ -262,29 +302,32 @@ async function saveDisplay() {
 // ==================== Carpool plans ====================
 
 interface CarpoolRow {
-  plan: CarpoolPlan
+  plan: CarpoolPlan | null
   form: {
+    name: string
     list_price_cny: string
     weekly_quota_usd: string
     default_concurrency: number
     boost_count: number
-    boost_ratio_percent: string
     enabled: boolean
   }
   saving: boolean
+  retry?: { fingerprint: string; key: string }
 }
-const pools = [
-  { id: 'gpt', setting: 'gpt_carpool' },
-  { id: 'gemini', setting: 'gemini_carpool' },
-  { id: 'dual', setting: 'dual_carpool' }
-] as const
+const pools = [{ id: 'gpt' }, { id: 'gemini' }, { id: 'dual' }] as const
 type Pool = typeof pools[number]['id']
 const carpoolRows = ref<Record<Pool, CarpoolRow[]>>({ gpt: [], gemini: [], dual: [] })
-const SEATS: Record<string, number> = { two_seat: 2, three_seat: 3, four_seat: 4 }
 
-function tierLabel(plan: CarpoolPlan) {
-  const seats = SEATS[plan.code]
-  return seats ? t('home.products.seats', { n: seats }) : plan.name
+function poolAPI(pool: Pool) {
+  return pool === 'dual' ? adminAPI.dualCarpool : pool === 'gemini' ? adminAPI.geminiCarpool : adminAPI.carpool
+}
+
+function tierLabel(row: CarpoolRow) {
+  return row.plan?.name ?? t('admin.productConfig.addTier')
+}
+
+function quotaLabel(pool: Pool) {
+  return pool === 'dual' ? t('admin.productConfig.weeklyQuotaPerSideUsd') : t('admin.productConfig.weeklyQuotaUsd')
 }
 
 function defaultCarpoolConcurrency(pool: Pool, code: string): number {
@@ -308,17 +351,17 @@ function trimDecimal(value: string | number) {
 
 function carpoolForm(plan: CarpoolPlan, pool: Pool): CarpoolRow['form'] {
   return {
+    name: plan.name,
     list_price_cny: trimDecimal(plan.list_price_cny),
     weekly_quota_usd: trimDecimal(plan.weekly_quota_usd),
     default_concurrency: resolveDefaultConcurrency(plan, pool),
     boost_count: plan.boost_count,
-    boost_ratio_percent: trimDecimal(Number(plan.boost_ratio) * 100),
     enabled: plan.enabled
   }
 }
 
 function rowDirty(row: CarpoolRow, pool: Pool) {
-  return JSON.stringify(row.form) !== JSON.stringify(carpoolForm(row.plan, pool))
+  return !row.plan || JSON.stringify(row.form) !== JSON.stringify(carpoolForm(row.plan, pool))
 }
 
 function validMoney(value: string, allowZero = false) {
@@ -330,64 +373,117 @@ function newKey() {
   return typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pc-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+async function addCarpoolRow(pool: Pool) {
+  const rows = carpoolRows.value[pool]
+  if (rows.some(row => !row.plan)) return
+  rows.unshift({
+    plan: null,
+    form: {
+      name: '',
+      list_price_cny: '',
+      weekly_quota_usd: '',
+      default_concurrency: pool === 'dual' ? 3 : 2,
+      boost_count: 2,
+      enabled: true
+    },
+    saving: false
+  })
+  await nextTick()
+  document.getElementById(`pc-name-${pool}-draft`)?.focus()
+}
+
+function sortRows(a: CarpoolRow, b: CarpoolRow) {
+  if (!a.plan || !b.plan) return Number(!!a.plan) - Number(!!b.plan)
+  return Number(a.plan.list_price_cny) - Number(b.plan.list_price_cny)
+}
+
+// A lost response can follow a successful write. Only an exact retry may reuse the key.
+async function submitTier(row: CarpoolRow, pool: Pool, input: CarpoolPlanVersionRequest | null) {
+  if (row.saving || !carpoolRows.value[pool].includes(row)) return
+  const id = row.plan?.plan_id
+  const fingerprint = JSON.stringify([pool, id, input])
+  if (row.retry?.fingerprint !== fingerprint) row.retry = { fingerprint, key: newKey() }
+  const key = row.retry.key
+  const api = poolAPI(pool)
+  row.saving = true
+  try {
+    if (input === null) {
+      if (!id) return
+      await api.deletePlan(id, key)
+      carpoolRows.value[pool] = carpoolRows.value[pool].filter(item => item !== row)
+      appStore.showSuccess(t('admin.productConfig.deleted'))
+      return
+    }
+    const concurrencyChanged = row.plan && resolveDefaultConcurrency(row.plan, pool) !== input.default_concurrency
+    const next = id ? await api.createPlanVersion(id, input, key) : await api.createPlan(input, key)
+    row.plan = next
+    row.form = carpoolForm(next, pool)
+    row.retry = undefined
+    carpoolRows.value[pool].sort(sortRows)
+    appStore.showSuccess(concurrencyChanged && next.synced_user_count != null
+      ? t('admin.productConfig.synced', { count: next.synced_user_count })
+      : t('admin.productConfig.saved'))
+  } catch (err) {
+    appStore.showError(extractI18nErrorMessage(err, t, 'admin.carpool.errors', t('common.error')))
+  } finally {
+    row.saving = false
+  }
+}
+
+function removeCarpoolRow(row: CarpoolRow, pool: Pool) {
+  if (row.saving) return
+  if (!row.plan) {
+    carpoolRows.value[pool] = carpoolRows.value[pool].filter(item => item !== row)
+    return
+  }
+  askConfirm(
+    t('admin.productConfig.confirmDelete', {
+      pool: t(`home.products.${pool}.name`),
+      name: row.plan.name,
+      id: row.plan.plan_id
+    }),
+    () => submitTier(row, pool, null),
+    true
+  )
+}
+
 function saveCarpoolRow(row: CarpoolRow, pool: Pool) {
-  const f = { ...row.form }
-  const ratio = Number(f.boost_ratio_percent) / 100
-  const validConcurrency = Number.isInteger(f.default_concurrency) && f.default_concurrency >= 1
+  if (row.saving || !rowDirty(row, pool)) return
+  const f = row.form
+  const input: CarpoolPlanVersionRequest = {
+    name: f.name.trim(),
+    list_price_cny: f.list_price_cny.trim(),
+    weekly_quota_usd: f.weekly_quota_usd.trim(),
+    default_concurrency: f.default_concurrency,
+    boost_ratio: '0.10000000',
+    boost_count: f.boost_count,
+    enabled: f.enabled
+  }
   if (
-    !validMoney(f.list_price_cny, true) ||
-    !validMoney(f.weekly_quota_usd) ||
-    !validConcurrency ||
-    !Number.isInteger(f.boost_count) ||
-    f.boost_count < 0 ||
-    f.boost_count > 3 ||
-    !(ratio >= 0 && ratio <= 1)
+    !input.name || input.name.length > 100 ||
+    !validMoney(input.list_price_cny) || !/^\d+(\.\d{1,2})?$/.test(input.list_price_cny) ||
+    !validMoney(input.weekly_quota_usd) ||
+    !Number.isInteger(f.default_concurrency) || f.default_concurrency < 1 || f.default_concurrency > 2147483647 ||
+    ![2, 3].includes(f.boost_count)
   ) {
     appStore.showError(t('admin.productConfig.invalidCarpool'))
     return
   }
-  const previous = resolveDefaultConcurrency(row.plan, pool)
-  const concurrencyChanged = previous !== f.default_concurrency
-  const note = concurrencyChanged
+  const previous = row.plan && resolveDefaultConcurrency(row.plan, pool)
+  const note = previous && previous !== f.default_concurrency
     ? t('admin.productConfig.syncNotice', { previous, next: f.default_concurrency })
     : ''
   askConfirm(
     t(pool === 'dual' ? 'admin.productConfig.confirmCarpoolDual' : 'admin.productConfig.confirmCarpool', {
-      tier: `${t(`home.products.${pool}.name`)} · ${tierLabel(row.plan)}`,
-      price: f.list_price_cny,
-      quota: f.weekly_quota_usd,
-      concurrency: f.default_concurrency,
+      tier: `${t(`home.products.${pool}.name`)} · ${input.name}`,
+      price: input.list_price_cny,
+      quota: input.weekly_quota_usd,
+      concurrency: input.default_concurrency,
+      status: input.enabled ? t('admin.productConfig.onSale') : t('admin.productConfig.offSale'),
       note,
-      version: row.plan.version + 1
+      version: (row.plan?.version ?? 0) + 1
     }),
-    async () => {
-      row.saving = true
-      try {
-        const api = pool === 'dual' ? adminAPI.dualCarpool : pool === 'gemini' ? adminAPI.geminiCarpool : adminAPI.carpool
-        const next = await api.createPlanVersion(
-          row.plan.plan_id,
-          {
-            name: row.plan.name,
-            list_price_cny: f.list_price_cny.trim(),
-            weekly_quota_usd: f.weekly_quota_usd.trim(),
-            default_concurrency: f.default_concurrency,
-            boost_ratio: ratio.toFixed(8),
-            boost_count: f.boost_count,
-            enabled: f.enabled
-          },
-          newKey()
-        )
-        row.plan = next
-        row.form = carpoolForm(next, pool)
-        appStore.showSuccess(concurrencyChanged && next.synced_user_count != null
-          ? t('admin.productConfig.synced', { count: next.synced_user_count })
-          : t('admin.productConfig.saved'))
-      } catch (err) {
-        appStore.showError(extractI18nErrorMessage(err, t, 'admin.carpool.errors', t('common.error')))
-      } finally {
-        row.saving = false
-      }
-    }
+    () => submitTier(row, pool, input)
   )
 }
 
@@ -497,9 +593,9 @@ async function loadClaude() {
 
 // ==================== Confirm + load ====================
 
-const confirmState = ref<{ message: string; run: () => Promise<void> } | null>(null)
-function askConfirm(message: string, run: () => Promise<void>) {
-  confirmState.value = { message, run }
+const confirmState = ref<{ message: string; run: () => Promise<void>; danger: boolean } | null>(null)
+function askConfirm(message: string, run: () => Promise<void>, danger = false) {
+  confirmState.value = { message, run, danger }
 }
 async function runConfirmed() {
   const state = confirmState.value
@@ -521,9 +617,8 @@ async function loadAll() {
     applyDisplay(settings)
     const rows = (plans: CarpoolPlan[], pool: Pool) =>
       plans
-        .slice()
-        .sort((a, b) => Number(a.list_price_cny) - Number(b.list_price_cny))
         .map((plan) => ({ plan, form: carpoolForm(plan, pool), saving: false }))
+        .sort(sortRows)
     carpoolRows.value = {
       gpt: rows(gptPlans, 'gpt'),
       gemini: rows(geminiPlans, 'gemini'),
@@ -542,3 +637,38 @@ onMounted(loadAll)
 
 defineExpose({ formatQuotaUSD })
 </script>
+
+<style scoped>
+.tier-editor { container-type: inline-size; }
+.tier-editor th, .tier-editor td { padding: 0.625rem 0.5rem; }
+.tier-editor th { font-weight: 500; }
+.tier-editor td { vertical-align: top; }
+.tier-editor td:first-child { width: 27%; }
+.tier-editor td:nth-child(2), .tier-editor td:nth-child(3) { width: 12%; }
+.tier-editor td:nth-child(4) { width: 10%; }
+.tier-editor td:nth-child(5) { width: 15%; }
+.tier-editor td:nth-child(6) { padding-top: 1.25rem; }
+.tier-editor td:last-child { padding-top: 0.875rem; }
+.mobile-label { display: none; }
+
+@container (max-width: 54rem) {
+  .tier-editor table, .tier-editor tbody { display: block; }
+  .tier-editor thead { display: none; }
+  .tier-editor tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    gap: 0.875rem;
+    padding: 1rem;
+  }
+  .tier-editor tr td:nth-child(n) { width: auto; padding: 0; }
+  .tier-editor td:first-child { grid-column: 1 / -1; }
+  .tier-editor td:nth-child(6) { align-self: center; }
+  .tier-editor td[data-label]::before, .mobile-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+  .tier-editor td[data-label]::before { content: attr(data-label); margin-bottom: 0.25rem; }
+}
+</style>
