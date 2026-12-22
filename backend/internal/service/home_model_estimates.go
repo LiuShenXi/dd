@@ -86,29 +86,35 @@ func (s *UsageService) GetHomeModelEstimates(ctx context.Context) (*HomeModelEst
 }
 
 func buildHomeModelEstimates(today time.Time, rows []HomeModelDailyUsage) *HomeModelEstimates {
-	date := today.Format(time.DateOnly)
-	var ranked []HomeModelDailyUsage
-	for _, row := range rows {
-		if row.Date == date && row.Requests > 0 {
-			ranked = append(ranked, row)
-		}
-	}
-	sort.Slice(ranked, func(i, j int) bool {
-		if ranked[i].Requests == ranked[j].Requests {
-			return ranked[i].Model < ranked[j].Model
-		}
-		return ranked[i].Requests > ranked[j].Requests
-	})
-	ranked = ranked[:min(len(ranked), homeModelLimit)]
-
-	// Keep each selected model's history even on days it did not make the top five.
 	dayIndex := make(map[string]int, homeHistoryDays)
 	for i := range homeHistoryDays {
 		dayIndex[today.AddDate(0, 0, -i).Format(time.DateOnly)] = i
 	}
+
+	// Rank by the same seven calendar days as the dashboard. Earlier days
+	// contribute only to the historical estimates.
+	requests := make(map[string]int64)
+	for _, row := range rows {
+		if i, ok := dayIndex[row.Date]; ok && i < homeWindowDays && row.Requests > 0 {
+			requests[row.Model] += row.Requests
+		}
+	}
+	ranked := make([]string, 0, len(requests))
+	for model := range requests {
+		ranked = append(ranked, model)
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if requests[ranked[i]] == requests[ranked[j]] {
+			return ranked[i] < ranked[j]
+		}
+		return requests[ranked[i]] > requests[ranked[j]]
+	})
+	ranked = ranked[:min(len(ranked), homeModelLimit)]
+
+	// Keep each selected model's history even on days it did not make the top five.
 	history := make(map[string]*[homeHistoryDays]HomeModelDailyUsage, len(ranked))
-	for _, row := range ranked {
-		history[row.Model] = new([homeHistoryDays]HomeModelDailyUsage)
+	for _, model := range ranked {
+		history[model] = new([homeHistoryDays]HomeModelDailyUsage)
 	}
 	for _, row := range rows {
 		if i, ok := dayIndex[row.Date]; ok && history[row.Model] != nil {
@@ -117,10 +123,10 @@ func buildHomeModelEstimates(today time.Time, rows []HomeModelDailyUsage) *HomeM
 	}
 
 	result := &HomeModelEstimates{BudgetUSD: homeBudgetUSD, Models: make([]HomeModelEstimate, 0, len(ranked))}
-	for _, row := range ranked {
+	for _, model := range ranked {
 		result.Models = append(result.Models, HomeModelEstimate{
-			Model:           row.Model,
-			EstimatedTokens: estimateHomeTokens(history[row.Model]),
+			Model:           model,
+			EstimatedTokens: estimateHomeTokens(history[model]),
 		})
 	}
 	return result

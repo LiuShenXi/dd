@@ -30,7 +30,7 @@ func TestHomeModelEstimatesRollingRatios(t *testing.T) {
 	require.Equal(t, int64(1_300_000_000), *result.Models[0].EstimatedTokens)
 }
 
-func TestHomeModelEstimatesRankByCallsAndKeepUnrankedHistory(t *testing.T) {
+func TestHomeModelEstimatesRankBySevenDayRequests(t *testing.T) {
 	today := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	var rows []HomeModelDailyUsage
 	for i, model := range []string{"b", "z", "d", "c", "a", "x"} {
@@ -39,20 +39,35 @@ func TestHomeModelEstimatesRankByCallsAndKeepUnrankedHistory(t *testing.T) {
 			Tokens: 100_000, ActualCost: 1,
 		})
 	}
-	for _, model := range []string{"a", "b", "c", "x", "z", "yesterday-only"} {
+	for i, model := range []string{"a", "b", "c", "x", "z", "prior-only"} {
 		rows = append(rows, HomeModelDailyUsage{
-			Date: "2025-12-26", Model: model, Requests: 999, Tokens: 1_000_000_000, ActualCost: 1,
+			Date: "2025-12-26", Model: model, Requests: []int64{1, 1, 5, 3, 2, 51}[i],
+			Tokens: 1_000_000, ActualCost: 1,
 		})
 	}
-	rows = append(rows, HomeModelDailyUsage{
-		Date: "2025-12-26", Model: "d", Requests: 1, Tokens: 100_000, ActualCost: 1,
-	})
+	rows = append(rows,
+		HomeModelDailyUsage{Date: "2025-12-26", Model: "d", Requests: 1, Tokens: 100_000, ActualCost: 1},
+		HomeModelDailyUsage{Date: "2025-12-25", Model: "outside", Requests: 999, Tokens: 100_000, ActualCost: 1},
+	)
 	result := buildHomeModelEstimates(today, rows)
 	require.Len(t, result.Models, 5)
-	for i, model := range []string{"d", "a", "b", "x", "c"} {
+	// Calls in the last seven days: 51, 41, 13, 13, 12. Ties use the model name.
+	for i, model := range []string{"prior-only", "d", "a", "b", "c"} {
 		require.Equal(t, model, result.Models[i].Model)
 	}
-	require.Equal(t, int64(50_000_000), *result.Models[0].EstimatedTokens)
+	require.Equal(t, int64(500_000_000), *result.Models[0].EstimatedTokens)
+	require.Equal(t, int64(50_000_000), *result.Models[1].EstimatedTokens)
+}
+
+func TestHomeModelEstimatesBeforeFirstRequestOfDay(t *testing.T) {
+	today := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	result := buildHomeModelEstimates(today, []HomeModelDailyUsage{
+		{Date: "2026-12-16", Model: "sol", Requests: 2, Tokens: 2_400_000, ActualCost: 1},
+		{Date: "2026-12-15", Model: "outside", Requests: 50, Tokens: 1_000_000, ActualCost: 1},
+	})
+	require.Len(t, result.Models, 1)
+	require.Equal(t, "sol", result.Models[0].Model)
+	require.Equal(t, int64(1_200_000_000), *result.Models[0].EstimatedTokens)
 }
 
 func TestHomeModelEstimatesMissingSamples(t *testing.T) {
@@ -62,7 +77,7 @@ func TestHomeModelEstimatesMissingSamples(t *testing.T) {
 		{Date: "2026-02-01", Model: "new", Requests: 15, Tokens: 1_000_000, ActualCost: 2},
 		{Date: "2026-01-27", Model: "new", Requests: 20, Tokens: 1_000_000, ActualCost: 2},
 	})
-	// The earliest window has no paid samples. Do not substitute zero.
+	// The earliest window has no samples. Do not substitute zero.
 	require.Equal(t, []HomeModelEstimate{{Model: "new"}}, result.Models)
 }
 

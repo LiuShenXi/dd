@@ -22,12 +22,12 @@ func TestGetHomeModelDailyUsage(t *testing.T) {
 	start := time.Date(2026, 3, 8, 0, 0, 0, 0, loc)
 	end := start.AddDate(0, 0, 2)
 
-	// 请求数、Token 和实付费用必须来自同一批有实际 Token 消耗的付费记录。
+	// 与后台模型分布一致，按请求模型汇总时间范围内的所有记录。
 	const tokens = "input_tokens + output_tokens + cache_creation_tokens + cache_read_tokens"
 	mock.ExpectQuery(regexp.QuoteMeta("(created_at AT TIME ZONE $3)::date")+".*"+
 		regexp.QuoteMeta("COALESCE(NULLIF(TRIM(requested_model), ''), model)")+".*"+
 		regexp.QuoteMeta("COUNT(*) AS requests, SUM("+tokens+") AS tokens, SUM(actual_cost) AS actual_cost")+".*"+
-		regexp.QuoteMeta("WHERE created_at >= $1 AND created_at < $2 AND actual_cost > 0 AND ("+tokens+") > 0 GROUP BY 1, 2")).
+		regexp.QuoteMeta("WHERE created_at >= $1 AND created_at < $2 GROUP BY 1, 2")).
 		WithArgs(start, end, "America/New_York").
 		WillReturnRows(sqlmock.NewRows([]string{"bucket_date", "model_name", "requests", "tokens", "actual_cost"}).
 			AddRow(start, "gpt-6.2-sol", 100, int64(3_000_000_000), "123.475").
