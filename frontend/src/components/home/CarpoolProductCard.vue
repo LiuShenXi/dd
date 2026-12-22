@@ -45,6 +45,7 @@
     <div v-if="showPrice || copy.highlight" class="space-y-1">
       <div v-if="showPrice" class="flex flex-wrap items-baseline gap-1.5">
         <template v-if="product.priceCny !== null">
+          <span v-if="pricePrefix" class="text-sm text-gray-500 dark:text-dark-400">{{ pricePrefix }}</span>
           <span class="text-sm font-medium text-gray-500 dark:text-dark-400">¥</span>
           <span class="text-4xl font-bold tracking-tight text-gray-900 dark:text-white">
             {{ product.priceCny }}
@@ -79,8 +80,8 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-          <tr v-for="(tier, index) in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
-            <td class="px-1.5 py-2 font-medium [text-wrap:pretty]">{{ tierDisplayName(tier.name, index) }}</td>
+          <tr v-for="tier in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
+            <td class="px-1.5 py-2 font-medium [text-wrap:pretty]">{{ localizedTierName(tier.name, locale) }}</td>
             <td class="whitespace-nowrap px-1.5 py-2 text-right tabular-nums">¥{{ tier.priceCny }}</td>
             <td class="whitespace-nowrap px-1.5 py-2 text-right font-medium tabular-nums" :class="theme.text">
               ${{ tier.weeklyQuotaUsd }}<template v-if="product.quotaFormat === 'dual' || product.id === 'dual-carpool'"> × 2</template>
@@ -119,28 +120,17 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import { localizedTierName } from '@/i18n/homeCopy'
 import { carpoolProductRules, formatProductText, type CarpoolProduct } from '@/constants/carpoolProducts'
 
 const props = defineProps<{
   product: CarpoolProduct
 }>()
 
-const { t, locale: i18nLocale } = useI18n()
-const isChinese = computed(() => i18nLocale?.value !== 'en')
-
-function tierDisplayName(name: string, index: number): string {
-  if (isChinese.value) return name
-  const shortName = name.split(/[（(]/, 1)[0]?.trim() ?? ''
-  if (/^[a-z][a-z0-9 +./-]*$/i.test(shortName)) {
-    return shortName.charAt(0).toUpperCase() + shortName.slice(1)
-  }
-  return `Tier ${index + 1}`
-}
+const { t, locale } = useI18n()
 
 const copy = computed(() => {
-  const { i18nKey, status, highlight, ruleParams } = props.product
-  const card = isChinese.value ? props.product.copy : undefined
-  const pageCopy = isChinese.value ? props.product.pageCopy : undefined
+  const { copy: card, pageCopy, i18nKey, status, highlight, ruleParams } = props.product
   const prefix = `home.products.${i18nKey}`
   const params = { ...ruleParams, ...highlight }
   return {
@@ -159,6 +149,11 @@ const copy = computed(() => {
     tierQuota: pageCopy?.tier_quota ?? t('home.products.tierQuota')
   }
 })
+const pricePrefix = computed(() =>
+  locale.value === 'en' && props.product.tiers?.length && props.product.copy?.price_unit == null
+    ? t('home.products.fromPrice')
+    : ''
+)
 const showPrice = computed(() => props.product.priceCny !== null || !!copy.value.priceTbd)
 
 // Tailwind 需要完整类名，按强调色静态映射
@@ -210,7 +205,7 @@ const THEMES = {
 } as const
 
 const theme = computed(() => THEMES[props.product.accent])
-const rules = computed(() => carpoolProductRules(props.product, t, isChinese.value))
+const rules = computed(() => carpoolProductRules(props.product, t))
 </script>
 
 <style scoped>

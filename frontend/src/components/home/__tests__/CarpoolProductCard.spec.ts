@@ -6,6 +6,7 @@ import type { HomeProducts } from '@/api/homeProducts'
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
+    locale: { value: 'zh' },
     t: (key: string, params?: Record<string, string | number>) =>
       params && Object.keys(params).length ? `${key}:${JSON.stringify(params)}` : key
   })

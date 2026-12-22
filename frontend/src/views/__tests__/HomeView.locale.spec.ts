@@ -1,0 +1,105 @@
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
+import { i18n, loadLocaleMessages } from '@/i18n'
+import HomeView from '../HomeView.vue'
+
+vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn(), getHomeModelEstimates: vi.fn() }))
+const app = vi.hoisted(() => ({ cachedPublicSettings: {}, publicSettingsLoaded: true }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => app }))
+vi.mock('@/stores', () => ({
+  useAppStore: () => app,
+  useAuthStore: () => ({ isAuthenticated: false, checkAuth: vi.fn() })
+}))
+
+const copy = {
+  hero_subtitle: '大模型 200 美元档位订阅拼车平台',
+  title: '开始您的旅途',
+  subtitle: '🎄🎄圣诞促销，所有套餐 9.5 折🎄🎄'
+}
+const products: HomeProducts = {
+  copy,
+  contact: '',
+  gpt_carpool: {
+    enabled: true, status: 'available', rules: [],
+    tiers: [{
+      code: 'four_seat', name: 'pro（4人车，约 5x）', seats: 4,
+      price_cny: '350', weekly_quota_usd: '500', duration_days: 28,
+      cycle_days: 7, boost_ratio: '0.1', boost_count: 2
+    }]
+  },
+  claude_weekly: {
+    enabled: false, status: 'pilot', rules: [], plan_id: 0, plan_name: '',
+    price_cny: null, original_price: null, quota_usd: null, rate_multiplier: null, duration_days: 7
+  }
+}
+
+async function mountHome(settings: HomeProducts) {
+  i18n.global.locale.value = 'en'
+  vi.mocked(getHomeProducts).mockResolvedValueOnce(settings)
+  vi.mocked(getHomeModelEstimates).mockResolvedValueOnce({
+    budget_usd: 500, models: [{ model: 'gpt-6.2-sol', estimated_tokens: 1_200_000_000 }]
+  })
+  const wrapper = mount(HomeView, {
+    global: {
+      plugins: [i18n],
+      stubs: { RouterLink: RouterLinkStub, LocaleSwitcher: true, Icon: true }
+    }
+  })
+  await flushPromises()
+  return wrapper
+}
+
+enableAutoUnmount(afterEach)
+
+describe('HomeView locale', () => {
+  beforeAll(async () => {
+    await Promise.all([loadLocaleMessages('en'), loadLocaleMessages('zh')])
+  })
+
+  it('keeps the same offer, tier details and estimate period when switching languages', async () => {
+    const home = await mountHome(products)
+    const estimates = home.get('[aria-labelledby="model-estimates-title"]')
+    const plans = home.get('#plans')
+    expect(estimates.text()).toContain('past 7 days')
+    expect(home.get('h1 + p').text()).toContain('$200')
+    expect(plans.get('h2').text()).toMatch(/journey|trip|voyage/i)
+    const promo = plans.get('h2 + p').text()
+    expect(promo).toMatch(/Christmas/i)
+    expect(promo).toMatch(/\b5% off/i)
+    expect(promo).toMatch(/all plans/i)
+    expect(plans.get('tbody td').text()).toContain('Pro (4 seats, ~5×)')
+
+    i18n.global.locale.value = 'zh'
+    await flushPromises()
+    expect(estimates.text()).toContain('基于过去 7 天数据估算')
+    expect(home.get('h1 + p').text()).toBe(copy.hero_subtitle)
+    expect(plans.get('h2').text()).toBe(copy.title)
+    expect(plans.get('h2 + p').text()).toBe(copy.subtitle)
+    expect(plans.get('tbody td').text()).toBe(products.gpt_carpool.tiers[0].name)
+  })
+
+  it('respects intentionally hidden page and product fields in English', async () => {
+    const home = await mountHome({
+      ...products,
+      copy: { hero_subtitle: '', title: '', subtitle: '' },
+      gpt_carpool: { ...products.gpt_carpool, copy: { view_rules: '' } }
+    })
+    expect(home.find('h1 + p').exists()).toBe(false)
+    const plans = home.get('#plans')
+    expect(plans.find('h2').exists()).toBe(false)
+    expect(plans.text()).not.toContain(i18n.global.t('home.products.subtitle'))
+    expect(plans.get('article').find('a').exists()).toBe(false)
+  })
+
+  it('preserves custom contact details and interpolates custom rules in English', async () => {
+    const home = await mountHome({
+      ...products,
+      contact: 'support@example.com',
+      gpt_carpool: { ...products.gpt_carpool, rules: ['Seats expire after {days} days'] }
+    })
+    const plans = home.get('#plans')
+    expect(plans.text()).toContain('support@example.com')
+    expect(plans.get('article ul').text()).toContain('Seats expire after 28 days')
+  })
+})

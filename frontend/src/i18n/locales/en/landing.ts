@@ -16,7 +16,7 @@ export default {
     goToDashboard: 'Go to Dashboard',
     estimates: {
       title: 'How many tokens can you get for {budget}?',
-      note: 'Estimated from the past 7 days. For reference only. Results vary by usage and include cached tokens.',
+      note: 'Estimates use data from the past 7 days and include cached tokens. Actual usage may vary.',
       insufficient: 'Limited data',
       empty: 'No estimates available yet',
       failed: 'Couldn’t load estimates'
@@ -57,7 +57,7 @@ export default {
       subtitle: 'Three simple steps to stress-free AI access'
     },
     products: {
-      title: 'Pick your train',
+      title: 'Choose your plan',
       subtitle: '5% off when subscribing to any two plans together',
       status: {
         available: 'Available',
@@ -66,13 +66,14 @@ export default {
         sold_out: 'Sold out'
       },
       priceTbd: 'TBD',
+      fromPrice: 'From',
       tierSeats: 'Tier',
       tierPrice: 'Price',
       tierQuota: 'Weekly quota',
       tierConcurrency: 'Parallel tasks',
       seats: '{n}-seat',
       viewRules: 'View detailed rules',
-      contact: 'To sign up, add the conductor on WeChat {wechat} or QQ {qq}',
+      contact: 'To subscribe, contact us on WeChat ({wechat}) or QQ ({qq}).',
       backHome: 'Back to home',
       rulesDoc: 'Rules',
       summary: 'Key rules',
@@ -80,61 +81,61 @@ export default {
       notFound: 'Plan not found',
       gpt: {
         mark: 'G',
-        name: 'GPT Carpool',
-        tagline: 'Shared official Codex subscription pool',
-        priceUnit: 'from / 28 days',
-        highlight: 'Up to ${quota} quota per week',
+        name: 'Shared GPT',
+        tagline: 'Share the cost of Codex subscriptions',
+        priceUnit: '/ 28 days',
+        highlight: 'Up to ${quota} per week',
         highlightPending: 'Loading prices',
         rules: {
-          term: '{days}-day membership, first week of quota on activation',
-          refill: 'Quota refills every {cycle} days',
-          boost: '{boosts} boosts per term, each adds {percent}% of the weekly quota',
-          officialReset: 'Official resets refill too and push the next refill {cycle} days out',
-          noCarry: 'Unused quota does not carry over'
+          term: 'Your {days}-day plan starts with a full week of credits.',
+          refill: 'Credits reset every {cycle} days.',
+          boost: 'Each term includes {boosts} top-ups of {percent}% of your weekly credits.',
+          officialReset: 'A provider reset also restores your credits. Your next reset follows {cycle} days later.',
+          noCarry: 'Unused credits expire at the end of each cycle.'
         }
       },
       claudeWeekly: {
         mark: 'C',
         name: 'Claude Weekly',
-        tagline: 'Kiro Claude pool with Opus 5.5',
+        tagline: 'Access Opus 5.5 through Kiro',
         priceUnit: '/ week',
-        highlight: '${quota} quota · {rate}x rate',
+        highlight: '${quota} in credits · {rate}× rate',
         highlightPending: 'Loading prices',
         rules: {
-          quota: '${quota} quota on activation',
-          term: 'Valid for 7 × 24 hours',
-          models: 'Opus 5.5 supported, Fable models not included',
-          rate: 'Billed at {rate}x, no prompt caching'
+          quota: 'Get ${quota} in credits when you activate your plan.',
+          term: 'Valid for 7 days from activation.',
+          models: 'Includes Opus 5.5. Fable models are excluded.',
+          rate: 'Billed at {rate}× with no prompt caching.'
         }
       },
       gemini: {
         mark: '✦',
-        name: 'Gemini Carpool',
-        tagline: 'Shared Gemini access with a weekly quota',
-        priceUnit: 'from / 28 days',
-        highlight: 'Up to ${quota} quota per week',
+        name: 'Shared Gemini',
+        tagline: 'Your own weekly Gemini credits',
+        priceUnit: '/ 28 days',
+        highlight: 'Up to ${quota} per week',
         highlightPending: 'Loading prices',
         rules: {
-          term: '{days}-day membership, first week of quota on activation',
-          refill: 'Quota refills every {cycle} days',
-          boost: '{boosts} boosts per term, each adds {percent}% of the weekly quota',
+          term: 'Your {days}-day plan starts with a full week of credits.',
+          refill: 'Credits reset every {cycle} days.',
+          boost: 'Each term includes {boosts} top-ups of {percent}% of your weekly credits.',
           agyOnly: 'Available only in AGY CLI',
-          noCarry: 'Unused quota does not carry over'
+          noCarry: 'Unused credits expire at the end of each cycle.'
         }
       },
       dual: {
         mark: 'G+✦',
-        name: 'GPT + Gemini Dual Carpool',
+        name: 'GPT + Gemini',
         tagline: 'GPT and Gemini have separate concurrency limits.',
-        priceUnit: 'from / 28 days',
-        highlight: 'Up to GPT ${quota} + Gemini ${quota} / week',
+        priceUnit: '/ 28 days',
+        highlight: 'Up to ${quota} per week each for GPT and Gemini',
         highlightPending: 'Loading prices',
         rules: {
-          term: '{days}-day membership, first week of GPT and Gemini quota on activation',
-          refill: 'Both quotas refill every {cycle} days',
-          boost: '{boosts} boosts per term on each side, each adds {percent}% of the weekly quota',
-          agyOnly: 'Gemini quota is available only in AGY CLI',
-          noCarry: 'Unused quota does not carry over'
+          term: 'Your {days}-day plan starts with a full week of credits for both models.',
+          refill: 'Both balances reset every {cycle} days.',
+          boost: 'Each model gets {boosts} top-ups per term, each worth {percent}% of its weekly credits.',
+          agyOnly: 'Gemini credits work only in AGY CLI.',
+          noCarry: 'Unused credits expire at the end of each cycle.'
         }
       },
       claudeMonthly: {
