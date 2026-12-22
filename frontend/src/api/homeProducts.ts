@@ -1,5 +1,5 @@
 /**
- * 首页车次卡片 API
+ * 首页车次卡片与模型估算 API
  * 公开接口返回真实套餐的价格/额度；管理端接口只读写展示配置（文案、状态、关联套餐）。
  */
 
@@ -28,11 +28,6 @@ export interface HomePageCopy {
   hero_subtitle?: string
   get_started?: string
   go_to_dashboard?: string
-  terminal_title?: string
-  terminal_command?: string
-  terminal_comment?: string
-  terminal_status?: string
-  terminal_response?: string
   price_tbd?: string
   tier_seats?: string
   tier_price?: string
@@ -87,6 +82,16 @@ export interface HomeProductsSettings extends HomePageDisplay {
   dual_carpool: HomeProductDisplay
   gpt_carpool: HomeProductDisplay
   claude_weekly: HomeProductDisplay & { plan_id: number }
+}
+
+export interface HomeModelEstimates {
+  budget_usd: number
+  models: Array<{ model: string; estimated_tokens: number | null }>
+}
+
+export async function getHomeModelEstimates(): Promise<HomeModelEstimates> {
+  const { data } = await apiClient.get<HomeModelEstimates>('/home/model-estimates')
+  return data
 }
 
 export async function getHomeProducts({ includeRules = false } = {}): Promise<HomeProducts> {

@@ -14,6 +14,13 @@ export default {
     login: '登录',
     getStarted: '立即开始',
     goToDashboard: '进入控制台',
+    estimates: {
+      title: '{budget} 额度能用多少 Token？',
+      note: '按调用量排序。取近 7 天估算均值，含缓存 Token。',
+      insufficient: '样本不足',
+      empty: '暂无可用的模型估算',
+      failed: '暂时无法获取估算'
+    },
     // 新增：面向用户的价值主张
     heroSubtitle: '一个密钥，畅用多个 AI 模型',
     heroDescription: '无需管理多个订阅账号，一站式接入 Claude、GPT、Gemini 等主流 AI 服务',

@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
-import { getHomeProducts, type HomeProducts } from '@/api/homeProducts'
+import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
 import HomeView from '../HomeView.vue'
 
-vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn() }))
+vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn(), getHomeModelEstimates: vi.fn() }))
 
 const products: HomeProducts = {
   contact: '',
@@ -60,6 +60,7 @@ function mountHome(settings: Record<string, unknown> = {}) {
     global: {
       stubs: {
         RouterLink: RouterLinkStub,
+        I18nT: { template: '<h2><slot name="budget" /></h2>' },
         LocaleSwitcher: { template: '<div data-testid="locale-switcher" />' },
         Icon: { template: '<span data-testid="icon" />' },
       },
@@ -86,6 +87,9 @@ describe('HomeView compact mode', () => {
     authStore.checkAuth.mockClear()
     appStore.fetchPublicSettings.mockClear()
     vi.mocked(getHomeProducts).mockResolvedValue(products)
+    vi.mocked(getHomeModelEstimates).mockClear().mockResolvedValue({
+      budget_usd: 500, models: [{ model: 'gpt-6.2-sol', estimated_tokens: 1_200_000_000 }]
+    })
     localStorage.clear()
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
   })
@@ -95,7 +99,7 @@ describe('HomeView compact mode', () => {
       ...products,
       copy: {
         title: '本期车次', subtitle: '限时 95 折', hero_title: '周末专列', hero_subtitle: '',
-        get_started: '立即上车', terminal_response: '<b>ok</b>'
+        get_started: '立即上车'
       },
       contact: '联系客服',
       gpt_carpool: { ...products.gpt_carpool, copy: { name: '特别套餐', view_rules: '' } }
@@ -106,8 +110,9 @@ describe('HomeView compact mode', () => {
     expect(wrapper.get('h1').text()).toBe('周末专列')
     expect(wrapper.text()).not.toContain('Test subtitle')
     expect(wrapper.get('main a').text()).toContain('立即上车')
-    expect(wrapper.get('.code-response').text()).toBe('<b>ok</b>')
-    expect(wrapper.find('.code-response b').exists()).toBe(false)
+    expect(wrapper.get('#model-estimates-title').text()).toContain('$500')
+    expect(wrapper.get('main ol').text()).toContain('gpt-6.2-sol')
+    expect(getHomeModelEstimates).toHaveBeenCalledOnce()
     const plans = wrapper.get('#plans')
     expect(plans.get('h2').text()).toBe('本期车次')
     expect(plans.text()).toContain('限时 95 折')
@@ -116,19 +121,18 @@ describe('HomeView compact mode', () => {
     expect(plans.find('a').exists()).toBe(false)
   })
 
-  it('lets empty fields remove the entire plan heading, contact and terminal', async () => {
+  it('lets empty fields remove the entire plan heading and contact independently of estimates', async () => {
     authStore.isAuthenticated = true
     vi.mocked(getHomeProducts).mockResolvedValueOnce({
       ...products, contact: '旧联系方式', hide_contact: true,
       copy: {
-        title: '', subtitle: '', terminal_title: '', terminal_command: '', terminal_comment: '',
-        terminal_response: '', terminal_status: '', go_to_dashboard: '我的控制台'
+        title: '', subtitle: '', go_to_dashboard: '我的控制台'
       }
     })
     const wrapper = mountHome()
     await flushPromises()
     expect(wrapper.get('main a').text()).toContain('我的控制台')
-    expect(wrapper.find('.terminal-container').exists()).toBe(false)
+    expect(wrapper.get('main ol').text()).toContain('gpt-6.2-sol')
     const plans = wrapper.get('#plans')
     expect(plans.attributes('aria-labelledby')).toBeUndefined()
     expect(plans.find('#plans-title').exists()).toBe(false)
@@ -157,6 +161,7 @@ describe('HomeView compact mode', () => {
       home_content: '<section id="custom-home">Custom home</section>',
     })
 
+    expect(getHomeModelEstimates).not.toHaveBeenCalled()
     expect(wrapper.get('#custom-home').text()).toBe('Custom home')
     expect(wrapper.find('[data-testid="compact-home"]').exists()).toBe(false)
   })
@@ -167,6 +172,7 @@ describe('HomeView compact mode', () => {
       home_content: ' https://example.com/home ',
     })
 
+    expect(getHomeModelEstimates).not.toHaveBeenCalled()
     expect(wrapper.get('iframe').attributes('src')).toBe('https://example.com/home')
     expect(wrapper.find('[data-testid="compact-home"]').exists()).toBe(false)
   })
@@ -174,6 +180,7 @@ describe('HomeView compact mode', () => {
   it('treats whitespace-only custom content as empty and selects compact mode', () => {
     const wrapper = mountHome({ compact_home_enabled: true, home_content: ' \n\t ' })
 
+    expect(getHomeModelEstimates).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="compact-home"]').text()).toContain('Test site')
   })
 
@@ -182,7 +189,8 @@ describe('HomeView compact mode', () => {
     const wrapper = mountHome(settings)
 
     expect(wrapper.find('[data-testid="compact-home"]').exists()).toBe(false)
-    expect(wrapper.find('.terminal-container').exists()).toBe(true)
+    expect(wrapper.find('.terminal-container').exists()).toBe(false)
+    expect(getHomeModelEstimates).toHaveBeenCalledOnce()
   })
 
   it('links unauthenticated visitors to login', () => {

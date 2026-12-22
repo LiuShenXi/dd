@@ -70,6 +70,17 @@ func NewUsageHandler(
 	}
 }
 
+// GetHomeModelEstimates returns only the budget and ranked token estimates.
+// GET /api/v1/home/model-estimates
+func (h *UsageHandler) GetHomeModelEstimates(c *gin.Context) {
+	estimates, err := h.usageService.GetHomeModelEstimates(c.Request.Context())
+	if err != nil {
+		response.Error(c, http.StatusServiceUnavailable, "Model estimates unavailable")
+		return
+	}
+	response.Success(c, estimates)
+}
+
 // userUsageLogs 将使用记录转换为普通用户 DTO。对于所属渠道开启了
 // "向用户显示实际响应模型"的记录，额外填充 response_model。
 // 渠道开关一次性从渠道内存缓存中批量读取，不产生额外数据库查询。

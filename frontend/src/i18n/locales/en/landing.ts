@@ -14,6 +14,13 @@ export default {
     login: 'Login',
     getStarted: 'Get Started',
     goToDashboard: 'Go to Dashboard',
+    estimates: {
+      title: 'How many tokens can you get for {budget}?',
+      note: 'Ranked by requests. Estimates use a 7-day average and include cached tokens.',
+      insufficient: 'Limited data',
+      empty: 'No estimates available yet',
+      failed: 'Couldn’t load estimates'
+    },
     // User-focused value proposition
     heroSubtitle: 'One Key, All AI Models',
     heroDescription: 'No need to manage multiple subscriptions. Access Claude, GPT, Gemini and more with a single API key',

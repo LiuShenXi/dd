@@ -1,0 +1,150 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"math"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
+)
+
+const (
+	homeBudgetUSD  = 500
+	homeModelLimit = 5
+	homeWindowDays = 7
+	// Seven consecutive estimates, each covering a trailing seven-day window.
+	homeHistoryDays = 2*homeWindowDays - 1
+)
+
+// HomeModelDailyUsage is internal accounting data, never part of the public response.
+type HomeModelDailyUsage struct {
+	Date       string
+	Model      string
+	Requests   int64
+	Tokens     int64
+	ActualCost float64
+}
+
+type homeModelUsageReader interface {
+	GetHomeModelDailyUsage(ctx context.Context, start, end time.Time) ([]HomeModelDailyUsage, error)
+}
+
+type HomeModelEstimate struct {
+	Model           string `json:"model"`
+	EstimatedTokens *int64 `json:"estimated_tokens"`
+}
+
+type HomeModelEstimates struct {
+	BudgetUSD int                 `json:"budget_usd"`
+	Models    []HomeModelEstimate `json:"models"`
+}
+
+type homeEstimatesCache struct {
+	mu      sync.Mutex
+	expires time.Time
+	result  *HomeModelEstimates
+	err     error
+}
+
+// GetHomeModelEstimates shares a single site-wide result. Anonymous callers cannot
+// change the date, time zone, budget or filters to query other usage data.
+func (s *UsageService) GetHomeModelEstimates(ctx context.Context) (*HomeModelEstimates, error) {
+	repo, ok := s.usageRepo.(homeModelUsageReader)
+	if !ok {
+		return nil, errors.New("home model usage unavailable")
+	}
+
+	cache := &s.homeEstimates
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	now := timezone.Now()
+	if now.Before(cache.expires) {
+		return cache.result, cache.err
+	}
+	today := timezone.StartOfDay(now)
+	// Bound a shared refresh independently of the first visitor's connection.
+	queryCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	rows, err := repo.GetHomeModelDailyUsage(queryCtx, today.AddDate(0, 0, 1-homeHistoryDays), now)
+	if err != nil {
+		cache.result, cache.err, cache.expires = nil, err, timezone.Now().Add(15*time.Second)
+		return nil, err
+	}
+	result := buildHomeModelEstimates(today, rows)
+	expires := now.Add(10 * time.Minute)
+	if len(result.Models) == 0 {
+		expires = now.Add(time.Minute)
+	}
+	if midnight := today.AddDate(0, 0, 1); expires.After(midnight) {
+		expires = midnight
+	}
+	cache.result, cache.err, cache.expires = result, nil, expires
+	return result, nil
+}
+
+func buildHomeModelEstimates(today time.Time, rows []HomeModelDailyUsage) *HomeModelEstimates {
+	date := today.Format(time.DateOnly)
+	var ranked []HomeModelDailyUsage
+	for _, row := range rows {
+		if row.Date == date && row.Requests > 0 {
+			ranked = append(ranked, row)
+		}
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].Requests == ranked[j].Requests {
+			return ranked[i].Model < ranked[j].Model
+		}
+		return ranked[i].Requests > ranked[j].Requests
+	})
+	ranked = ranked[:min(len(ranked), homeModelLimit)]
+
+	// Keep each selected model's history even on days it did not make the top five.
+	dayIndex := make(map[string]int, homeHistoryDays)
+	for i := range homeHistoryDays {
+		dayIndex[today.AddDate(0, 0, -i).Format(time.DateOnly)] = i
+	}
+	history := make(map[string]*[homeHistoryDays]HomeModelDailyUsage, len(ranked))
+	for _, row := range ranked {
+		history[row.Model] = new([homeHistoryDays]HomeModelDailyUsage)
+	}
+	for _, row := range rows {
+		if i, ok := dayIndex[row.Date]; ok && history[row.Model] != nil {
+			history[row.Model][i] = row
+		}
+	}
+
+	result := &HomeModelEstimates{BudgetUSD: homeBudgetUSD, Models: make([]HomeModelEstimate, 0, len(ranked))}
+	for _, row := range ranked {
+		result.Models = append(result.Models, HomeModelEstimate{
+			Model:           row.Model,
+			EstimatedTokens: estimateHomeTokens(history[row.Model]),
+		})
+	}
+	return result
+}
+
+// Average the seven unrounded ratios, never a mean of daily unit prices or a
+// recursive average of already-smoothed results. Missing days add no cost or tokens.
+func estimateHomeTokens(days *[homeHistoryDays]HomeModelDailyUsage) *int64 {
+	var total float64
+	for offset := range homeWindowDays {
+		var tokens, cost float64
+		for _, day := range days[offset : offset+homeWindowDays] {
+			tokens += float64(day.Tokens)
+			cost += day.ActualCost
+		}
+		if tokens <= 0 || cost <= 0 {
+			return nil
+		}
+		total += homeBudgetUSD * tokens / cost
+	}
+	average := math.Round(total / homeWindowDays)
+	if average < 1 || average >= math.MaxInt64 || math.IsNaN(average) {
+		return nil
+	}
+	value := int64(average)
+	return &value
+}

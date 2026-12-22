@@ -117,8 +117,7 @@ const statuses = ['available', 'pilot', 'soon', 'sold_out']
 const mainFields = ['title', 'subtitle'] as const
 const groups = [
   { key: 'tableCopy', fields: ['tier_seats', 'tier_price', 'tier_quota', 'price_tbd'] },
-  { key: 'heroCopy', fields: ['hero_title', 'hero_subtitle', 'get_started', 'go_to_dashboard'] },
-  { key: 'terminalCopy', fields: ['terminal_title', 'terminal_command', 'terminal_comment', 'terminal_status', 'terminal_response'] }
+  { key: 'heroCopy', fields: ['hero_title', 'hero_subtitle', 'get_started', 'go_to_dashboard'] }
 ] as const
 const cardFields = ['name', 'tagline', 'mark', 'status_label', 'price_unit', 'highlight', 'highlight_pending', 'view_rules'] as const
 const label = (key: keyof HomePageCopy | keyof HomeProductCopy) => t(`admin.productConfig.fields.${key}`, { n: '{n}' })
