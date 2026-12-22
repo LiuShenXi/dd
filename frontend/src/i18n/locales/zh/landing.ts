@@ -10,6 +10,8 @@ export default {
     docs: '文档',
     switchToLight: '切换到浅色模式',
     switchToDark: '切换到深色模式',
+    pauseWinter: '暂停圣诞动画',
+    resumeWinter: '播放圣诞动画',
     dashboard: '控制台',
     login: '登录',
     getStarted: '立即开始',

@@ -10,6 +10,8 @@ export default {
     docs: 'Docs',
     switchToLight: 'Switch to Light Mode',
     switchToDark: 'Switch to Dark Mode',
+    pauseWinter: 'Pause Christmas animations',
+    resumeWinter: 'Play Christmas animations',
     dashboard: 'Dashboard',
     login: 'Login',
     getStarted: 'Get Started',

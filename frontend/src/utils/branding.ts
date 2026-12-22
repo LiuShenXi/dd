@@ -16,13 +16,18 @@ const BUILT_IN_SITE_SUBTITLES = new Set([
   'AI API Gateway Platform',
 ])
 
+export function isBuiltInSiteName(configuredName: string | null | undefined): boolean {
+  const name = configuredName?.trim()
+  return !name || BUILT_IN_SITE_NAMES.has(name)
+}
+
 export function resolveSiteName(
   configuredName: string | null | undefined,
   locale = 'en',
   localizedDefault = '',
 ): string {
   const name = configuredName?.trim() || ''
-  if (name && !BUILT_IN_SITE_NAMES.has(name)) {
+  if (!isBuiltInSiteName(name)) {
     return name
   }
 

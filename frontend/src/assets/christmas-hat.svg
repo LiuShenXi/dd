@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 60" fill="none">
+  <linearGradient id="red" x2=".24" y2="1">
+    <stop stop-color="#ff7753"/>
+    <stop offset=".54" stop-color="#ea4238"/>
+    <stop offset="1" stop-color="#be2928"/>
+  </linearGradient>
+  <linearGradient id="fur" x2="0" y2="1">
+    <stop stop-color="#fffefa"/>
+    <stop offset=".72" stop-color="#fff9ed"/>
+    <stop offset="1" stop-color="#c8dbe6"/>
+  </linearGradient>
+  <g transform="rotate(16 33 36)" stroke-linejoin="round">
+    <path d="M9 39Q16 13 39 4C56-3 61 10 72 19Q64 20 56 17L60 40Z" fill="url(#red)" stroke="#b93029"/>
+    <path d="M25 21Q32 10 46 6Q34 13 31 21Z" fill="#ffc295" opacity=".65"/>
+    <path d="M48 34Q54 29 54 14Q62 20 69 18L56 16L59 34Z" fill="#a31c20" opacity=".65"/>
+    <g fill="url(#fur)" stroke="#a0b2bf" stroke-width=".8">
+      <path d="M6 39Q5 33 11 32Q13 29 19 30Q23 27 28 29Q34 26 39 29Q44 27 50 30Q57 29 59 32Q64 32 63 38Q66 46 59 46Q55 49 49 46Q45 47 41 45Q35 47 31 45Q27 47 21 46Q16 49 12 47Q4 49 6 39Z"/>
+      <path d="M65 18Q66 12 72 14Q78 13 78 19Q81 24 76 26Q72 31 68 27Q61 26 65 18Z"/>
+    </g>
+  </g>
+</svg>

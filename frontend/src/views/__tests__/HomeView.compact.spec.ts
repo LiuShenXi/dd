@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 
 import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
@@ -92,6 +92,48 @@ describe('HomeView compact mode', () => {
     })
     localStorage.clear()
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+  })
+
+  describe('Christmas scene', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date(2026, 11, 22))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    it('keeps motion optional and remembers a pause across visits', async () => {
+      const home = mountHome({ site_name: '海上列车' })
+      expect(home.get('.christmas-scene').attributes('aria-hidden')).toBe('true')
+      await home.get('button[aria-label="home.pauseWinter"]').trigger('click')
+      expect(home.get('.christmas-scene').classes()).toContain('stopped')
+      home.unmount()
+
+      const next = mountHome({ site_name: 'Sea Train' })
+      expect(next.get('.christmas-scene').classes()).toContain('stopped')
+      await next.get('button[aria-label="home.resumeWinter"]').trigger('click')
+      expect(next.get('.christmas-scene').classes()).not.toContain('stopped')
+      next.unmount()
+    })
+
+    it.each([
+      { site_name: 'Different site' },
+      { site_name: '海上列车', compact_home_enabled: true },
+      { site_name: '海上列车', home_content: '<b>Custom page</b>' },
+      { site_name: '海上列车', home_content: 'https://example.com/' },
+    ])('leaves other brands and page modes alone: %o', (settings) => {
+      const home = mountHome(settings)
+      expect(home.find('.christmas-scene').exists()).toBe(false)
+      expect(home.find('button[aria-label="home.pauseWinter"]').exists()).toBe(false)
+      home.unmount()
+    })
+
+    it('restores the regular hero outside December', () => {
+      vi.setSystemTime(new Date(2027, 0, 1))
+      const home = mountHome({ site_name: '海上列车' })
+      expect(home.find('.christmas-scene').exists()).toBe(false)
+      expect(home.get('main a').text()).toContain('home.getStarted')
+      home.unmount()
+    })
   })
 
   it('waits for product settings, then renders the configured homepage as plain text', async () => {
