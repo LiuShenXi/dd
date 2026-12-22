@@ -24,10 +24,10 @@ func TestHomeModelEstimatesRollingRatios(t *testing.T) {
 		{Date: "2026-03-15", Model: model, Requests: 25, Tokens: 2_000_000, ActualCost: 1},
 		{Date: "2026-03-02", Model: model, Requests: 999, Tokens: 50, ActualCost: 999},
 	})
-	// The seven $500 estimates are 1.2B, five times 1.4B, then 0.9B.
+	// The highest of the seven $500 estimates is 1.4B, with a 10% display buffer.
 	require.Equal(t, 500, result.BudgetUSD)
 	require.Len(t, result.Models, 1)
-	require.Equal(t, int64(1_300_000_000), *result.Models[0].EstimatedTokens)
+	require.Equal(t, int64(1_540_000_000), *result.Models[0].EstimatedTokens)
 }
 
 func TestHomeModelEstimatesRankBySevenDayRequests(t *testing.T) {
@@ -55,8 +55,8 @@ func TestHomeModelEstimatesRankBySevenDayRequests(t *testing.T) {
 	for i, model := range []string{"prior-only", "d", "a", "b", "c"} {
 		require.Equal(t, model, result.Models[i].Model)
 	}
-	require.Equal(t, int64(500_000_000), *result.Models[0].EstimatedTokens)
-	require.Equal(t, int64(50_000_000), *result.Models[1].EstimatedTokens)
+	require.Equal(t, int64(550_000_000), *result.Models[0].EstimatedTokens)
+	require.Equal(t, int64(55_000_000), *result.Models[1].EstimatedTokens)
 }
 
 func TestHomeModelEstimatesBeforeFirstRequestOfDay(t *testing.T) {
@@ -67,7 +67,7 @@ func TestHomeModelEstimatesBeforeFirstRequestOfDay(t *testing.T) {
 	})
 	require.Len(t, result.Models, 1)
 	require.Equal(t, "sol", result.Models[0].Model)
-	require.Equal(t, int64(1_200_000_000), *result.Models[0].EstimatedTokens)
+	require.Equal(t, int64(1_320_000_000), *result.Models[0].EstimatedTokens)
 }
 
 func TestHomeModelEstimatesMissingSamples(t *testing.T) {

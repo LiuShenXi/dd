@@ -48,7 +48,7 @@ func TestGetHomeModelEstimates(t *testing.T) {
 			w := get(&homeModelEstimatesRepo{}, query)
 			require.Equal(t, http.StatusOK, w.Code)
 			require.JSONEq(t, `{"code":0,"message":"success","data":{
-				"budget_usd":500,"models":[{"model":"gpt-6.2-sol","estimated_tokens":1200000000}]
+				"budget_usd":500,"models":[{"model":"gpt-6.2-sol","estimated_tokens":1320000000}]
 			}}`, w.Body.String())
 		}
 	})

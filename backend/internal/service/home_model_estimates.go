@@ -15,6 +15,8 @@ const (
 	homeBudgetUSD  = 500
 	homeModelLimit = 5
 	homeWindowDays = 7
+	// Add a small buffer to the highest rolling estimate for display.
+	homeEstimateMultiplier = 1.1
 	// Seven consecutive estimates, each covering a trailing seven-day window.
 	homeHistoryDays = 2*homeWindowDays - 1
 )
@@ -132,10 +134,10 @@ func buildHomeModelEstimates(today time.Time, rows []HomeModelDailyUsage) *HomeM
 	return result
 }
 
-// Average the seven unrounded ratios, never a mean of daily unit prices or a
-// recursive average of already-smoothed results. Missing days add no cost or tokens.
+// Use the highest of seven unrounded rolling ratios and add a small display
+// buffer. Missing windows do not produce a made-up estimate.
 func estimateHomeTokens(days *[homeHistoryDays]HomeModelDailyUsage) *int64 {
-	var total float64
+	var highest float64
 	for offset := range homeWindowDays {
 		var tokens, cost float64
 		for _, day := range days[offset : offset+homeWindowDays] {
@@ -145,12 +147,17 @@ func estimateHomeTokens(days *[homeHistoryDays]HomeModelDailyUsage) *int64 {
 		if tokens <= 0 || cost <= 0 {
 			return nil
 		}
-		total += homeBudgetUSD * tokens / cost
+		estimate := homeBudgetUSD * tokens / cost
+		if estimate > highest {
+			highest = estimate
+		}
 	}
-	average := math.Round(total / homeWindowDays)
-	if average < 1 || average >= math.MaxInt64 || math.IsNaN(average) {
+	if highest < 1 || highest >= math.MaxInt64/homeEstimateMultiplier || math.IsNaN(highest) {
 		return nil
 	}
-	value := int64(average)
+	value := int64(math.Round(highest * homeEstimateMultiplier))
+	if value < 1 {
+		return nil
+	}
 	return &value
 }
