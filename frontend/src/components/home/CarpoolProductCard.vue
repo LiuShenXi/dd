@@ -79,8 +79,8 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
-          <tr v-for="tier in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
-            <td class="px-1.5 py-2 font-medium [text-wrap:pretty]">{{ tier.name }}</td>
+          <tr v-for="(tier, index) in product.tiers" :key="tier.key" class="text-gray-700 dark:text-dark-200">
+            <td class="px-1.5 py-2 font-medium [text-wrap:pretty]">{{ tierDisplayName(tier.name, index) }}</td>
             <td class="whitespace-nowrap px-1.5 py-2 text-right tabular-nums">¥{{ tier.priceCny }}</td>
             <td class="whitespace-nowrap px-1.5 py-2 text-right font-medium tabular-nums" :class="theme.text">
               ${{ tier.weeklyQuotaUsd }}<template v-if="product.quotaFormat === 'dual' || product.id === 'dual-carpool'"> × 2</template>
@@ -125,10 +125,22 @@ const props = defineProps<{
   product: CarpoolProduct
 }>()
 
-const { t } = useI18n()
+const { t, locale: i18nLocale } = useI18n()
+const isChinese = computed(() => i18nLocale?.value !== 'en')
+
+function tierDisplayName(name: string, index: number): string {
+  if (isChinese.value) return name
+  const shortName = name.split(/[（(]/, 1)[0]?.trim() ?? ''
+  if (/^[a-z][a-z0-9 +./-]*$/i.test(shortName)) {
+    return shortName.charAt(0).toUpperCase() + shortName.slice(1)
+  }
+  return `Tier ${index + 1}`
+}
 
 const copy = computed(() => {
-  const { copy: card, pageCopy, i18nKey, status, highlight, ruleParams } = props.product
+  const { i18nKey, status, highlight, ruleParams } = props.product
+  const card = isChinese.value ? props.product.copy : undefined
+  const pageCopy = isChinese.value ? props.product.pageCopy : undefined
   const prefix = `home.products.${i18nKey}`
   const params = { ...ruleParams, ...highlight }
   return {
@@ -198,7 +210,7 @@ const THEMES = {
 } as const
 
 const theme = computed(() => THEMES[props.product.accent])
-const rules = computed(() => carpoolProductRules(props.product, t))
+const rules = computed(() => carpoolProductRules(props.product, t, isChinese.value))
 </script>
 
 <style scoped>

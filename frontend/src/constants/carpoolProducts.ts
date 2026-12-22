@@ -195,10 +195,11 @@ export function formatProductText(template: string, params: Record<string, strin
 /** 卡片规则：优先使用管理端配置，否则使用默认文案；缺少数值参数的默认规则不展示。 */
 export function carpoolProductRules(
   product: CarpoolProduct,
-  t: (key: string, params?: Record<string, string | number>) => string
+  t: (key: string, params?: Record<string, string | number>) => string,
+  useCustomRules = true
 ): string[] {
   if (product.hideRules) return []
-  if (product.customRules?.length) {
+  if (useCustomRules && product.customRules?.length) {
     const params = { ...product.ruleParams, ...product.highlight }
     return product.customRules.map((rule) => formatProductText(rule, params)).filter(Boolean)
   }

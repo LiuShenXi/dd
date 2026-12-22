@@ -16,7 +16,7 @@ export default {
     goToDashboard: 'Go to Dashboard',
     estimates: {
       title: 'How many tokens can you get for {budget}?',
-      note: 'For reference only. Results vary by usage and include cached tokens.',
+      note: 'Estimated from the past 7 days. For reference only. Results vary by usage and include cached tokens.',
       insufficient: 'Limited data',
       empty: 'No estimates available yet',
       failed: 'Couldn’t load estimates'

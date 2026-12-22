@@ -304,7 +304,8 @@ import HomeModelEstimates from '@/components/home/HomeModelEstimates.vue'
 import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import { useHomeProducts } from '@/composables/useHomeProducts'
 
-const { t } = useI18n()
+const { t, locale: i18nLocale } = useI18n()
+const isChinese = computed(() => i18nLocale?.value !== 'en')
 
 const authStore = useAuthStore()
 const appStore = useAppStore()
@@ -352,14 +353,16 @@ const userInitial = computed(() => {
 const currentYear = computed(() => new Date().getFullYear())
 
 const { products: carpoolProducts, data } = useHomeProducts()
-const copy = computed(() => ({ ...defaults.value, ...data.value?.copy }))
+// Home overrides are currently stored as one shared set of text. Keep them on
+// the Chinese view so an English visitor does not receive mixed-language copy.
+const copy = computed(() => ({ ...defaults.value, ...(isChinese.value ? data.value?.copy : {}) }))
 const heroButton = computed(() => isAuthenticated.value ? copy.value.go_to_dashboard : copy.value.get_started)
 const showHero = computed(() => copy.value.hero_title || copy.value.hero_subtitle || heroButton.value)
 // 接口失败时保留待定卡片，但不发布可能已撤下的优惠或联系方式。
 const promotion = computed(() => data.value ? copy.value.subtitle : '')
 const contact = computed(() => {
   if (!data.value || data.value.hide_contact) return ''
-  return data.value.contact?.trim() || defaults.value.contact
+  return (isChinese.value ? data.value.contact?.trim() : '') || defaults.value.contact
 })
 
 // Toggle theme

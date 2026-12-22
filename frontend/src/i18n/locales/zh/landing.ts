@@ -16,7 +16,7 @@ export default {
     goToDashboard: '进入控制台',
     estimates: {
       title: '{budget} 额度能用多少 Token？',
-      note: '仅供参考，含缓存 Token，实际结果因使用方式而异。',
+      note: '基于过去 7 天数据估算。仅供参考，含缓存 Token，实际结果因使用方式而异。',
       insufficient: '样本不足',
       empty: '暂无可用的模型估算',
       failed: '暂时无法获取估算'
