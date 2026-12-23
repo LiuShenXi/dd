@@ -5,6 +5,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -217,6 +218,29 @@ func TestSubscriptionQuotaGatewayMandatoryUsageAfterHTTPReturn(t *testing.T) {
 	require.Equal(t, 1, upstream.calls)
 }
 
+func TestGatewayCyberUsageErrorRequiresOrdinaryBilling(t *testing.T) {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/v1/messages", nil)
+	terminal := errors.New("terminal upstream failure")
+	require.True(t, shouldRecordGatewayCyberUsageForError(c, terminal, nil, nil))
+	require.False(t, shouldRecordGatewayCyberUsageForError(c, nil, nil, nil))
+	require.False(t, shouldRecordGatewayCyberUsageForError(c, &service.UpstreamFailoverError{}, nil, nil))
+	require.False(t, shouldRecordGatewayCyberUsageForError(c, terminal, &service.SubscriptionQuotaForwardState{}, nil))
+	require.False(t, shouldRecordGatewayCyberUsageForError(c, terminal, nil, &service.SubscriptionQuotaProtectedRequest{}))
+	c.Request = c.Request.WithContext(service.ContextWithCarpoolBillingSnapshot(c.Request.Context(), &domain.CarpoolBillingSnapshot{}))
+	require.False(t, shouldRecordGatewayCyberUsageForError(c, terminal, nil, nil))
+}
+
+type termHandlerUsageLogs struct {
+	service.UsageLogRepository
+	recorded chan *service.UsageLog
+}
+
+func (r termHandlerUsageLogs) Create(_ context.Context, log *service.UsageLog) (bool, error) {
+	r.recorded <- log
+	return true, nil
+}
+
 func TestSubscriptionQuotaGatewayAfterErrorPreservesFrozenForceCache(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	billing := &termHandlerBilling{known: make(chan termHandlerKnownFact, 1)}
@@ -226,7 +250,8 @@ func TestSubscriptionQuotaGatewayAfterErrorPreservesFrozenForceCache(t *testing.
 	defer pool.Stop()
 	cfg := &config.Config{Gateway: config.GatewayConfig{MaxLineSize: 4 << 20}}
 	upstream := &termHandlerUpstream{body: `{"type":"message","model":"claude-sonnet-4","content":[],"usage":{"input_tokens":13,"output_tokens":5}}`}
-	svc := service.NewGatewayService(nil, nil, termDisconnectLogs{}, termDisconnectBillingRepo{}, nil, nil, nil, nil, cfg, nil, nil, service.NewBillingService(cfg, nil), nil, cache, nil, upstream, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	logs := termHandlerUsageLogs{recorded: make(chan *service.UsageLog, 1)}
+	svc := service.NewGatewayService(nil, nil, logs, termDisconnectBillingRepo{}, nil, nil, nil, nil, cfg, nil, nil, service.NewBillingService(cfg, nil), nil, cache, nil, upstream, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	h := &GatewayHandler{gatewayService: svc, billingCacheService: cache, usageRecordWorkerPool: pool}
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/v1/messages", nil).WithContext(service.WithForceCacheBilling(context.Background()))
@@ -243,9 +268,24 @@ func TestSubscriptionQuotaGatewayAfterErrorPreservesFrozenForceCache(t *testing.
 	result, err := svc.Forward(c.Request.Context(), c, account, parsed)
 	require.NoError(t, err)
 	require.True(t, result.UsageObserved && result.UsageFinal)
-	// Exercise the trusted-final-usage adapter-error branch, using the same
-	// force-cache context which was frozen at the real before-send admission.
+	// Hold the sole worker until the request mark is gone. This verifies the
+	// after-error task uses the captured mark, even after the handler returns.
+	gate, release := context.WithCancel(context.Background())
+	defer release()
+	started := make(chan struct{})
+	require.Equal(t, service.UsageRecordSubmitModeEnqueued, pool.Submit(func(context.Context) {
+		close(started)
+		<-gate.Done()
+	}))
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("usage worker did not start")
+	}
+	service.MarkOpsCyberPolicy(c, service.CyberPolicyMark{Action: service.ContentModerationActionClaudeSafeguard})
 	h.submitSubscriptionQuotaUsageAfterError(c, state, key, account, nil, result, time.Now(), channel, payload)
+	service.ClearOpsCyberPolicy(c)
+	release()
 	require.NoError(t, state.FinishForward())
 	select {
 	case fact := <-billing.known:
@@ -256,6 +296,14 @@ func TestSubscriptionQuotaGatewayAfterErrorPreservesFrozenForceCache(t *testing.
 		require.Equal(t, 5, cmd.OutputTokens)
 	case <-time.After(2 * time.Second):
 		t.Fatal("trusted final bill lost its frozen force-cache scalar")
+	}
+	select {
+	case log := <-logs.recorded:
+		require.Equal(t, service.RequestTypeCyberBlocked, log.RequestType)
+		require.NotNil(t, log.SubscriptionTermID)
+		require.EqualValues(t, 41, *log.SubscriptionTermID)
+	case <-time.After(2 * time.Second):
+		t.Fatal("trusted final usage log was not published")
 	}
 	require.Equal(t, 1, upstream.calls)
 }

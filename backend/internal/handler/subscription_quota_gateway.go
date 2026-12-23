@@ -52,7 +52,27 @@ func (h *GatewayHandler) submitSubscriptionQuotaUsageAfterError(c *gin.Context, 
 	if state == nil || state.Snapshot() == nil || result == nil || !result.UsageObserved || !result.UsageFinal {
 		return
 	}
-	input := &service.RecordUsageInput{Result: result, APIKey: key, User: key.User, Account: account, Subscription: subscription, PricingAt: pricingAt, ForceCacheBilling: service.IsForceCacheBilling(c.Request.Context()), InboundEndpoint: GetInboundEndpoint(c), UpstreamEndpoint: GetUpstreamEndpoint(c, account.Platform), UserAgent: c.GetHeader("User-Agent"), IPAddress: ip.GetClientIP(c), RequestPayloadHash: service.HashUsageRequestPayload(payload), APIKeyService: h.apiKeyService, SessionID: service.ExtractClientSessionID(c), QuotaPlatform: service.QuotaPlatform(c.Request.Context(), key), ChannelUsageFields: channel}
+	// Capture request metadata while Gin still owns this request. A mandatory
+	// usage task may outlive the HTTP handler and the current policy mark.
+	input := &service.RecordUsageInput{
+		Result:             result,
+		APIKey:             key,
+		User:               key.User,
+		Account:            account,
+		Subscription:       subscription,
+		PricingAt:          pricingAt,
+		ForceCacheBilling:  service.IsForceCacheBilling(c.Request.Context()),
+		CyberBlocked:       service.GetOpsCyberPolicy(c) != nil,
+		InboundEndpoint:    GetInboundEndpoint(c),
+		UpstreamEndpoint:   GetUpstreamEndpoint(c, account.Platform),
+		UserAgent:          c.GetHeader("User-Agent"),
+		IPAddress:          ip.GetClientIP(c),
+		RequestPayloadHash: service.HashUsageRequestPayload(payload),
+		APIKeyService:      h.apiKeyService,
+		SessionID:          service.ExtractClientSessionID(c),
+		QuotaPlatform:      service.QuotaPlatform(c.Request.Context(), key),
+		ChannelUsageFields: channel,
+	}
 	h.submitProtectedGroupUsageRecordTask(c.Request.Context(), nil, result, account.ID, pricingAt, func(ctx context.Context) {
 		input.SubscriptionQuotaSnapshot = service.SubscriptionQuotaForwardBillingSnapshot(ctx)
 		if err := h.gatewayService.RecordUsage(ctx, input); err != nil {

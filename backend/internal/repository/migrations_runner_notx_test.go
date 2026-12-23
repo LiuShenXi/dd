@@ -397,3 +397,23 @@ func prepareMigrationsBootstrapExpectations(mock sqlmock.Sqlmock) {
 	mock.ExpectQuery("SELECT COUNT\\(\\*\\) FROM atlas_schema_revisions").
 		WillReturnRows(sqlmock.NewRows([]string{"count"}).AddRow(1))
 }
+
+func TestImagePrice8KMigrationRollsBackWhenGroupsIsBusy(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	require.NoError(t, err)
+	defer db.Close()
+
+	const name = "253_group_image_price_8k.sql"
+	prepareMigrationsBootstrapExpectations(mock)
+	mock.ExpectQuery("SELECT checksum FROM schema_migrations").WithArgs(name).WillReturnError(sql.ErrNoRows)
+	mock.ExpectBegin()
+	mock.ExpectExec("SET LOCAL lock_timeout = '2s'").WillReturnResult(sqlmock.NewResult(0, 0))
+	mock.ExpectExec("ALTER TABLE groups").WillReturnError(context.DeadlineExceeded)
+	mock.ExpectRollback()
+	mock.ExpectExec("SELECT pg_advisory_unlock").WithArgs(migrationsAdvisoryLockID).WillReturnResult(sqlmock.NewResult(0, 1))
+	err = applyMigrationsFS(context.Background(), db, fstest.MapFS{
+		name: &fstest.MapFile{Data: []byte("ALTER TABLE groups ADD COLUMN IF NOT EXISTS image_price_8k DECIMAL(20,8);")},
+	})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.NoError(t, mock.ExpectationsWereMet())
+}

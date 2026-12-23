@@ -171,6 +171,31 @@ func TestPromptSnapshotResponsesShapes(t *testing.T) {
 	}
 }
 
+func TestPromptSnapshotGeminiInteractions(t *testing.T) {
+	for _, body := range []string{
+		`{"input":"hello"}`,
+		`{"input":{"type":"text","text":"hello"}}`,
+		`{"input":[{"type":"text","text":"hello"},{"type":"image","data":"IMAGE_DATA"}]}`,
+	} {
+		snapshot, err := ExtractPromptSnapshot(Request{Protocol: "gemini", Body: []byte(body)})
+		require.NoError(t, err)
+		require.Equal(t, "hello", snapshot.ScanText)
+	}
+	req := Request{Protocol: "gemini", Body: []byte(`{"input":[
+		{"role":"user","content":"older question"},
+		{"role":"model","content":[{"type":"text","text":"previous answer"}]},
+		{"role":"user","parts":[{"text":"latest question"},{"inline_data":{"data":"IMAGE_DATA"}}]}
+	]}`)}
+	full, err := ExtractPromptSnapshot(req)
+	require.NoError(t, err)
+	require.Equal(t, 3, full.MessageCount)
+	require.Contains(t, full.ScanText, "older question")
+	require.NotContains(t, full.ScanText, "IMAGE_DATA")
+	latest, err := ExtractBlockingPromptSnapshot(req, true)
+	require.NoError(t, err)
+	require.Equal(t, "latest question"+promptAuditPrioritySeparator+"previous answer", latest.ScanText)
+}
+
 func TestPromptSnapshotGeminiBatchShapesAndMediaExclusion(t *testing.T) {
 	body := []byte(`{
 		"contents":{"role":"user","parts":[{"text":"root content"},{"inlineData":{"data":"ROOT_BASE64"}}]},

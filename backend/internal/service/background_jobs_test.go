@@ -15,9 +15,9 @@ func TestAutonomousWorkersDoNotClaimWhileCandidateHeld(t *testing.T) {
 	t.Run("backup_cron", func(t *testing.T) {
 		(&BackupService{backgroundJobs: gate, bgCtx: context.Background()}).runScheduledBackup()
 	})
-	t.Run("scheduled", func(t *testing.T) { (&ScheduledTestRunnerService{backgroundJobs: gate}).runDue() })
+	t.Run("scheduled", func(t *testing.T) { (&ScheduledTestRunnerService{backgroundJobs: gate}).runDuePlans() })
 	t.Run("channel", func(t *testing.T) {
-		(&ChannelMonitorRunner{backgroundJobs: gate}).fire(context.Background(), &scheduledMonitor{id: 1})
+		(&ChannelMonitorRunner{backgroundJobs: gate}).fire(context.Background(), &scheduledMonitor{id: 1}, true)
 	})
 	t.Run("cn", func(t *testing.T) { (&CNProviderBalanceCheckService{backgroundJobs: gate}).runOnce() })
 	t.Run("batch_cleanup", func(t *testing.T) {

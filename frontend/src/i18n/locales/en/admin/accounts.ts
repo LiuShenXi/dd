@@ -733,7 +733,7 @@ export default {
           'Only applies to non-streaming Images responses of OpenAI API Key accounts. When an upstream image item has a url but no b64_json, the gateway downloads the url and fills b64_json with its base64 content (url is kept) for clients built on the official API; the response is returned unchanged if the download fails.',
         imageSizeTiers: 'Image size tiers',
         imageSizeTiersDesc:
-          'Limits the image size tiers this account serves, using the billing tiers: longest edge ≤1024 is 1K, ≤2048 is 2K, larger is 4K (2560x1440 is 4K). Requests with an explicit size are only scheduled to accounts allowing that tier; requests without a size or with auto prefer accounts without a tier limit, then accounts allowing 4K, 2K and 1K in that order. Selecting all tiers means no limit. Applies to the Images API and the Responses image generation tool.',
+          'Billing uses the longest edge. Up to 1024 pixels is 1K, up to 2048 is 2K, up to 4096 is 4K, and larger images are 8K. Select all tiers to remove restrictions. Explicit sizes require a matching account. Only unrestricted accounts match an explicit 8K request. Requests with no size or auto prefer unrestricted accounts, then 4K, 2K and 1K in that order. Applies to the Images API and the Responses image generation tool.',
         imageSizeTiersAtLeastOne: 'Keep at least one tier',
         endpointCapabilities: 'Endpoint capabilities',
         endpointCapabilitiesDesc:
@@ -791,12 +791,16 @@ export default {
         codexVideoReadBridge: 'Codex video_read bridge',
         codexVideoReadBridgeDesc:
           'Controls in-memory MP4 staging (/v1/files) and server-side video_read bridging on non-streaming /v1/responses requests for direct OpenAI OAuth accounts. Account policy takes precedence over channel and global settings.',
+        codexVideoReadBridgeApiKeyDesc:
+          'Controls /v1/files upload and non-streaming /v1/responses video_read relay for OpenAI API key accounts backed by an upstream OAuth / video_read gateway. Off by default and never enabled implicitly by channel or global settings.',
         codexVideoReadBridgeInherit: 'Follow channel / global',
         codexVideoReadBridgeInheritDesc: 'No account override; follows the channel or global bridge setting.',
         codexVideoReadBridgeEnabled: 'Enable video_read bridge',
         codexVideoReadBridgeEnabledDesc: 'Explicitly enable /v1/files staging and server-side video_read bridging (also enables its group when global default is off).',
+        codexVideoReadBridgeApiKeyEnabledDesc: 'Explicitly enable /v1/files relay upload and /v1/responses video_read forwarding for this API key account (use only when its upstream supports video_read; also enables its group when global default is off).',
         codexVideoReadBridgeDisabled: 'Disable video_read bridge',
         codexVideoReadBridgeDisabledDesc: 'Explicitly exclude this account from video_read bridging even when enabled by channel or global settings.',
+        codexVideoReadBridgeApiKeyDisabledDesc: 'Default off; this API key account will not participate in video_read routing.',
         codexVideoReadBridgeBadgeInherit: 'Channel / global policy',
         codexVideoReadBridgeBadgeEnabled: 'Video bridge on',
         codexVideoReadBridgeBadgeDisabled: 'Video bridge off',

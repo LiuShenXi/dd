@@ -339,6 +339,34 @@ func extractGemini(value any) []promptSegment {
 	return result
 }
 
+// Interactions accepts plain text, individual content blocks, or a sequence
+// of turns. Only collect their text, preserving roles for latest-turn scans.
+func extractGeminiInteractionInput(input any) []promptSegment {
+	if input == nil {
+		return nil
+	}
+	items, ok := input.([]any)
+	if !ok {
+		items = []any{input}
+	}
+	var result []promptSegment
+	for _, item := range items {
+		switch entry := item.(type) {
+		case string:
+			result = append(result, promptSegment{text: entry, user: true, role: "user"})
+		case map[string]any:
+			role := strings.ToLower(stringValue(entry["role"]))
+			if role != "" && !isClientInstructionRole(role) {
+				continue
+			}
+			result = append(result, promptSegmentsForRole(contentTexts(entry["parts"]), role)...)
+			result = append(result, promptSegmentsForRole(contentTexts(entry["content"]), role)...)
+			result = append(result, promptSegmentsForRole(contentTexts([]any{entry}), role)...)
+		}
+	}
+	return result
+}
+
 func extractGeminiRoot(root map[string]any) []promptSegment {
 	if root == nil {
 		return nil
@@ -347,6 +375,7 @@ func extractGeminiRoot(root map[string]any) []promptSegment {
 	result = append(result, extractGeminiSystemInstruction(root["system_instruction"])...)
 	result = append(result, extractGemini(root["contents"])...)
 	result = append(result, extractGemini(root["content"])...)
+	result = append(result, extractGeminiInteractionInput(root["input"])...)
 	result = append(result, extractGeminiInstances(root["instances"])...)
 	if requests, ok := root["requests"].([]any); ok {
 		for _, item := range requests {
@@ -358,6 +387,7 @@ func extractGeminiRoot(root map[string]any) []promptSegment {
 			result = append(result, extractGeminiSystemInstruction(request["system_instruction"])...)
 			result = append(result, extractGemini(request["contents"])...)
 			result = append(result, extractGemini(request["content"])...)
+			result = append(result, extractGeminiInteractionInput(request["input"])...)
 			result = append(result, extractGeminiInstances(request["instances"])...)
 		}
 	}

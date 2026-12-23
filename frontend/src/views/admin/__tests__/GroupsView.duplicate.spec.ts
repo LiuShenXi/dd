@@ -97,6 +97,7 @@ const sourceGroup: AdminGroup = {
   image_price_1k: null,
   image_price_2k: null,
   image_price_4k: null,
+  image_price_8k: null,
   video_rate_independent: false,
   video_rate_multiplier: 1,
   video_price_480p: null,
@@ -217,6 +218,33 @@ describe('GroupsView admin group actions', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  it.each([
+    { input: '0.45', price: 0.45, preview: '8K: $0.9' },
+    { input: '0', price: 0, preview: '8K: $0' },
+    { input: '', price: -1, preview: null }
+  ])('previews and submits the independent 8K price "$input" without changing 4K', async ({ input, price, preview }) => {
+    const group = {
+      ...sourceGroup, image_rate_independent: true, image_rate_multiplier: 2,
+      image_price_4k: 0.12, image_price_8k: 0.3
+    }
+    listGroups.mockResolvedValue({ items: [group], total: 1, page: 1, page_size: 20, pages: 1 })
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === 'common.edit')!.trigger('click')
+    await flushPromises()
+    const form = wrapper.get('#edit-group-form')
+    const tier = form.findAll('input').find(field => field.element.previousElementSibling?.textContent === '8K ($)')!
+    expect(tier.element.value).toBe('0.3')
+    expect(form.text()).toContain('8K: $0.6')
+    await tier.setValue(input)
+    if (preview) expect(form.text()).toContain(preview)
+    else expect(form.text()).not.toContain('8K:')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(updateGroup).toHaveBeenCalledWith(group.id, expect.objectContaining({ image_price_4k: 0.12, image_price_8k: price }))
+    wrapper.unmount()
   })
 
   describe('Gemini client restriction', () => {

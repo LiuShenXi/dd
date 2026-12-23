@@ -224,6 +224,47 @@ func TestSubscriptionQuotaForwardConvertedEndpoints(t *testing.T) {
 	}
 }
 
+func TestSubscriptionQuotaForwardSafeguardDoesNotInventFinalUsage(t *testing.T) {
+	const blocked = "event: error\ndata: " + `{"type":"error","error":{"type":"policy_error","message":"Blocked by upstream safeguards"}}` + "\n\n"
+	for _, endpoint := range []string{"chat/completions", "responses"} {
+		for _, stream := range []string{"false", "true"} {
+			t.Run(endpoint+"/stream="+stream, func(t *testing.T) {
+				svc, c, billing, upstream, state := termForwardFixture(t, "/v1/"+endpoint)
+				upstream.response = func() *http.Response { return termUpstreamResponse(blocked, true) }
+				var result *ForwardResult
+				var err error
+				if endpoint == "chat/completions" {
+					body := []byte(`{"model":"claude-sonnet-4","stream":` + stream + `,"messages":[{"role":"user","content":"hello"}]}`)
+					result, err = svc.ForwardAsChatCompletions(c.Request.Context(), c, newAnthropicAPIKeyAccountForTest(), body, nil)
+				} else {
+					body := []byte(`{"model":"claude-sonnet-4","stream":` + stream + `,"input":"hello"}`)
+					result, err = svc.ForwardAsResponses(c.Request.Context(), c, newAnthropicAPIKeyAccountForTest(), body, nil)
+				}
+				require.Error(t, err)
+				var failover *UpstreamFailoverError
+				require.False(t, errors.As(err, &failover))
+				require.Nil(t, result)
+				require.Equal(t, http.StatusBadRequest, c.Writer.Status())
+				mark := GetOpsCyberPolicy(c)
+				require.NotNil(t, mark)
+				require.Equal(t, ContentModerationActionClaudeSafeguard, mark.Action)
+				require.Equal(t, 1, upstream.calls)
+				require.NoError(t, state.FinishForward())
+				require.Equal(t, 1, billing.reconciles)
+				require.Zero(t, billing.noCharges)
+			})
+		}
+	}
+}
+
+func TestSubscriptionQuotaCyberBlockedIsScopedToAdmittedRequest(t *testing.T) {
+	ctx := WithSubscriptionQuotaCyberBlocked(context.Background(), 51)
+	require.True(t, SubscriptionQuotaCyberBlocked(ctx, 51))
+	require.False(t, SubscriptionQuotaCyberBlocked(ctx, 52))
+	require.False(t, SubscriptionQuotaCyberBlocked(context.Background(), 51))
+	require.False(t, SubscriptionQuotaCyberBlocked(WithSubscriptionQuotaCyberBlocked(ctx, 0), 0))
+}
+
 func TestSubscriptionQuotaForwardFailClosedBeforeSend(t *testing.T) {
 	for _, endpoint := range []string{"messages", "chat", "responses"} {
 		for _, tool := range []string{"web_search_20250305", "web_fetch_20250910", "code_execution", "unknown_server_builtin"} {

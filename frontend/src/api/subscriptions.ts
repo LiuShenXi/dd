@@ -45,13 +45,18 @@ export async function getActiveSubscriptions(): Promise<NormalizedUserSubscripti
   return (response.data ?? []).map(normalizeQuotaProjection)
 }
 
-/**
- * Get progress for all user's active subscriptions
- */
-export type SubscriptionProgressInfo = { subscription: NormalizedUserSubscription; progress: SubscriptionProgress & NormalizedQuotaProjection }
+export interface SubscriptionProgressInfo {
+  subscription: NormalizedUserSubscription
+  progress: SubscriptionProgress & NormalizedQuotaProjection
+}
+
+/** Get the active subscriptions and progress calculated from the same snapshot. */
 export async function getSubscriptionsProgress(): Promise<SubscriptionProgressInfo[]> {
   const response = await apiClient.get<Array<{ subscription: UserSubscription; progress: SubscriptionProgress }>>('/subscriptions/progress')
-  return (response.data ?? []).map(item => ({ subscription: normalizeQuotaProjection(item.subscription), progress: normalizeQuotaProjection(item.progress) }))
+  return (response.data ?? []).map(item => ({
+    subscription: normalizeQuotaProjection(item.subscription),
+    progress: normalizeQuotaProjection(item.progress)
+  }))
 }
 
 /**

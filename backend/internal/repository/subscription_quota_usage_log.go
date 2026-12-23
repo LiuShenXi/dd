@@ -62,6 +62,10 @@ func (r *usageLogRepository) createSubscriptionQuotaUsageLog(ctx context.Context
 	if err != nil {
 		return false, err
 	}
+	// Use the flag stored under the same request lock on both live and recovery publication.
+	if stored.cyberBlocked {
+		canonicalLog.RequestType = service.RequestTypeCyberBlocked
+	}
 	*log = *canonicalLog
 	amounts, err := service.SubscriptionQuotaUsageLogExactAmounts(stored.known.UsageLogPayload)
 	if err != nil {

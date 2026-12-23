@@ -10,6 +10,20 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+type subscriptionQuotaCyberBlockedKey struct{}
+
+// WithSubscriptionQuotaCyberBlocked scopes an audit flag to one admitted row.
+// Both receipt formats stay byte-compatible with older recovery workers.
+func WithSubscriptionQuotaCyberBlocked(ctx context.Context, requestRowID int64) context.Context {
+	return context.WithValue(ctx, subscriptionQuotaCyberBlockedKey{}, requestRowID)
+}
+
+// SubscriptionQuotaCyberBlocked is display metadata, never a billing input.
+func SubscriptionQuotaCyberBlocked(ctx context.Context, requestRowID int64) bool {
+	id, ok := ctx.Value(subscriptionQuotaCyberBlockedKey{}).(int64)
+	return ok && id > 0 && id == requestRowID
+}
+
 // PrepareSubscriptionQuotaKnownUsage is shared by live usage and audited
 // verification. Optional log data supplies display metadata, never ownership or
 // financial inputs. Every monetary input has already used the frozen rules.
@@ -134,7 +148,11 @@ func (s *GatewayService) recordSubscriptionQuotaUsage(ctx context.Context, input
 	if err != nil {
 		return reconcile("receipt_conflict", err)
 	}
-	if err = port.PersistKnownUsage(billingCtx, snapshot, cmd.SubscriptionTermCost, known.BillingPayload, known.UsageLogPayload); err != nil {
+	persistCtx := billingCtx
+	if input.CyberBlocked {
+		persistCtx = WithSubscriptionQuotaCyberBlocked(billingCtx, snapshot.RequestRowID)
+	}
+	if err = port.PersistKnownUsage(persistCtx, snapshot, cmd.SubscriptionTermCost, known.BillingPayload, known.UsageLogPayload); err != nil {
 		return err
 	}
 	if _, err = s.usageBillingRepo.Apply(billingCtx, cmd); err != nil {
@@ -145,6 +163,9 @@ func (s *GatewayService) recordSubscriptionQuotaUsage(ctx context.Context, input
 	log, err := DecodeSubscriptionQuotaUsageLogPayload(known.UsageLogPayload)
 	if err != nil {
 		return err
+	}
+	if input.CyberBlocked {
+		log.RequestType = RequestTypeCyberBlocked
 	}
 	if _, err = s.usageLogRepo.Create(billingCtx, log); err != nil {
 		observeSubscriptionQuotaPublicationFailure()

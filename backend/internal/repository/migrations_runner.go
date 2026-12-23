@@ -269,6 +269,15 @@ func applyMigrationsFS(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 			return fmt.Errorf("begin migration %s: %w", name, err)
 		}
 
+		// Both release slots share groups. Bound the exclusive lock wait for the
+		// upstream 8K column without changing the official migration checksum.
+		if name == "253_group_image_price_8k.sql" {
+			if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = '2s'"); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("set lock timeout for %s: %w", name, err)
+			}
+		}
+
 		// 执行迁移 SQL
 		if _, err := tx.ExecContext(ctx, content); err != nil {
 			_ = tx.Rollback()

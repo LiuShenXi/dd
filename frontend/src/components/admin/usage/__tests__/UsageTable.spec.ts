@@ -694,6 +694,18 @@ describe('admin UsageTable tooltip', () => {
       expected: ['4K', 'Upstream output', '1024x1024', '3840x2160', '4K x 1'],
     },
     {
+      name: '8K billing with a mixed output breakdown',
+      row: {
+        ...baseImageRow,
+        request_id: 'req-admin-8k',
+        image_size: '8K',
+        image_output_size: '7680x4320',
+        image_size_source: 'output',
+        image_size_breakdown: { '8K': 1, '4K': 1 },
+      },
+      expected: ['8K', 'Upstream output', '7680x4320', '4K x 1, 8K x 1'],
+    },
+    {
       name: 'input-sourced row',
       row: {
         ...baseImageRow,
@@ -745,6 +757,7 @@ describe('admin UsageTable tooltip', () => {
     expect(text).toContain('Output size')
     expect(text).toContain('Per-image price')
     expect(text).toContain('Image total price')
+    expect(text).not.toContain('legacy unstandardized: 8K')
     for (const value of expected) {
       expect(text).toContain(value)
     }

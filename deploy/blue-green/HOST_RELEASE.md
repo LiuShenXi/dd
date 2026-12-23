@@ -77,7 +77,10 @@ must also set:
 GATEWAY_CONCURRENCY_STARTUP_CLEANUP_MODE=preserve
 GATEWAY_BACKGROUND_JOB_MODE=coordinated
 GATEWAY_BACKGROUND_JOBS_START_HELD=true
+SUB2API_NO_SUPERVISOR=1
 ```
+
+For v0.2.32 and later, set `SUB2API_NO_SUPERVISOR=1` in the host-managed runtime image or slot environment. The host controller tracks one application process per slot. An in-container supervisor reload can change that process without changing the container ID or start time. Use the host controller for the handoff.
 
 Only the original slot/process may use the legacy exception. Runtime container
 ID, image ID and process start time are pinned. A retired R0 cannot be restarted

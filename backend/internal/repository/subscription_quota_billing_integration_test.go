@@ -7,20 +7,17 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"math"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"testing/fstest"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/service"
-	"github.com/Wei-Shaw/sub2api/migrations"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	"github.com/shopspring/decimal"
@@ -1248,6 +1245,56 @@ func TestSubscriptionQuotaBilling_RecoveryFirstTimeoutDoesNotCancelNextIndepende
 	guard()
 }
 
+func TestSubscriptionQuotaBilling_CyberClassificationSurvivesRecoveryWithoutChangingReceipts(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		blocked bool
+		want    service.RequestType
+	}{
+		{"ordinary", false, service.RequestTypeSync},
+		{"safeguard", true, service.RequestTypeCyberBlocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSubscriptionQuotaBillingFixture(t)
+			f.rights.open(t, f.rights.userA, f.rights.input("open", "100", 0))
+			snapshot := f.admit(t, f.rights.userA, f.keyA)
+			known, _ := f.known(t, snapshot, "0.50000000", "0.10000000")
+			_, err := f.db.Exec(`UPDATE subscription_quota_requests SET resolution_evidence='{"prior":{"keep":true}}'::jsonb WHERE id=$1`, snapshot.RequestRowID)
+			require.NoError(t, err)
+
+			ctx := context.Background()
+			replay := service.WithSubscriptionQuotaCyberBlocked(ctx, snapshot.RequestRowID)
+			if tc.blocked {
+				ctx, replay = replay, ctx
+			}
+			require.NoError(t, f.port.PersistKnownUsage(ctx, known))
+			require.NoError(t, f.port.PersistKnownUsage(replay, known))
+
+			// Simulate loss of the gateway worker immediately after persistence.
+			worker := f.recovery(time.Second, 10)
+			require.NoError(t, worker.RunOnce(context.Background()))
+			require.NoError(t, worker.RunOnce(context.Background()))
+			f.requireCharge(t, snapshot, "0.50000000", "0.10000000", 1)
+			require.Equal(t, 1, f.amounts(t, snapshot).LogRows)
+			var requestType int16
+			var fingerprint string
+			var evidence, billing, usage []byte
+			require.NoError(t, f.db.QueryRow(`SELECT l.request_type,r.request_fingerprint,r.resolution_evidence,r.billing_payload,r.usage_log_payload
+              FROM subscription_quota_requests r JOIN usage_logs l ON l.subscription_quota_request_id=r.id
+              WHERE r.id=$1 AND r.usage_log_recorded_at IS NOT NULL`, snapshot.RequestRowID).Scan(&requestType, &fingerprint, &evidence, &billing, &usage))
+			require.Equal(t, tc.want, service.RequestType(requestType))
+			require.Equal(t, known.RequestFingerprint, fingerprint)
+			require.JSONEq(t, string(known.BillingPayload), string(billing))
+			require.JSONEq(t, string(known.UsageLogPayload), string(usage))
+			expected := `{"prior":{"keep":true}}`
+			if tc.blocked {
+				expected = `{"prior":{"keep":true},"usage_cyber_blocked":true}`
+			}
+			require.JSONEq(t, expected, string(evidence))
+		})
+	}
+}
+
 func TestSubscriptionQuotaBilling_RecoveryRepairsFailedLogAndNeverRecreatesCleanedHistory(t *testing.T) {
 	f := newSubscriptionQuotaBillingFixture(t)
 	f.rights.open(t, f.rights.userA, f.rights.input("open", "100", 0))
@@ -1828,22 +1875,16 @@ func TestSubscriptionQuotaBilling_VerifiedResolutionUsesRealFrozenPricingAfterEx
 
 func TestSubscriptionQuotaBilling_UsageCostWidthUpgradePreservesHistoricalTenDecimalRowsAndTriggers(t *testing.T) {
 	db := newUpgrade026Database(t)
-	names, err := fs.Glob(migrations.FS, "*.sql")
-	require.NoError(t, err)
-	beforeWidth := make(fstest.MapFS)
-	for _, name := range names {
-		digits := strings.IndexFunc(name, func(r rune) bool { return r < '0' || r > '9' })
-		require.Positive(t, digits)
-		number, err := strconv.Atoi(name[:digits])
-		require.NoError(t, err)
-		if number >= 250 {
-			continue
-		}
-		body, err := migrations.FS.ReadFile(name)
-		require.NoError(t, err)
-		beforeWidth[name] = &fstest.MapFile{Data: body}
+	// Isolate the width change. Later carpool migrations add plan fields
+	// required by the fixture and intentionally seed additional plans.
+	applyAllButMigration(t, db, "250_subscription_quota_usage_cost_width.sql")
+	assertWidth := func(precision int) {
+		t.Helper()
+		var count int
+		require.NoError(t, db.QueryRow("SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='usage_logs' AND column_name IN ('input_cost','output_cost','cache_creation_cost','cache_read_cost','total_cost','actual_cost','account_stats_cost') AND numeric_precision=$1 AND numeric_scale=10", precision).Scan(&count))
+		require.Equal(t, 7, count)
 	}
-	require.NoError(t, applyMigrationsFS(context.Background(), db, beforeWidth))
+	assertWidth(20)
 	group, user, _ := seedUpgrade026FinancialFixture(t, db)
 	var key, account, logID int64
 	require.NoError(t, db.QueryRow(`SELECT id FROM api_keys WHERE user_id=$1 AND group_id=$2 ORDER BY id LIMIT 1`, user, group).Scan(&key))
@@ -1855,6 +1896,7 @@ func TestSubscriptionQuotaBilling_UsageCostWidthUpgradePreservesHistoricalTenDec
 	var triggersBefore, triggersAfter string
 	require.NoError(t, db.QueryRow(triggerQuery).Scan(&triggersBefore))
 	require.NoError(t, ApplyMigrations(context.Background(), db))
+	assertWidth(22)
 	require.Equal(t, before, subscriptionQuotaLegacyFingerprints(t, db, columns), "widening statistics must preserve every old ten-decimal value and every business row")
 	require.NoError(t, db.QueryRow(triggerQuery).Scan(&triggersAfter))
 	require.Equal(t, triggersBefore, triggersAfter, "column-dependent invalidation triggers must be restored without weakening old GPT rollup behavior")
@@ -1868,7 +1910,7 @@ func TestSubscriptionQuotaBilling_UsageCostWidthUpgradePreservesHistoricalTenDec
 	require.True(t, ok)
 	require.NoError(t, ready.CheckBillingReadiness(context.Background()))
 	cfg := &config.Config{RunMode: config.RunModeStandard, SubscriptionQuota: config.SubscriptionQuotaConfig{AdmissionEnabled: true, EnabledGroupIDs: []int64{group}}}
-	_, err = service.ProvideSubscriptionQuotaService(repo, cfg)
+	_, err := service.ProvideSubscriptionQuotaService(repo, cfg)
 	require.NoError(t, err, "startup capability check must exercise the actual ready schema and receipt/log codecs")
 	_, err = db.Exec(`DELETE FROM schema_migrations WHERE filename='250_subscription_quota_usage_cost_width.sql'`)
 	require.NoError(t, err)

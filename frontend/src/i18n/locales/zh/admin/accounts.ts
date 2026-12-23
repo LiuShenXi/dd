@@ -857,7 +857,7 @@ export default {
           '仅对 OpenAI API Key 的 Images 非流式响应生效。上游返回的图片缺少 b64_json 但带 url 时，网关下载该 url 并以 base64 回填 b64_json（url 保留），兼容按官方接口实现的客户端；下载失败则原样返回。',
         imageSizeTiers: '生图尺寸档位',
         imageSizeTiersDesc:
-          '限制本账号承接的生图尺寸档位，档位与计费一致：最长边 ≤1024 为 1K，≤2048 为 2K，更大为 4K（2560x1440 属于 4K）。指定了尺寸的请求只会调度到允许该档位的账号；未传尺寸或 auto 的请求优先调度到不限档位的账号，没有时依次选允许 4K、2K、1K 的账号。全选即不限，对 Images 接口与 Responses 生图工具生效。',
+          '按最长边计费，≤1024 为 1K，≤2048 为 2K，≤4096 为 4K，更大为 8K。全选即不限档位。指定尺寸的请求仅调度到允许该档位的账号，指定 8K 时仅匹配不限档位的账号。未传尺寸或设为 auto 时优先选择不限档位的账号，其次依次选择允许 4K、2K、1K 的账号。适用于 Images 接口与 Responses 生图工具。',
         imageSizeTiersAtLeastOne: '至少保留一个档位',
         endpointCapabilities: '端点能力',
         endpointCapabilitiesDesc:
@@ -910,13 +910,17 @@ export default {
         codexImageToolBadgeBlock: '客户端图片工具已移除',
         codexVideoReadBridge: 'Codex 视频读取桥接（video_read）',
         codexVideoReadBridgeDesc:
-          '控制直连 OpenAI OAuth 账号的内存 MP4 暂存（/v1/files）与非流式 /v1/responses 服务端 video_read 桥接。账号级设置优先于渠道和全局配置；仅对直连 OAuth 账号生效。',
+          '控制直连 OpenAI OAuth 账号的内存 MP4 暂存（/v1/files）与非流式 /v1/responses 服务端 video_read 桥接。账号级设置优先于渠道和全局配置。',
+        codexVideoReadBridgeApiKeyDesc:
+          '控制 OpenAI API Key 账号的 /v1/files 上游转存与非流式 /v1/responses video_read 中继（仅适用于上游本身为 OAuth 或支持 video_read 的网关）。默认关闭且不会随渠道/全局隐式开启。',
         codexVideoReadBridgeInherit: '跟随渠道 / 全局',
         codexVideoReadBridgeInheritDesc: '不写入账号覆盖；由所属渠道配置或全局配置决定。',
         codexVideoReadBridgeEnabled: '启用视频读取桥接',
         codexVideoReadBridgeEnabledDesc: '显式开启 /v1/files 内存暂存与服务端 video_read 抽帧桥接（全局关闭时也会放行所属分组）。',
+        codexVideoReadBridgeApiKeyEnabledDesc: '显式开启本 API Key 账号的 /v1/files 转存与 /v1/responses video_read 转发（请确认上游支持 video_read；全局关闭时也会放行所属分组）。',
         codexVideoReadBridgeDisabled: '禁用视频读取桥接',
         codexVideoReadBridgeDisabledDesc: '显式禁止本账号参与 video_read 桥接调度，即使渠道或全局已开启。',
+        codexVideoReadBridgeApiKeyDisabledDesc: '默认关闭；本 API Key 账号不参与 video_read 桥接调度。',
         codexVideoReadBridgeBadgeInherit: '渠道 / 全局策略',
         codexVideoReadBridgeBadgeEnabled: '视频桥接已开启',
         codexVideoReadBridgeBadgeDisabled: '视频桥接已关闭',

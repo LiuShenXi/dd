@@ -492,6 +492,7 @@ export interface ApiError {
 export interface PaginatedResponse<T> {
   items: T[]
   total: number
+  total_is_lower_bound?: boolean
   page: number
   page_size: number
   pages: number
@@ -606,6 +607,7 @@ export interface Group {
   image_price_1k: number | null
   image_price_2k: number | null
   image_price_4k: number | null
+  image_price_8k: number | null
   video_rate_independent: boolean
   video_rate_multiplier: number
   video_price_480p: number | null
@@ -839,6 +841,7 @@ export interface CreateGroupRequest {
   image_price_1k?: number | null
   image_price_2k?: number | null
   image_price_4k?: number | null
+  image_price_8k?: number | null
   video_rate_independent?: boolean
   video_rate_multiplier?: number
   video_price_480p?: number | null
@@ -909,6 +912,7 @@ export interface UpdateGroupRequest {
   image_price_1k?: number | null
   image_price_2k?: number | null
   image_price_4k?: number | null
+  image_price_8k?: number | null
   video_rate_independent?: boolean
   video_rate_multiplier?: number
   video_price_480p?: number | null
@@ -2235,18 +2239,7 @@ export interface UserSubscription {
   group?: Group
 }
 
-export interface SubscriptionProgress {
-  quota_mode?: 'windows' | 'term'
-  quota_summary?: import('./subscriptionQuota').SubscriptionQuotaSummary | null
-  id: number
-  group_name: string
-  expires_at: string
-  expires_in_days: number
-  daily?: SubscriptionWindowProgress | null
-  weekly?: SubscriptionWindowProgress | null
-  monthly?: SubscriptionWindowProgress | null
-}
-export interface SubscriptionWindowProgress {
+export interface UsageWindowProgress {
   limit_usd: number
   used_usd: number
   remaining_usd: number
@@ -2254,6 +2247,21 @@ export interface SubscriptionWindowProgress {
   window_start: string
   resets_at: string
   resets_in_seconds: number
+}
+
+export type SubscriptionWindowProgress = UsageWindowProgress
+
+export interface SubscriptionProgress {
+  quota_mode?: 'windows' | 'term'
+  quota_summary?: import('./subscriptionQuota').SubscriptionQuotaSummary | null
+  id: number
+  group_name: string
+  expires_at: string
+  expires_in_days: number
+  // Inactive and reset windows are omitted from the response.
+  daily?: UsageWindowProgress | null
+  weekly?: UsageWindowProgress | null
+  monthly?: UsageWindowProgress | null
 }
 
 export interface AssignSubscriptionRequest {

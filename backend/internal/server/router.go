@@ -11,6 +11,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/backgroundjobs"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/releasedrain"
+	"github.com/Wei-Shaw/sub2api/internal/server/drain"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/server/routes"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -42,9 +43,9 @@ func SetupRouter(
 	usagePool *service.UsageRecordWorkerPool,
 	backgroundJobs *backgroundjobs.Gate,
 ) *gin.Engine {
-	drain := releasedrain.New(os.Getenv("RELEASE_DRAIN_START_HELD") == "true", 2048, usagePool.PendingTasks)
-	drain.SetBackgroundGate(backgroundJobs)
-	r.Use(middleware2.ReleaseDrain(drain, 120*time.Second))
+	releaseGate := releasedrain.New(os.Getenv("RELEASE_DRAIN_START_HELD") == "true", 2048, usagePool.PendingTasks)
+	releaseGate.SetBackgroundGate(backgroundJobs)
+	r.Use(middleware2.ReleaseDrain(releaseGate, 120*time.Second))
 	middleware2.SetIngressRejectRecorder(opsService)
 	// 缓存 iframe 页面的 origin 列表，用于动态注入 CSP frame-src
 	var cachedFrameOrigins atomic.Pointer[[]string]
@@ -64,6 +65,7 @@ func SetupRouter(
 	refreshFrameOrigins() // 启动时初始化
 
 	// 应用中间件
+	r.Use(drain.TrackWebSocketSessions())
 	r.Use(middleware2.RequestLogger())
 	// 将客户端 IP + UA 注入 request context，供 token 签发/会话绑定/审计日志统一读取。
 	// 解析模式按请求快照：兼容开关开启时信任原始转发头，关闭时使用 server.trusted_proxies。
@@ -98,7 +100,7 @@ func SetupRouter(
 	}
 
 	// 注册路由
-	registerReleaseRoutes(r, drain, adminAuth, auditLog, apiKeyService)
+	registerReleaseRoutes(r, releaseGate, adminAuth, auditLog, apiKeyService)
 	registerRoutes(r, handlers, jwtAuth, optionalJWTAuth, adminAuth, apiKeyAuth, auditLog, stepUpAuth, apiKeyService, subscriptionService, opsService, settingService, compositeResolver, cfg, redisClient)
 
 	return r

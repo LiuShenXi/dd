@@ -14,13 +14,14 @@ import (
 )
 
 type subscriptionQuotaStoredRequest struct {
-	known       domain.SubscriptionQuotaKnownUsage
-	status      string
-	hasCost     bool
-	logRecorded bool
+	known        domain.SubscriptionQuotaKnownUsage
+	status       string
+	hasCost      bool
+	logRecorded  bool
+	cyberBlocked bool
 }
 
-const subscriptionQuotaRequestColumns = `id,request_id,user_id,api_key_id,group_id,subscription_id,term_id,admitted_at,pricing_at,pricing_snapshot,status,actual_cost_usd::text,receipt_version,request_fingerprint,billing_payload,usage_log_payload,revision,lease_owner,recovery_attempts,usage_log_recorded_at IS NOT NULL`
+const subscriptionQuotaRequestColumns = `id,request_id,user_id,api_key_id,group_id,subscription_id,term_id,admitted_at,pricing_at,pricing_snapshot,status,actual_cost_usd::text,receipt_version,request_fingerprint,billing_payload,usage_log_payload,revision,lease_owner,recovery_attempts,usage_log_recorded_at IS NOT NULL,COALESCE(resolution_evidence->'usage_cyber_blocked'='true'::jsonb,false)`
 
 func subscriptionQuotaScanRequest(row carpoolRowScanner) (subscriptionQuotaStoredRequest, error) {
 	var r subscriptionQuotaStoredRequest
@@ -29,7 +30,7 @@ func subscriptionQuotaScanRequest(row carpoolRowScanner) (subscriptionQuotaStore
 	var cost, fingerprint, owner sql.NullString
 	var version sql.NullInt64
 	s := &r.known.Snapshot
-	err := row.Scan(&s.RequestRowID, &s.RequestID, &s.UserID, &s.APIKeyID, &s.GroupID, &s.SubscriptionID, &s.TermID, &s.AdmittedAt, &s.PricingAt, &pricing, &r.status, &cost, &version, &fingerprint, &billing, &usage, &r.known.RequestRevision, &owner, &r.known.RecoveryAttempts, &r.logRecorded)
+	err := row.Scan(&s.RequestRowID, &s.RequestID, &s.UserID, &s.APIKeyID, &s.GroupID, &s.SubscriptionID, &s.TermID, &s.AdmittedAt, &s.PricingAt, &pricing, &r.status, &cost, &version, &fingerprint, &billing, &usage, &r.known.RequestRevision, &owner, &r.known.RecoveryAttempts, &r.logRecorded, &r.cyberBlocked)
 	if err != nil {
 		return r, err
 	}
@@ -133,7 +134,12 @@ func (r *subscriptionQuotaRepository) PersistKnownUsage(ctx context.Context, in 
 	if stored.status != "admitted" && stored.status != "reconcile_required" {
 		return service.ErrSubscriptionQuotaReceiptConflict
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE subscription_quota_requests SET status='usage_known',actual_cost_usd=$2,receipt_version=$3,request_fingerprint=$4,billing_payload=$5,usage_log_payload=$6,revision=revision+1,next_retry_at=clock_timestamp(),lease_owner=NULL,lease_until=NULL,last_error_category=NULL,updated_at=clock_timestamp() WHERE id=$1`, in.Snapshot.RequestRowID, in.ActualCostUSD, in.ReceiptVersion, in.RequestFingerprint, in.BillingPayload, in.UsageLogPayload)
+	// Keep classification alongside the first accepted receipt. A replay cannot
+	// change the classification or the settlement fingerprint.
+	cyberBlocked := service.SubscriptionQuotaCyberBlocked(ctx, in.Snapshot.RequestRowID)
+	_, err = tx.ExecContext(ctx, `UPDATE subscription_quota_requests SET status='usage_known',actual_cost_usd=$2,receipt_version=$3,request_fingerprint=$4,billing_payload=$5,usage_log_payload=$6,
+ resolution_evidence=CASE WHEN $7::boolean THEN COALESCE(resolution_evidence,'{}'::jsonb)||'{"usage_cyber_blocked":true}'::jsonb ELSE resolution_evidence END,
+ revision=revision+1,next_retry_at=clock_timestamp(),lease_owner=NULL,lease_until=NULL,last_error_category=NULL,updated_at=clock_timestamp() WHERE id=$1`, in.Snapshot.RequestRowID, in.ActualCostUSD, in.ReceiptVersion, in.RequestFingerprint, in.BillingPayload, in.UsageLogPayload, cyberBlocked)
 	if err != nil {
 		return err
 	}
