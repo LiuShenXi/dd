@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createI18n } from 'vue-i18n'
 import CarpoolDetailsView from '@/views/user/CarpoolDetailsView.vue'
@@ -88,6 +88,7 @@ function mountDetailsView(language: 'en' | 'zh' = 'en') {
       stubs: {
         AppLayout: { template: '<main><slot /></main>' },
         LoadingSpinner: true,
+        RouterLink: RouterLinkStub,
         Icon: true,
       },
     },
@@ -147,6 +148,7 @@ describe('CarpoolDetailsView', () => {
     await flushPromises()
     expect(wrapper.find('[data-testid="pool-gpt"]').exists()).toBe(false)
     expect(useCarpoolStore().usingGemini).toBe(true)
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toBe('/redeem?scope_id=2')
     expect(wrapper.get('[data-testid="carpool-available-quota"]').text()).toContain('838.00')
   })
 

@@ -76,12 +76,13 @@
         />
         <h1 class="[overflow-wrap:anywhere] text-3xl font-bold md:text-4xl">{{ siteName }}</h1>
         <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-gray-600 dark:text-dark-300">{{ siteSubtitle }}</p>
-        <router-link
+        <HomeActions
+          compact
+          class="mt-8"
           :to="isAuthenticated ? dashboardPath : '/login'"
-          class="mt-8 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          {{ isAuthenticated ? t('home.goToDashboard') : t('home.login') }}
-        </router-link>
+          :label="isAuthenticated ? t('home.goToDashboard') : t('home.login')"
+          :show-redeem="showRedeem"
+        />
       </div>
     </main>
 
@@ -223,7 +224,7 @@
         >
           <!-- Left: Text Content -->
           <div
-            v-if="showHero"
+            v-if="showHero || showRedeem"
             class="min-w-0 max-w-full flex-1 text-center [overflow-wrap:anywhere] lg:text-left"
             :class="{ 'winter-copy': christmas }"
           >
@@ -237,15 +238,13 @@
             <p v-if="copy.hero_subtitle" class="text-lg text-gray-600 dark:text-dark-300 md:text-xl" :class="{ 'mt-4': copy.hero_title }">
               {{ copy.hero_subtitle }}
             </p>
-            <div v-if="heroButton" :class="{ 'mt-8': copy.hero_title || copy.hero_subtitle }">
-              <router-link
-                :to="isAuthenticated ? dashboardPath : '/login'"
-                class="btn btn-primary max-w-full whitespace-normal px-8 py-3 text-base shadow-lg shadow-primary-500/30"
-              >
-                {{ heroButton }}
-                <Icon name="arrowRight" size="md" class="ml-2 shrink-0" :stroke-width="2" />
-              </router-link>
-            </div>
+            <HomeActions
+              v-if="heroButton || showRedeem"
+              :class="{ 'mt-8': copy.hero_title || copy.hero_subtitle }"
+              :to="isAuthenticated ? dashboardPath : '/login'"
+              :label="heroButton"
+              :show-redeem="showRedeem"
+            />
           </div>
 
           <HomeModelEstimates />
@@ -271,6 +270,7 @@
               v-for="product in carpoolProducts"
               :key="product.id"
               :product="product"
+              :hide-shop="!showRedeem"
             />
           </div>
 
@@ -323,6 +323,7 @@ import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import CarpoolProductCard from '@/components/home/CarpoolProductCard.vue'
+import HomeActions from '@/components/home/HomeActions.vue'
 import HomeModelEstimates from '@/components/home/HomeModelEstimates.vue'
 import ChristmasScene from '@/components/home/ChristmasScene.vue'
 import { localizedHomeCopy } from '@/i18n/homeCopy'
@@ -359,6 +360,7 @@ const githubUrl = 'https://github.com/Wei-Shaw/sub2api'
 
 // Auth state
 const isAuthenticated = computed(() => authStore.isAuthenticated)
+const showRedeem = computed(() => !authStore.isSimpleMode && !appStore.backendModeEnabled)
 const modelPlazaRequiresAuth = computed(
   () => appStore.cachedPublicSettings?.model_plaza_require_auth === true,
 )

@@ -179,6 +179,11 @@ func registerCarpoolRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	carpool := admin.Group("/carpool", carpoolScope)
 	{
 		carpool.GET("/plans", h.Admin.Carpool.Plans)
+		carpool.GET("/shop", h.Admin.Carpool.ShopListings)
+		carpool.PUT("/shop/:id", h.Admin.Carpool.SaveShopListing)
+		carpool.GET("/shop/codes", h.Admin.Carpool.Vouchers)
+		carpool.POST("/shop/codes", h.Admin.Carpool.IssueVouchers)
+		carpool.DELETE("/shop/codes/:id", h.Admin.Carpool.RevokeVoucher)
 		carpool.POST("/plans", h.Admin.Carpool.CreatePlan)
 		carpool.DELETE("/plans/:id", h.Admin.Carpool.ArchivePlan)
 		carpool.POST("/plans/:id/versions", h.Admin.Carpool.CreatePlanVersion)

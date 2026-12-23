@@ -130,6 +130,8 @@ func RegisterUserRoutes(
 		carpool := authenticated.Group("/user/carpool", carpoolScope)
 		{
 			carpool.GET("/details", h.Carpool.Details)
+			carpool.GET("/shop", h.Carpool.Shop)
+			carpool.POST("/shop/redeem", panelRateLimiter.Heavy(), h.Carpool.RedeemVoucher)
 			carpool.GET("/boosts", h.Carpool.BoostStatus)
 			carpool.POST("/boosts", h.Carpool.ClaimBoost)
 		}

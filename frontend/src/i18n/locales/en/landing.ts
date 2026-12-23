@@ -16,6 +16,8 @@ export default {
     login: 'Login',
     getStarted: 'Get Started',
     goToDashboard: 'Go to Dashboard',
+    activatePass: 'Get a pass',
+    activatePassHint: 'Choose a monthly pass, then return with your code to activate it.',
     estimates: {
       title: 'How many tokens can you get for {budget}?',
       note: 'Estimates use data from the past 7 days and include cached tokens. Actual usage may vary.',

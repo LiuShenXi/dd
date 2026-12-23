@@ -29,6 +29,7 @@ var (
 )
 
 type CarpoolRepositoryAPI interface {
+	CarpoolShopRepository
 	DatabaseNow(context.Context) (time.Time, error)
 	GetPlan(context.Context, int64) (*domain.CarpoolPlan, error)
 	GetPreviewPlan(context.Context, int64, int64) (*domain.CarpoolPlan, error)

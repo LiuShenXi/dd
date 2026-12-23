@@ -74,3 +74,37 @@ func (h *CarpoolHandler) ClaimBoost(c *gin.Context) {
 	}
 	response.Success(c, result)
 }
+
+func (h *CarpoolHandler) Shop(c *gin.Context) {
+	userID, ok := carpoolSubject(c)
+	if !ok {
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	items, err := h.service.Shop(c.Request.Context(), userID)
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	recent, err := h.service.RecentRedemptions(c.Request.Context(), userID)
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, gin.H{"items": items, "recent": recent})
+	}
+}
+
+func (h *CarpoolHandler) RedeemVoucher(c *gin.Context) {
+	userID, ok := carpoolSubject(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		Code string `json:"code" binding:"required,max=100"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrorFrom(c, service.ErrCarpoolVoucherInvalid)
+		return
+	}
+	result, err := h.service.RedeemVoucher(c.Request.Context(), userID, req.Code)
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, result)
+	}
+}

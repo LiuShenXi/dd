@@ -1,23 +1,7 @@
 <template>
   <AppLayout>
     <div class="mx-auto max-w-2xl space-y-6">
-      <!-- Current Balance Card -->
-      <div class="card overflow-hidden">
-        <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
-          <div
-            class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
-          >
-            <Icon name="creditCard" size="xl" class="text-white" />
-          </div>
-          <p class="text-sm font-medium text-primary-100">{{ t('redeem.currentBalance') }}</p>
-          <p class="mt-2 text-4xl font-bold text-white">
-            ${{ user?.balance?.toFixed(2) || '0.00' }}
-          </p>
-          <p class="mt-2 text-sm text-primary-100">
-            {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
-          </p>
-        </div>
-      </div>
+      <CarpoolShop :key="`${user?.id}-${shopRevision}`" :contact="contactInfo" @focus-code="codeInput?.focus()" />
 
       <!-- Redeem Form -->
       <div class="card">
@@ -25,7 +9,7 @@
           <form @submit.prevent="handleRedeem" class="space-y-5">
             <div>
               <label for="code" class="input-label">
-                {{ t('redeem.redeemCodeLabel') }}
+                {{ t('carpool.shop.codeLabel') }}
               </label>
               <div class="relative mt-1">
                 <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4">
@@ -33,8 +17,12 @@
                 </div>
                 <input
                   id="code"
+                  ref="codeInput"
                   v-model="redeemCode"
                   type="text"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
                   required
                   :placeholder="t('redeem.redeemCodePlaceholder')"
                   :disabled="submitting"
@@ -42,13 +30,13 @@
                 />
               </div>
               <p class="input-hint">
-                {{ t('redeem.redeemCodeHint') }}
+                {{ t('carpool.shop.codeHint') }}
               </p>
             </div>
 
             <button
               type="submit"
-              :disabled="!redeemCode || submitting"
+              :disabled="!redeemCode.trim() || submitting"
               class="btn btn-primary w-full py-3"
             >
               <svg
@@ -72,11 +60,37 @@
                 ></path>
               </svg>
               <Icon v-else name="checkCircle" size="md" class="mr-2" />
-              {{ submitting ? t('redeem.redeeming') : t('redeem.redeemButton') }}
+              {{ submitting ? t('redeem.redeeming') : isVoucher ? t('carpool.shop.redeem') : t('redeem.redeemButton') }}
             </button>
           </form>
         </div>
       </div>
+
+      <section v-if="receipt" role="status"
+        class="card space-y-3 border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="flex items-center gap-2 font-semibold">
+            <Icon name="checkCircle" size="md" />
+            {{ receipt.renewed ? t('carpool.shop.renewed') : t('carpool.shop.opened') }}
+          </h2>
+          <router-link to="/carpool" class="inline-flex items-center gap-1 font-medium underline underline-offset-4">
+            {{ t('carpool.title') }} <Icon name="arrowRight" size="sm" />
+          </router-link>
+        </div>
+        <p class="font-medium [overflow-wrap:anywhere]">
+          {{ t(scopeNames[receipt.scope_id]) }} · {{ localizedTierName(receipt.plan_name, locale) }}
+        </p>
+        <dl class="grid gap-2 tabular-nums sm:grid-cols-2">
+          <div>
+            <dt class="text-xs">{{ t('carpool.shop.starts') }}</dt>
+            <dd><time :datetime="receipt.starts_at">{{ formatReceiptTime(receipt.starts_at, locale) }}</time></dd>
+          </div>
+          <div>
+            <dt class="text-xs">{{ t('carpool.shop.ends') }}</dt>
+            <dd><time :datetime="receipt.expires_at">{{ formatReceiptTime(receipt.expires_at, locale) }}</time></dd>
+          </div>
+        </dl>
+      </section>
 
       <!-- Success Message -->
       <transition name="fade">
@@ -135,7 +149,7 @@
       <!-- Error Message -->
       <transition name="fade">
         <div
-          v-if="errorMessage"
+          v-if="errorMessage" role="alert"
           class="card border-red-200 bg-red-50 dark:border-red-800/50 dark:bg-red-900/20"
         >
           <div class="p-6">
@@ -151,7 +165,7 @@
               </div>
               <div class="flex-1">
                 <h3 class="text-sm font-semibold text-red-800 dark:text-red-300">
-                  {{ t('redeem.redeemFailed') }}
+                  {{ failureTitle }}
                 </h3>
                 <p class="mt-2 text-sm text-red-700 dark:text-red-400">
                   {{ errorMessage }}
@@ -161,6 +175,24 @@
           </div>
         </div>
       </transition>
+
+      <!-- Current Balance Card -->
+      <div class="card overflow-hidden">
+        <div class="bg-gradient-to-br from-primary-500 to-primary-600 px-6 py-8 text-center">
+          <div
+            class="mb-4 inline-flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm"
+          >
+            <Icon name="creditCard" size="xl" class="text-white" />
+          </div>
+          <p class="text-sm font-medium text-primary-100">{{ t('carpool.ordinaryBalance') }}</p>
+          <p class="mt-2 text-4xl font-bold text-white">
+            ${{ user?.balance?.toFixed(2) || '0.00' }}
+          </p>
+          <p class="mt-2 text-sm text-primary-100">
+            {{ t('redeem.concurrency') }}: {{ user?.concurrency || 0 }} {{ t('redeem.requests') }}
+          </p>
+        </div>
+      </div>
 
       <!-- Information Card -->
       <div
@@ -366,7 +398,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
@@ -375,16 +407,29 @@ import { redeemAPI, authAPI, type RedeemHistoryItem } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTime } from '@/utils/format'
+import { formatReceiptTime } from '@/utils/carpoolShop'
+import { extractApiErrorCode } from '@/utils/apiError'
+import { redeemCarpoolVoucher, type CarpoolShopReceipt } from '@/api/carpoolShop'
+import { scopeNames } from '@/constants/carpoolShop'
+import { localizedTierName } from '@/i18n/homeCopy'
+import { useCarpoolStore } from '@/stores/carpool'
+import CarpoolShop from '@/components/user/CarpoolShop.vue'
 
-const { t } = useI18n()
+const { t, locale, te } = useI18n()
+const carpool = useCarpoolStore()
 const authStore = useAuthStore()
 const appStore = useAppStore()
 const subscriptionStore = useSubscriptionStore()
 
 const user = computed(() => authStore.user)
 
+const codeInput = ref<HTMLInputElement>()
+const shopRevision = ref(0)
 const redeemCode = ref('')
 const submitting = ref(false)
+const receipt = ref<CarpoolShopReceipt | null>(null)
+const isVoucher = computed(() => /^ST-/i.test(redeemCode.value.trim()))
+
 const redeemResult = ref<{
   message: string
   type: string
@@ -395,6 +440,8 @@ const redeemResult = ref<{
   validity_days?: number
 } | null>(null)
 const errorMessage = ref('')
+const unconfirmed = ref(false)
+const failureTitle = computed(() => unconfirmed.value ? t('carpool.shop.checkResult') : t('redeem.redeemFailed'))
 
 // History data
 const history = ref<RedeemHistoryItem[]>([])
@@ -471,53 +518,107 @@ const fetchHistory = async (page = 1) => {
   }
 }
 
+let generation = 0
+watch(() => user.value?.id, () => {
+  generation++
+  receipt.value = null
+  redeemCode.value = ''
+  submitting.value = false
+  errorMessage.value = ''
+  redeemResult.value = null
+  history.value = []
+  historyTotal.value = 0
+  historyRequest++
+  if (user.value) void fetchHistory()
+}, { flush: 'sync' })
+onBeforeUnmount(() => {
+  generation++
+  historyRequest++
+})
+
 const handleRedeem = async () => {
-  if (!redeemCode.value.trim()) {
+  if (submitting.value) return
+  const code = redeemCode.value.trim()
+  if (!code) {
     appStore.showError(t('redeem.pleaseEnterCode'))
     return
   }
 
+  const request = generation
+  const monthly = isVoucher.value
+  unconfirmed.value = false
   submitting.value = true
+  receipt.value = null
   errorMessage.value = ''
   redeemResult.value = null
 
   try {
-    const result = await redeemAPI.redeem(redeemCode.value.trim())
+    if (monthly) {
+      const result = await redeemCarpoolVoucher(code.toUpperCase())
+      if (request !== generation) return
+      receipt.value = result
+      shopRevision.value++
+      redeemCode.value = ''
+      appStore.showSuccess(result.renewed ? t('carpool.shop.renewed') : t('carpool.shop.opened'))
+      // A delayed profile or quota refresh must not turn a paid term into a failed redemption.
+      const [profile, details] = await Promise.allSettled([authStore.refreshUser(), carpool.fetchDetails()])
+      if (request !== generation) return
+      if (profile.status === 'rejected' ||
+          (details.status === 'rejected' && carpool.isCurrentDetailsError(details.reason))) {
+        appStore.showWarning(t('carpool.shop.refreshFailed'))
+      }
+      return
+    }
 
+    const result = await redeemAPI.redeem(code)
+    if (request !== generation) return
     redeemResult.value = result
+    if (result.type === 'balance') shopRevision.value++
 
     // Refresh user data to get updated balance/concurrency
     try {
       await authStore.refreshUser()
     } catch (error) {
+      if (request !== generation) return
       console.error('Failed to refresh user after redeem:', error)
       appStore.showWarning(t('redeem.userRefreshFailed'))
     }
 
+    if (request !== generation) return
     // If subscription type, immediately refresh subscription status
     if (result.type === 'subscription') {
       try {
         await subscriptionStore.fetchActiveSubscriptions(true) // force refresh
       } catch (error) {
+        if (request !== generation) return
         console.error('Failed to refresh subscriptions after redeem:', error)
         appStore.showWarning(t('redeem.subscriptionRefreshFailed'))
       }
     }
 
+    if (request !== generation) return
     // Clear the input
     redeemCode.value = ''
 
     // Refresh history
     await fetchHistory()
 
+    if (request !== generation) return
     // Show success toast
     appStore.showSuccess(t('redeem.codeRedeemSuccess'))
-  } catch (error: any) {
-    errorMessage.value = error.response?.data?.detail || t('redeem.failedToRedeem')
-
-    appStore.showError(t('redeem.redeemFailed'))
+  } catch (error) {
+    if (request !== generation) return
+    if (monthly) {
+      const key = `carpool.shop.errors.${extractApiErrorCode(error)}`
+      unconfirmed.value = !te(key)
+      errorMessage.value = unconfirmed.value ? t('carpool.shop.unconfirmed') : t(key)
+    } else {
+      const detail = (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail
+      errorMessage.value = detail || t('redeem.failedToRedeem')
+    }
+    appStore.showError(failureTitle.value)
   } finally {
-    submitting.value = false
+    if (request === generation) submitting.value = false
   }
 }
 

@@ -21,11 +21,13 @@ const { appStore, authStore } = vi.hoisted(() => ({
     siteName: 'Fallback site',
     siteLogo: '',
     docUrl: '',
+    backendModeEnabled: false,
     publicSettingsLoaded: true,
     fetchPublicSettings: vi.fn(),
   },
   authStore: {
     isAuthenticated: false,
+    isSimpleMode: false,
     isAdmin: false,
     user: null as { email?: string } | null,
     checkAuth: vi.fn(),
@@ -72,6 +74,10 @@ function compactDestination(wrapper: ReturnType<typeof mountHome>) {
   return wrapper.get('[data-testid="compact-home"]').findComponent(RouterLinkStub).props('to')
 }
 
+function hasRedeemLink(wrapper: ReturnType<typeof mountHome>) {
+  return wrapper.findAllComponents(RouterLinkStub).some(link => link.props('to') === '/redeem')
+}
+
 function modelPlazaDestination(wrapper: ReturnType<typeof mountHome>) {
   return wrapper
     .findAllComponents(RouterLinkStub)
@@ -82,6 +88,8 @@ function modelPlazaDestination(wrapper: ReturnType<typeof mountHome>) {
 describe('HomeView compact mode', () => {
   beforeEach(() => {
     authStore.isAuthenticated = false
+    authStore.isSimpleMode = false
+    appStore.backendModeEnabled = false
     authStore.isAdmin = false
     authStore.user = null
     authStore.checkAuth.mockClear()
@@ -197,6 +205,18 @@ describe('HomeView compact mode', () => {
     expect(failed.get('#plans').text()).not.toContain('home.products.contact')
   })
 
+  describe.each([false, true])('monthly pass notice (compact=%s)', compact => {
+    it.each(['guest', 'user', 'simple', 'backend'])('handles %s access', async mode => {
+      authStore.isAuthenticated = mode !== 'guest'
+      authStore.isSimpleMode = mode === 'simple'
+      appStore.backendModeEnabled = mode === 'backend'
+      const wrapper = mountHome({ compact_home_enabled: compact })
+      await flushPromises()
+      expect(hasRedeemLink(wrapper)).toBe(mode === 'guest' || mode === 'user')
+      wrapper.unmount()
+    })
+  })
+
   it('renders custom HTML ahead of compact mode', () => {
     const wrapper = mountHome({
       compact_home_enabled: true,
@@ -205,6 +225,7 @@ describe('HomeView compact mode', () => {
 
     expect(getHomeModelEstimates).not.toHaveBeenCalled()
     expect(wrapper.get('#custom-home').text()).toBe('Custom home')
+    expect(hasRedeemLink(wrapper)).toBe(false)
     expect(wrapper.find('[data-testid="compact-home"]').exists()).toBe(false)
   })
 
@@ -216,6 +237,7 @@ describe('HomeView compact mode', () => {
 
     expect(getHomeModelEstimates).not.toHaveBeenCalled()
     expect(wrapper.get('iframe').attributes('src')).toBe('https://example.com/home')
+    expect(hasRedeemLink(wrapper)).toBe(false)
     expect(wrapper.find('[data-testid="compact-home"]').exists()).toBe(false)
   })
 

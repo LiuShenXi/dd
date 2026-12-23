@@ -27,7 +27,7 @@
           />
 
           <!-- Right: Action buttons -->
-          <div class="flex flex-1 flex-wrap items-center justify-end gap-2">
+          <div class="flex w-full flex-wrap items-center justify-end gap-2 xl:w-auto xl:flex-auto">
             <button
               @click="loadCodes"
               :disabled="loading"
@@ -48,7 +48,16 @@
               <Icon name="edit" size="md" class="mr-2" />
               {{ t('admin.redeem.batchUpdate') }}
             </button>
-            <button @click="showGenerateDialog = true" class="btn btn-primary">
+            <button
+              type="button"
+              class="btn btn-secondary gap-2"
+              data-test="carpool-shop-open"
+              @click="showCarpoolShop = true"
+            >
+              <Icon name="creditCard" size="md" />
+              {{ shopCopy.title }}
+            </button>
+            <button data-test="redeem-generate-open" @click="showGenerateDialog = true" class="btn btn-primary">
               {{ t('admin.redeem.generateCodes') }}
             </button>
           </div>
@@ -282,10 +291,17 @@
           <h2 class="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
             {{ t('admin.redeem.generateCodesTitle') }}
           </h2>
-          <form @submit.prevent="handleGenerateCodes" class="space-y-4">
+          <form data-test="redeem-generate-form" @submit.prevent="handleGenerateCodes" class="space-y-4">
             <div>
               <label class="input-label">{{ t('admin.redeem.codeType') }}</label>
-              <Select v-model="generateForm.type" :options="typeOptions" />
+              <Select
+                data-test="redeem-generate-type"
+                :model-value="generateForm.type"
+                :options="typeOptions"
+                :disabled="generating"
+                :aria-label="t('admin.redeem.codeType')"
+                @update:model-value="selectGenerateType"
+              />
             </div>
             <!-- 余额/并发类型：显示数值输入 -->
             <div v-if="generateForm.type !== 'subscription' && generateForm.type !== 'invitation'">
@@ -607,6 +623,7 @@
         </div>
       </div>
     </Teleport>
+    <CarpoolShopDialog v-if="showCarpoolShop" @close="showCarpoolShop = false" />
   </AppLayout>
 </template>
 
@@ -641,8 +658,11 @@ import Select from '@/components/common/Select.vue'
 import GroupBadge from '@/components/common/GroupBadge.vue'
 import GroupOptionItem from '@/components/common/GroupOptionItem.vue'
 import Icon from '@/components/icons/Icon.vue'
+import CarpoolShopDialog from '@/components/admin/redeem/CarpoolShopDialog.vue'
+import { carpoolShopMessages } from '@/components/admin/redeem/carpoolShopMessages'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const shopCopy = computed(() => carpoolShopMessages[locale?.value === 'zh' ? 'zh' : 'en'])
 const appStore = useAppStore()
 const { copyToClipboard: clipboardCopy } = useClipboard()
 const browserTimeZone = getBrowserTimeZone()
@@ -656,6 +676,7 @@ interface GroupOption {
   rate: number
 }
 
+const showCarpoolShop = ref(false)
 const showGenerateDialog = ref(false)
 const showResultDialog = ref(false)
 const generatedCodes = ref<RedeemCode[]>([])
@@ -743,6 +764,7 @@ const typeOptions = computed(() => [
   { value: 'balance', label: t('admin.redeem.balance') },
   { value: 'concurrency', label: t('admin.redeem.concurrency') },
   { value: 'subscription', label: t('admin.redeem.subscription') },
+  { value: 'carpool', label: shopCopy.value.passType },
   { value: 'invitation', label: t('admin.redeem.invitation') }
 ])
 
@@ -1025,7 +1047,19 @@ const buildBatchUpdateFields = (): BatchUpdateRedeemCodeFields | null => {
   return Object.keys(fields).length > 0 ? fields : null
 }
 
+function selectGenerateType(value: unknown) {
+  if (!showGenerateDialog.value || generating.value) return
+  // Carpool codes bind to a plan version, never to the regular subscription form.
+  if (value === 'carpool') {
+    showGenerateDialog.value = false
+    showCarpoolShop.value = true
+  } else if (value === 'balance' || value === 'concurrency' || value === 'subscription' || value === 'invitation') {
+    generateForm.type = value
+  }
+}
+
 const handleGenerateCodes = async () => {
+  if (!showGenerateDialog.value || showCarpoolShop.value || generating.value) return
   // 订阅类型必须选择分组
   if (generateForm.type === 'subscription' && !generateForm.group_id) {
     appStore.showError(t('admin.redeem.groupRequired'))

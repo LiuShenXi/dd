@@ -177,8 +177,21 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	if err = lockCarpoolScopeMembershipTx(ctx, tx, params.ScopeID); err != nil {
 		return nil, nil, err
 	}
+	term, cycles, err := createCarpoolTermTx(ctx, tx, params)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	return term, cycles, nil
+}
+
+// The caller owns the transaction and holds the operation and membership locks.
+// A voucher can therefore commit the term and its redemption receipt together.
+func createCarpoolTermTx(ctx context.Context, tx *sql.Tx, params domain.CreateCarpoolTermParams) (_ *domain.CarpoolTerm, _ []domain.CarpoolCycle, err error) {
 	var renewalSource *domain.CarpoolTerm
-	if params.Operation.Kind == "renew_term" {
+	if params.RenewFromTermID > 0 {
 		renewalSource, err = scanCarpoolTerm(tx.QueryRowContext(ctx, termSelect+` WHERE id=$1 FOR NO KEY UPDATE`, params.RenewFromTermID))
 		if err != nil {
 			return nil, nil, err
@@ -219,6 +232,12 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	}
 	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprintf("carpool:%d:%d", params.UserID, params.ScopeID)); err != nil {
 		return nil, nil, err
+	}
+	if params.Operation.Kind == carpoolVoucherOperation {
+		now, startsAt, err = voucherTermClockTx(ctx, tx, startsAt)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 
 	targetConcurrency := plan.DefaultConcurrency
@@ -353,9 +372,6 @@ func (r *CarpoolRepository) CreateTerm(ctx context.Context, params domain.Create
 	if err = recordOperationTx(ctx, tx, params.Operation, "term", term.ID, response); err != nil {
 		return nil, nil, err
 	}
-	if err = tx.Commit(); err != nil {
-		return nil, nil, err
-	}
 	return term, cycles, nil
 }
 
@@ -396,6 +412,10 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 	if err != nil {
 		return err
 	}
+	if params.Operation.Kind == carpoolVoucherOperation && groupType != service.SubscriptionTypeStandard {
+		// Self-service users must be able to create a key for their new binding.
+		return service.ErrCarpoolInvalidRelationship
+	}
 	if (groupType == service.SubscriptionTypeStandard || params.ScopeID == domain.CarpoolGeminiScopeID || platform == service.PlatformGemini) && platform != domain.CarpoolPlatform(params.ScopeID) {
 		return service.ErrCarpoolInvalidRelationship
 	}
@@ -426,7 +446,7 @@ func prepareCarpoolUserGroupTx(ctx context.Context, tx *sql.Tx, params domain.Cr
 		return service.ErrCarpoolInvalidRelationship
 	}
 	if firstBinding {
-		if params.Operation.Kind == "renew_term" {
+		if params.RenewFromTermID > 0 {
 			return service.ErrCarpoolInvalidRelationship
 		}
 		ordinary, parseErr := decimal.NewFromString(balance)

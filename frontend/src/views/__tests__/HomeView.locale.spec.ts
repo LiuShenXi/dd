@@ -57,6 +57,17 @@ describe('HomeView locale', () => {
     await Promise.all([loadLocaleMessages('en'), loadLocaleMessages('zh')])
   })
 
+  it('points new visitors to self-service activation and explains when to redeem', async () => {
+    const home = await mountHome(products)
+    const entry = home.findAllComponents(RouterLinkStub).find(link => link.props('to') === '/redeem')
+    expect(entry?.text()).toBe('Get a pass')
+
+    i18n.global.locale.value = 'zh'
+    await flushPromises()
+    expect(entry?.text()).toBe('自助开通')
+    expect(home.get('#pass-activation-hint').text()).toContain('选购拼车月卡，付款后回站兑码开通')
+  })
+
   it('keeps the same offer, tier details and estimate period when switching languages', async () => {
     const home = await mountHome(products)
     const estimates = home.get('[aria-labelledby="model-estimates-title"]')
@@ -100,6 +111,9 @@ describe('HomeView locale', () => {
     })
     const plans = home.get('#plans')
     expect(plans.text()).toContain('support@example.com')
+    expect(plans.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual([
+      '/plans/gpt-carpool', '/redeem?scope_id=1'
+    ])
     expect(plans.get('article ul').text()).toContain('Seats expire after 28 days')
   })
 })

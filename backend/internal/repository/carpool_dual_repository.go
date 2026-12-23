@@ -139,13 +139,31 @@ func (r *CarpoolRepository) CreateDualTerm(ctx context.Context, params domain.Cr
 		return &cached, nil
 	}
 
-	if err = lockCarpoolScopeMembershipTx(ctx, tx, domain.CarpoolGlobalScopeID); err != nil {
+	if err = lockDualCarpoolMembershipTx(ctx, tx); err != nil {
 		return nil, err
 	}
-	if err = lockCarpoolScopeMembershipTx(ctx, tx, domain.CarpoolGeminiScopeID); err != nil {
+	result, err := createCarpoolDualTermTx(ctx, tx, params)
+	if err != nil {
 		return nil, err
 	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
+	}
+	return result, nil
+}
 
+func lockDualCarpoolMembershipTx(ctx context.Context, tx *sql.Tx) error {
+	if err := lockCarpoolScopeMembershipTx(ctx, tx, domain.CarpoolGlobalScopeID); err != nil {
+		return err
+	}
+	return lockCarpoolScopeMembershipTx(ctx, tx, domain.CarpoolGeminiScopeID)
+}
+
+// As with createCarpoolTermTx, the caller holds the operation and membership
+// locks and commits the complete business transaction.
+func createCarpoolDualTermTx(ctx context.Context, tx *sql.Tx, params domain.CreateCarpoolDualTermParams) (*domain.CarpoolDualAdminTerm, error) {
+	var err error
+	isRenew := params.RenewFromDualID > 0
 	var renewalSource *domain.CarpoolDualTerm
 	if isRenew {
 		renewalSource, err = scanCarpoolDualTerm(tx.QueryRowContext(ctx, dualTermSelect+` WHERE id=$1 FOR NO KEY UPDATE`, params.RenewFromDualID))
@@ -191,9 +209,15 @@ func (r *CarpoolRepository) CreateDualTerm(ctx context.Context, params domain.Cr
 	}
 	params.PlanID = plan.ID
 
-	userInfo, err := prepareDualCarpoolUserGroupsTx(ctx, tx, params.UserID, params.GPTGroupID, params.GeminiGroupID, isRenew)
+	userInfo, err := prepareDualCarpoolUserGroupsTx(ctx, tx, params.UserID, params.GPTGroupID, params.GeminiGroupID, isRenew, params.Operation.Kind == carpoolVoucherOperation)
 	if err != nil {
 		return nil, err
+	}
+	if params.Operation.Kind == carpoolVoucherOperation {
+		now, startsAt, err = voucherTermClockTx(ctx, tx, startsAt)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	targetConcurrency := plan.DefaultConcurrency
@@ -304,9 +328,6 @@ func (r *CarpoolRepository) CreateDualTerm(ctx context.Context, params domain.Cr
 	if err = recordOperationTx(ctx, tx, params.Operation, "dual_term", dualID, result); err != nil {
 		return nil, err
 	}
-	if err = tx.Commit(); err != nil {
-		return nil, err
-	}
 	return result, nil
 }
 
@@ -337,7 +358,7 @@ type dualGroupInfo struct {
 	status           string
 }
 
-func prepareDualCarpoolUserGroupsTx(ctx context.Context, tx *sql.Tx, userID, gptGroupID, geminiGroupID int64, isRenew bool) (*dualUserInfo, error) {
+func prepareDualCarpoolUserGroupsTx(ctx context.Context, tx *sql.Tx, userID, gptGroupID, geminiGroupID int64, isRenew, voucher bool) (*dualUserInfo, error) {
 	if gptGroupID <= 0 || geminiGroupID <= 0 || gptGroupID == geminiGroupID {
 		return nil, service.ErrCarpoolInvalidRelationship
 	}
@@ -373,7 +394,7 @@ func prepareDualCarpoolUserGroupsTx(ctx context.Context, tx *sql.Tx, userID, gpt
 		return nil, service.ErrCarpoolInvalidRelationship
 	}
 	validType := func(t string) bool {
-		return t == service.SubscriptionTypeStandard || strings.EqualFold(t, service.SubscriptionTypeCarpool)
+		return t == service.SubscriptionTypeStandard || (!voucher && strings.EqualFold(t, service.SubscriptionTypeCarpool))
 	}
 	if !validType(gptGroup.subscriptionType) || !validType(geminiGroup.subscriptionType) {
 		return nil, service.ErrCarpoolInvalidRelationship

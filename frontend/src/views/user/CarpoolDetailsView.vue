@@ -7,10 +7,15 @@
           <h1 class="text-xl font-semibold text-gray-900 dark:text-white">{{ t('carpool.title') }}</h1>
           <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ t('carpool.description') }}</p>
         </div>
-        <button class="btn btn-secondary inline-flex items-center gap-2" :disabled="store.detailsLoading" @click="loadDetails">
-          <Icon name="refresh" size="sm" :class="{ 'animate-spin': store.detailsLoading }" />
-          {{ t('carpool.refresh') }}
-        </button>
+        <div class="flex flex-wrap gap-2">
+          <router-link v-if="!authStore.isSimpleMode" class="btn btn-primary" :to="shopPath">
+            {{ t('carpool.shop.entry') }}
+          </router-link>
+          <button class="btn btn-secondary inline-flex items-center gap-2" :disabled="store.detailsLoading" @click="loadDetails">
+            <Icon name="refresh" size="sm" :class="{ 'animate-spin': store.detailsLoading }" />
+            {{ t('carpool.refresh') }}
+          </button>
+        </div>
       </div>
 
       <div v-if="store.detailsLoading && !details" class="flex min-h-56 items-center justify-center">
@@ -193,6 +198,8 @@ import WaterTrainDecoration from '@/components/common/WaterTrainDecoration.vue'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { useAppStore } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
+import { carpoolShopPath } from '@/constants/carpoolShop'
 import { useCarpoolStore } from '@/stores/carpool'
 import { useServerClock } from '@/composables/useServerClock'
 import { countdownParts, formatCarpoolAmount, nextNaturalResetAt, type CountdownParts } from '@/utils/carpool'
@@ -200,7 +207,12 @@ import type { CarpoolUserCycle } from '@/types/carpool'
 
 const { t, locale } = useI18n()
 const appStore = useAppStore()
+const authStore = useAuthStore()
 const store = useCarpoolStore()
+// Both balances can also come from two separate memberships. Never infer a dual plan.
+const shopPath = computed(() => store.hasBoth || !store.current?.term
+  ? '/redeem'
+  : carpoolShopPath(store.usingGemini ? 'gemini-carpool' : 'gpt-carpool') ?? '/redeem')
 const { nowMs, sync } = useServerClock()
 const details = computed(() => store.current)
 const pools = computed(() => [

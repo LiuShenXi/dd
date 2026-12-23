@@ -16,6 +16,8 @@ export default {
     login: '登录',
     getStarted: '立即开始',
     goToDashboard: '进入控制台',
+    activatePass: '自助开通',
+    activatePassHint: '选购拼车月卡，付款后回站兑码开通。',
     estimates: {
       title: '{budget} 额度能用多少 Token？',
       note: '基于过去 7 天数据估算。仅供参考，含缓存 Token，实际结果因使用方式而异。',

@@ -104,15 +104,22 @@
     </ul>
 
     <!-- Details -->
-    <router-link
-      v-if="copy.viewRules"
-      :to="`/plans/${product.id}`"
-      class="mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-center text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-      :class="theme.button"
-    >
-      {{ copy.viewRules }}
-      <Icon name="arrowRight" class="shrink-0" size="sm" :stroke-width="2" />
-    </router-link>
+    <div v-if="copy.viewRules" class="mt-auto flex flex-wrap items-center gap-2">
+      <router-link
+        :to="`/plans/${product.id}`"
+        class="inline-flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-center text-sm font-medium transition-colors focus-visible:ring-2"
+        :class="shopPath ? theme.text : theme.button"
+      >
+        {{ copy.viewRules }}
+        <Icon v-if="!shopPath" name="arrowRight" class="shrink-0" size="sm" :stroke-width="2" />
+      </router-link>
+      <router-link v-if="shopPath" :to="shopPath"
+        class="inline-flex min-h-10 flex-auto items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-center text-sm font-medium transition-colors focus-visible:ring-2"
+        :class="theme.button">
+        {{ t('carpool.shop.entry') }}
+        <Icon name="arrowRight" class="shrink-0" size="sm" />
+      </router-link>
+    </div>
   </article>
 </template>
 
@@ -120,14 +127,22 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
+import { carpoolShopPath } from '@/constants/carpoolShop'
 import { localizedTierName } from '@/i18n/homeCopy'
 import { carpoolProductRules, formatProductText, type CarpoolProduct } from '@/constants/carpoolProducts'
 
 const props = defineProps<{
   product: CarpoolProduct
+  hideShop?: boolean
 }>()
 
 const { t, locale } = useI18n()
+
+// The authenticated /redeem route preserves the selected scope through sign-in.
+const shopPath = computed(() => {
+  if (props.hideShop || !['available', 'pilot'].includes(props.product.status)) return
+  return carpoolShopPath(props.product.id)
+})
 
 const copy = computed(() => {
   const { copy: card, pageCopy, i18nKey, status, highlight, ruleParams } = props.product
