@@ -640,11 +640,23 @@ func TestGracefulSupervisor_FailedUpgradeAndCorruptedBinaryKeepBlueWorkerAlive(t
 	}, 5*time.Second, 25*time.Millisecond)
 	waitSupervisorWorkerReady(t, supLogs, v1.PID)
 
+	// The protocol and version probes read the same fixture in separate
+	// processes. Do not switch modes until both checks have finished.
+	waitForOutcome := func(message string, count int) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			supLogs.mu.Lock()
+			defer supLogs.mu.Unlock()
+			return strings.Count(supLogs.buf.String(), message) >= count
+		}, 5*time.Second, 15*time.Millisecond, "missing supervisor outcome: %s", message)
+	}
+
 	// Case A: corrupted / wrong-arch binary on disk -> preflight rejects, v1 stays alive.
 	require.NoError(t, os.WriteFile(binPath+".bad", []byte(strings.Repeat("not-an-executable-", 20)), 0o755))
 	require.NoError(t, os.Rename(binPath+".bad", binPath))
 	require.NoError(t, supCmd.Process.Signal(syscall.SIGUSR2))
-	time.Sleep(400 * time.Millisecond)
+	time.Sleep(400 * time.Millisecond) // Keep successive signals outside the coalescing window.
+	waitForOutcome("preflight check failed", 1)
 
 	stillV1, err := fetchVersion(addr)
 	require.NoError(t, err)
@@ -655,7 +667,8 @@ func TestGracefulSupervisor_FailedUpgradeAndCorruptedBinaryKeepBlueWorkerAlive(t
 	copyTestBinary(t, binPath)
 	writeHelperConfig(t, cfgPath, helperModeConfig{Version: "9.9.9", Address: addr, NotSub2APILegacy: true})
 	require.NoError(t, supCmd.Process.Signal(syscall.SIGUSR2))
-	time.Sleep(400 * time.Millisecond)
+	time.Sleep(400 * time.Millisecond) // Keep successive signals outside the coalescing window.
+	waitForOutcome("preflight check failed", 2)
 
 	stillV1AfterOtherBin, err := fetchVersion(addr)
 	require.NoError(t, err)
@@ -664,7 +677,7 @@ func TestGracefulSupervisor_FailedUpgradeAndCorruptedBinaryKeepBlueWorkerAlive(t
 	// Case C: valid binary on disk, but crashes during startup before READY (e.g. bad config edit).
 	writeHelperConfig(t, cfgPath, helperModeConfig{Version: "2.0.0-broken", Address: addr, CrashBeforeReady: true, ExitCode: 17})
 	require.NoError(t, supCmd.Process.Signal(syscall.SIGHUP))
-	time.Sleep(500 * time.Millisecond)
+	waitForOutcome("exited before READY", 1)
 
 	stillV1AfterCrash, err := fetchVersion(addr)
 	require.NoError(t, err)
