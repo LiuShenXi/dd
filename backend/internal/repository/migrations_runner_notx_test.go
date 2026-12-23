@@ -401,7 +401,7 @@ func prepareMigrationsBootstrapExpectations(mock sqlmock.Sqlmock) {
 func TestImagePrice8KMigrationRollsBackWhenGroupsIsBusy(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 
 	const name = "253_group_image_price_8k.sql"
 	prepareMigrationsBootstrapExpectations(mock)
