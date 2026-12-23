@@ -1,6 +1,6 @@
 <template>
   <AppLayout>
-    <WaterTrainDecoration />
+    <WaterTrainDecoration :class="{ 'dark:opacity-20': !details || details.term || store.hasBoth }" />
     <div class="relative z-10 mx-auto max-w-6xl space-y-5">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
