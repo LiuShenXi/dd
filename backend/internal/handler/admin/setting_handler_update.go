@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strconv"
 	"strings"
@@ -51,9 +52,10 @@ type UpdateSettingsRequest struct {
 	SMTPUseTLS   bool   `json:"smtp_use_tls"`
 
 	// Cloudflare Turnstile 设置
-	TurnstileEnabled   bool   `json:"turnstile_enabled"`
-	TurnstileSiteKey   string `json:"turnstile_site_key"`
-	TurnstileSecretKey string `json:"turnstile_secret_key"`
+	TurnstileEnabled    bool   `json:"turnstile_enabled"`
+	TurnstileSiteKey    string `json:"turnstile_site_key"`
+	TurnstileSecretKey  string `json:"turnstile_secret_key"`
+	TurnstileSetupToken string `json:"turnstile_setup_token"`
 
 	// 腾讯天御验证码设置
 	TencentCaptchaEnabled        bool   `json:"tencent_captcha_enabled"`
@@ -691,7 +693,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	}
 
 	// Turnstile 参数验证
-	if req.TurnstileEnabled {
+	req.TurnstileSiteKey = strings.TrimSpace(req.TurnstileSiteKey)
+	req.TurnstileSecretKey = strings.TrimSpace(req.TurnstileSecretKey)
+	_, siteSent := sentFields["turnstile_site_key"]
+	_, secretSent := sentFields["turnstile_secret_key"]
+	if turnstileEnabled && (req.TurnstileEnabled || siteSent || secretSent) {
+		if !siteSent {
+			req.TurnstileSiteKey = previousSettings.TurnstileSiteKey
+		}
 		// 检查必填字段
 		if req.TurnstileSiteKey == "" {
 			response.BadRequest(c, "Turnstile Site Key is required when enabled")
@@ -709,8 +718,16 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		// 当 site_key 或 secret_key 任一变化时验证（避免配置错误导致无法登录）
 		siteKeyChanged := previousSettings.TurnstileSiteKey != req.TurnstileSiteKey
 		secretKeyChanged := previousSettings.TurnstileSecretKey != req.TurnstileSecretKey
-		if siteKeyChanged || secretKeyChanged {
-			if err := h.turnstileService.ValidateSecretKey(c.Request.Context(), req.TurnstileSecretKey); err != nil {
+		if !previousSettings.TurnstileEnabled || siteKeyChanged || secretKeyChanged {
+			var err error
+			if req.TurnstileSetupToken != "" {
+				host := (&url.URL{Host: c.Request.Host}).Hostname()
+				err = h.turnstileService.VerifySetup(c.Request.Context(), req.TurnstileSecretKey, req.TurnstileSetupToken, host)
+			} else {
+				// Keep the existing admin API usable by non-browser clients.
+				err = h.turnstileService.ValidateSecretKey(c.Request.Context(), req.TurnstileSecretKey)
+			}
+			if err != nil {
 				response.ErrorFrom(c, err)
 				return
 			}

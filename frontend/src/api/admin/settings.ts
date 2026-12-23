@@ -880,6 +880,7 @@ export interface UpdateSettingsRequest {
   turnstile_enabled?: boolean;
   turnstile_site_key?: string;
   turnstile_secret_key?: string;
+  turnstile_setup_token?: string;
   tencent_captcha_enabled?: boolean;
   tencent_captcha_app_id?: string;
   tencent_captcha_app_secret_key?: string;

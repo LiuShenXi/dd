@@ -231,6 +231,92 @@ describe('EmailVerifyView', () => {
     expect(sendVerifyCodeMock).not.toHaveBeenCalled()
   })
 
+  it('does not replay an in-flight Turnstile proof on refresh or challenge the final email registration', async () => {
+    getPublicSettingsMock.mockResolvedValue({
+      turnstile_enabled: true, turnstile_site_key: 'site-key', registration_email_suffix_whitelist: []
+    })
+    sessionStorage.setItem('register_data', JSON.stringify({
+      email: 'fresh@example.com', password: 'secret-123', turnstile_token: 'initial-proof'
+    }))
+    let finish!: (value: { countdown: number }) => void
+    sendVerifyCodeMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const mountPage = () => mount(EmailVerifyView, {
+      global: {
+        stubs: {
+          AuthLayout: { template: '<div><slot /></div>' },
+          Icon: true,
+          TurnstileWidget: true
+        }
+      }
+    })
+    const first = mountPage()
+    await flushPromises()
+    expect(sendVerifyCodeMock).toHaveBeenCalledWith(expect.objectContaining({
+      turnstile_token: 'initial-proof'
+    }))
+    expect(JSON.parse(sessionStorage.getItem('register_data') || '{}')).not.toHaveProperty('turnstile_token')
+    await first.get('#code').setValue('123456')
+    await first.get('form').trigger('submit')
+    expect(registerMock).not.toHaveBeenCalled()
+    first.unmount()
+
+    const refreshed = mountPage()
+    finish({ countdown: 60 })
+    await flushPromises()
+    expect(sendVerifyCodeMock).toHaveBeenCalledTimes(1)
+    await refreshed.get('#code').setValue('654321')
+    const form = refreshed.get('form')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
+    await flushPromises()
+    expect(registerMock).toHaveBeenCalledTimes(1)
+    expect(registerMock).toHaveBeenCalledWith(expect.objectContaining({
+      verify_code: '654321', turnstile_token: undefined
+    }))
+    refreshed.unmount()
+  })
+
+  it('waits for a fresh registration proof before resending after a refresh', async () => {
+    getPublicSettingsMock.mockResolvedValue({
+      turnstile_enabled: true, turnstile_site_key: 'site-key', registration_email_suffix_whitelist: []
+    })
+    sessionStorage.setItem('register_data', JSON.stringify({
+      email: 'fresh@example.com', password: 'secret-123'
+    }))
+    const challenge = defineComponent({
+      props: { turnstileAction: String },
+      emits: ['verify'],
+      setup(_, { expose }) {
+        expose({ reset: createTurnstileResetMock })
+        return () => h('div')
+      }
+    })
+    const wrapper = mount(EmailVerifyView, {
+      global: {
+        stubs: {
+          AuthLayout: { template: '<div><slot /></div>' },
+          Icon: true,
+          TurnstileWidget: challenge
+        }
+      }
+    })
+    await flushPromises()
+    const resend = wrapper.get('form button[type="button"]')
+    await resend.trigger('click')
+    expect(sendVerifyCodeMock).not.toHaveBeenCalled()
+    const widget = wrapper.getComponent(challenge)
+    expect(widget.props('turnstileAction')).toBe('register')
+    expect(resend.attributes('disabled')).toBeDefined()
+    widget.vm.$emit('verify', 'fresh-proof')
+    await flushPromises()
+    await Promise.all([resend.trigger('click'), resend.trigger('click')])
+    await flushPromises()
+    expect(sendVerifyCodeMock).toHaveBeenCalledTimes(1)
+    expect(sendVerifyCodeMock).toHaveBeenCalledWith(expect.objectContaining({
+      turnstile_token: 'fresh-proof'
+    }))
+    wrapper.unmount()
+  })
+
   it('requires a fresh captcha proof after the initial send-code request fails', async () => {
     getPublicSettingsMock.mockResolvedValue({
       turnstile_enabled: true,
@@ -664,12 +750,18 @@ describe('EmailVerifyView', () => {
     await wrapper.get('#code').setValue('123456')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
 
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(apiClientPostMock).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="create-turnstile"]').attributes('turnstile-action')).toBe('register')
     await wrapper.get('[data-testid="create-turnstile"]').trigger('click')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
 
-    await wrapper.get('form').trigger('submit.prevent')
+    const form = wrapper.get('form')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
     await flushPromises()
 
+    expect(apiClientPostMock).toHaveBeenCalledTimes(1)
     expect(apiClientPostMock).toHaveBeenCalledWith('/auth/oauth/pending/create-account', {
       email: 'fresh@example.com',
       password: 'secret-123',

@@ -92,8 +92,11 @@ type AuthService struct {
 type CaptchaProof struct {
 	// TurnstileToken 承载 Cloudflare Turnstile token；阿里云验证码复用该字段承载 captchaVerifyParam
 	TurnstileToken string
-	TencentTicket  string
-	TencentRandstr string
+	// Populated by the handler from the route and request host, never from the submitted proof.
+	TurnstileAction   string
+	TurnstileHostname string
+	TencentTicket     string
+	TencentRandstr    string
 }
 
 // MCPGrantRevoker revokes MCP authorizations, which outlive browser sessions.
@@ -450,7 +453,7 @@ func (s *AuthService) VerifyCaptcha(ctx context.Context, proof CaptchaProof, rem
 		if s.turnstileService == nil || strings.TrimSpace(providerConfig.TurnstileSecretKey) == "" {
 			return ErrTurnstileNotConfigured
 		}
-		return s.turnstileService.VerifyTokenWithSecret(ctx, providerConfig.TurnstileSecretKey, proof.TurnstileToken, remoteIP)
+		return s.turnstileService.verifyProof(ctx, providerConfig.TurnstileSecretKey, proof, remoteIP)
 	}
 	if required {
 		return ErrTurnstileNotConfigured

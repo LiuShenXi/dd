@@ -75,6 +75,79 @@ describe('PendingOAuthCreateAccountForm', () => {
     }
   })
 
+  it('serializes send and implicit submit, consuming each Turnstile proof once', async () => {
+    getPublicSettings.mockResolvedValue({ turnstile_enabled: true, turnstile_site_key: 'site-key' })
+    let finish!: (value: { countdown: number }) => void
+    sendPendingOAuthVerifyCode.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const challenge = defineComponent({
+      props: { turnstileAction: String },
+      emits: ['verify'],
+      setup(_, { expose }) {
+        expose({ reset: turnstileReset })
+        return () => h('div')
+      }
+    })
+    const wrapper = mount(PendingOAuthCreateAccountForm, {
+      props: { testIdPrefix: 'oidc', initialEmail: 'user@example.com', isSubmitting: false },
+      global: { stubs: { TurnstileWidget: challenge } }
+    })
+    await flushPromises()
+    const widget = wrapper.getComponent(challenge)
+    expect(widget.props('turnstileAction')).toBe('register')
+    const send = wrapper.get('[data-testid="oidc-create-account-send-code"]')
+    const form = wrapper.get('form')
+    await wrapper.get('[data-testid="oidc-create-account-password"]').setValue('secret-123')
+    await wrapper.get('[data-testid="oidc-create-account-verify-code"]').setValue('123456')
+    widget.vm.$emit('verify', 'send-proof')
+    await flushPromises()
+
+    await Promise.all([send.trigger('click'), send.trigger('click'), form.trigger('submit')])
+    expect(sendPendingOAuthVerifyCode).toHaveBeenCalledTimes(1)
+    expect(sendPendingOAuthVerifyCode).toHaveBeenCalledWith(expect.objectContaining({
+      turnstile_token: 'send-proof'
+    }))
+    expect(wrapper.get('[data-testid="oidc-create-account-submit"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.emitted('submit')).toBeUndefined()
+
+    finish({ countdown: 0 })
+    await flushPromises()
+    await form.trigger('submit')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    widget.vm.$emit('verify', 'create-proof')
+    await flushPromises()
+    await Promise.all([form.trigger('submit'), form.trigger('submit'), send.trigger('click')])
+    await flushPromises()
+    await form.trigger('submit')
+    expect(wrapper.emitted('submit')).toEqual([
+      [expect.objectContaining({ turnstileToken: 'create-proof' })]
+    ])
+    expect(sendPendingOAuthVerifyCode).toHaveBeenCalledTimes(1)
+    expect(turnstileReset).toHaveBeenCalledTimes(2)
+
+    await wrapper.setProps({ isSubmitting: true })
+    widget.vm.$emit('verify', 'next-proof')
+    await form.trigger('submit')
+    expect(wrapper.emitted('submit')).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('waits for captcha settings and allows retry after a configuration request fails', async () => {
+    getPublicSettings.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mount(PendingOAuthCreateAccountForm, {
+      props: { testIdPrefix: 'oidc', initialEmail: 'user@example.com', isSubmitting: false }
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="oidc-create-account-password"]').setValue('secret-123')
+    await wrapper.get('form').trigger('submit')
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.get('[data-testid="oidc-create-account-send-code"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('button:not([data-testid])').trigger('click')
+    await flushPromises()
+    expect(getPublicSettings).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="oidc-create-account-send-code"]').attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('acquires separate proofs for pending OAuth send-code and create-account', async () => {
     getPublicSettings.mockResolvedValue({
       email_verify_enabled: true,

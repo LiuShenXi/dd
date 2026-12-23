@@ -66,9 +66,13 @@
           </div>
         </div>
 
+        <button v-if="settingsState === 'error'" type="button" class="btn btn-secondary w-full" @click="loadPublicSettings">
+          {{ t('common.tryAgain') }}
+        </button>
         <!-- Turnstile Widget for Resend -->
         <div v-if="actionCaptchaEnabled || (turnstileEnabled && showResendTurnstile)">
           <TurnstileWidget
+            turnstile-action="register"
             ref="turnstileRef"
             :site-key="turnstileSiteKey"
             :turnstile-enabled="turnstileEnabled"
@@ -88,6 +92,7 @@
 
         <div v-if="pendingOAuthCreateCaptchaEnabled" class="space-y-2">
           <TurnstileWidget
+            turnstile-action="register"
             ref="createAccountTurnstileRef"
             :site-key="turnstileSiteKey"
             :turnstile-enabled="turnstileEnabled"
@@ -108,7 +113,7 @@
         <!-- Submit Button -->
         <button
           type="submit"
-          :disabled="isLoading || !verifyCode || (pendingOAuthCreateTurnstileRequired && !createAccountTurnstileToken)"
+          :disabled="busy || !verifyCode || (pendingOAuthCreateTurnstileRequired && !createAccountTurnstileToken)"
           class="btn btn-primary w-full"
         >
           <svg
@@ -150,7 +155,7 @@
             type="button"
             @click="handleResendCode"
             :disabled="
-              isSendingCode || (turnstileEnabled && showResendTurnstile && !resendTurnstileToken)
+              busy || (turnstileEnabled && showResendTurnstile && !resendTurnstileToken)
             "
             class="text-sm text-primary-600 transition-colors hover:text-primary-500 disabled:cursor-not-allowed disabled:opacity-50 dark:text-primary-400 dark:hover:text-primary-300"
           >
@@ -220,6 +225,9 @@ const appStore = useAppStore()
 
 const isLoading = ref<boolean>(false)
 const isSendingCode = ref<boolean>(false)
+const settingsState = ref<'loading' | 'ready' | 'error'>('loading')
+const busy = computed(() => settingsState.value !== 'ready' || isLoading.value || isSendingCode.value)
+let disposed = false
 const errorMessage = ref<string>('')
 const codeSent = ref<boolean>(false)
 const verifyCode = ref<string>('')
@@ -361,9 +369,14 @@ onMounted(async () => {
     pendingRedirect.value = activePendingSession.redirect || ''
   }
 
-  // Load public settings
+  await loadPublicSettings()
+})
+
+async function loadPublicSettings(): Promise<void> {
+  settingsState.value = 'loading'
   try {
     const settings = await getPublicSettings()
+    if (disposed) return
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -380,15 +393,21 @@ onMounted(async () => {
     emailDomainQuotaEnabled.value = settings.registration_email_domain_quota_enabled === true
   } catch (error) {
     console.error('Failed to load public settings:', error)
+    settingsState.value = 'error'
+    appStore.showError(t('auth.turnstileFailed'))
+    return
   }
 
-  // Auto-send verification code if we have valid data
-  if (hasRegisterData.value) {
+  settingsState.value = 'ready'
+  // Refreshing after a send must not reuse a spent proof or send without
+  // one. The existing email code still works, and resend gets a fresh proof.
+  if (hasRegisterData.value && (!captchaEnabled.value || initialTurnstileToken.value)) {
     await sendCode()
   }
-})
+}
 
 onUnmounted(() => {
+  disposed = true
   if (countdownTimer) {
     clearInterval(countdownTimer)
     countdownTimer = null
@@ -527,7 +546,8 @@ function persistPendingOAuthSession(provider: string, redirect?: string): void {
 
 // ==================== Send Code ====================
 
-async function sendCode(): Promise<void> {
+async function sendCode(resend = false): Promise<void> {
+  if (busy.value || countdown.value > 0) return
   isSendingCode.value = true
   errorMessage.value = ''
   let requestSucceeded = false
@@ -540,6 +560,8 @@ async function sendCode(): Promise<void> {
       return
     }
 
+    if (resend && actionCaptchaEnabled.value && !(await acquireResendActionProof())) return
+    if (disposed) return
     const requestPayload = {
       email: email.value,
       [pendingAuthTokenField.value]: pendingAuthToken.value || undefined,
@@ -558,9 +580,19 @@ async function sendCode(): Promise<void> {
     captchaProofUsed = Boolean(
       requestPayload.turnstile_token || requestPayload.tencent_captcha_ticket
     )
+    if (turnstileEnabled.value && !requestPayload.turnstile_token) return
+    if (captchaProofUsed) {
+      // A reload while the HTTP response is pending must not replay this token.
+      clearStoredCaptchaProof()
+      initialTurnstileToken.value = ''
+      initialTencentCaptchaRandstr.value = ''
+      resendTurnstileToken.value = ''
+      resendTencentCaptchaRandstr.value = ''
+    }
     const response = isPendingOAuthFlow()
       ? await sendPendingOAuthVerifyCode(requestPayload)
       : await sendVerifyCode(requestPayload)
+    if (disposed) return
     requestSucceeded = true
 
     const pendingSendCodeSession = isPendingOAuthFlow()
@@ -588,11 +620,6 @@ async function sendCode(): Promise<void> {
     appStore.showError(errorMessage.value)
   } finally {
     if (captchaProofUsed) {
-      clearStoredCaptchaProof()
-      initialTurnstileToken.value = ''
-      initialTencentCaptchaRandstr.value = ''
-      resendTurnstileToken.value = ''
-      resendTencentCaptchaRandstr.value = ''
       turnstileRef.value?.reset()
       if (!requestSucceeded && turnstileEnabled.value) {
         showResendTurnstile.value = true
@@ -620,6 +647,7 @@ function clearStoredCaptchaProof(): void {
 // ==================== Handlers ====================
 
 async function handleResendCode(): Promise<void> {
+  if (busy.value || countdown.value > 0) return
   // Turnstile stays staged; Tencent is acquired from this action.
   if (turnstileEnabled.value && !showResendTurnstile.value) {
     showResendTurnstile.value = true
@@ -631,11 +659,7 @@ async function handleResendCode(): Promise<void> {
     return
   }
 
-  if (!(await acquireResendActionProof())) {
-    return
-  }
-
-  await sendCode()
+  await sendCode(true)
 }
 
 function validateForm(): boolean {
@@ -655,6 +679,11 @@ function validateForm(): boolean {
 }
 
 async function handleVerify(): Promise<void> {
+  if (busy.value) return
+  if (pendingOAuthCreateTurnstileRequired.value && !createAccountTurnstileToken.value) {
+    errors.value.turnstile = t('auth.completeVerification')
+    return
+  }
   errorMessage.value = ''
 
   if (!validateForm()) {
@@ -667,14 +696,12 @@ async function handleVerify(): Promise<void> {
     return
   }
 
-  if (!(await acquireCreateAccountActionProof())) {
-    return
-  }
-
   isLoading.value = true
 
   try {
     if (isPendingOAuthFlow()) {
+      if (actionCaptchaEnabled.value && !(await acquireCreateAccountActionProof())) return
+      if (disposed) return
       const payload: Record<string, unknown> = {
         email: email.value,
         password: password.value,
@@ -752,7 +779,7 @@ async function handleVerify(): Promise<void> {
   } finally {
     initialTurnstileToken.value = ''
     initialTencentCaptchaRandstr.value = ''
-    if (pendingOAuthCreateCaptchaEnabled.value) {
+    if (pendingOAuthCreateCaptchaEnabled.value && createAccountTurnstileToken.value) {
       resetCreateAccountTurnstile()
     }
     isLoading.value = false

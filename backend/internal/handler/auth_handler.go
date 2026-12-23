@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 
@@ -82,11 +83,13 @@ type LoginRequest struct {
 	TencentCaptchaRandstr string `json:"tencent_captcha_randstr"`
 }
 
-func captchaProof(turnstileToken, tencentTicket, tencentRandstr string) service.CaptchaProof {
+func captchaProof(c *gin.Context, action, turnstileToken, tencentTicket, tencentRandstr string) service.CaptchaProof {
 	return service.CaptchaProof{
-		TurnstileToken: turnstileToken,
-		TencentTicket:  tencentTicket,
-		TencentRandstr: tencentRandstr,
+		TurnstileToken:    turnstileToken,
+		TurnstileAction:   action,
+		TurnstileHostname: (&url.URL{Host: c.Request.Host}).Hostname(),
+		TencentTicket:     tencentTicket,
+		TencentRandstr:    tencentRandstr,
 	}
 }
 
@@ -184,7 +187,7 @@ func (h *AuthHandler) Register(c *gin.Context) {
 	}
 
 	// 验证当前启用的验证码（邮箱验证码注册场景避免重复校验一次性票据）
-	proof := captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+	proof := captchaProof(c, "register", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 	if err := h.authService.VerifyCaptchaForRegister(c.Request.Context(), proof, ip.GetClientIP(c), req.VerifyCode); err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -216,7 +219,7 @@ func (h *AuthHandler) SendVerifyCode(c *gin.Context) {
 		return
 	}
 
-	proof := captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+	proof := captchaProof(c, "register", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 	if err := h.authService.VerifyCaptcha(c.Request.Context(), proof, ip.GetClientIP(c)); err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -243,7 +246,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	proof := captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+	proof := captchaProof(c, "login", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 	if err := h.authService.VerifyCaptcha(c.Request.Context(), proof, ip.GetClientIP(c)); err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -610,7 +613,7 @@ func (h *AuthHandler) ForgotPassword(c *gin.Context) {
 		return
 	}
 
-	proof := captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+	proof := captchaProof(c, "forgot_password", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 	if err := h.authService.VerifyCaptcha(c.Request.Context(), proof, ip.GetClientIP(c)); err != nil {
 		response.ErrorFrom(c, err)
 		return

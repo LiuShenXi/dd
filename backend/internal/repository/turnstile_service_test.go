@@ -139,3 +139,13 @@ func (s *TurnstileServiceSuite) TestVerifyToken_SuccessFalse() {
 func TestTurnstileServiceSuite(t *testing.T) {
 	suite.Run(t, new(TurnstileServiceSuite))
 }
+
+func (s *TurnstileServiceSuite) TestVerifyToken_RejectsErrorStatus() {
+	s.setupTransport(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = io.WriteString(w, `{"success":true}`)
+	})
+	resp, err := s.verifier.VerifyToken(s.ctx, "sk", "token", "")
+	require.Error(s.T(), err)
+	require.Nil(s.T(), resp)
+}

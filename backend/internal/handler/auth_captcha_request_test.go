@@ -4,13 +4,17 @@ package handler
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
 func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
+	c := &gin.Context{Request: httptest.NewRequest("POST", "https://example.org:8080/login", nil)}
+	c.Request.Header.Set("X-Forwarded-Host", "untrusted.example")
 	const payload = `{"email":"user@example.com","password":"secret-123","tencent_captcha_ticket":"ticket-value","tencent_captcha_randstr":"@rand-value"}`
 
 	tests := []struct {
@@ -22,7 +26,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req LoginRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "login", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -30,7 +34,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req RegisterRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "register", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -38,7 +42,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req SendVerifyCodeRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "register", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -46,7 +50,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req ForgotPasswordRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "forgot_password", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -54,7 +58,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req oauthStartCaptchaRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "oauth", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -62,7 +66,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req passkeyBeginLoginRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "passkey", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -70,7 +74,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req sendPendingOAuthVerifyCodeRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "register", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 		{
@@ -78,7 +82,7 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 			decode: func(raw []byte) service.CaptchaProof {
 				var req createPendingOAuthAccountRequest
 				require.NoError(t, json.Unmarshal(raw, &req))
-				return captchaProof(req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
+				return captchaProof(c, "register", req.TurnstileToken, req.TencentCaptchaTicket, req.TencentCaptchaRandstr)
 			},
 		},
 	}
@@ -86,6 +90,8 @@ func TestAuthRequestsBindTencentCaptchaProof(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			proof := test.decode([]byte(payload))
+			require.Equal(t, "example.org", proof.TurnstileHostname)
+			require.NotEmpty(t, proof.TurnstileAction)
 			require.Equal(t, "ticket-value", proof.TencentTicket)
 			require.Equal(t, "@rand-value", proof.TencentRandstr)
 		})

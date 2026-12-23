@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -57,18 +58,20 @@ func (s *TurnstileService) VerifyToken(ctx context.Context, token string, remote
 }
 
 func (s *TurnstileService) VerifyTokenWithSecret(ctx context.Context, secretKey, token, remoteIP string) error {
+	return s.verifyProof(ctx, secretKey, CaptchaProof{TurnstileToken: token}, remoteIP)
+}
+
+func (s *TurnstileService) verifyProof(ctx context.Context, secretKey string, proof CaptchaProof, remoteIP string) error {
+	token := proof.TurnstileToken
 	if secretKey == "" {
 		logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Secret key not configured")
 		return ErrTurnstileNotConfigured
 	}
 
-	// 如果 token 为空，返回错误
-	if token == "" {
-		logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Token is empty")
+	if len(token) > 2048 || strings.TrimSpace(token) == "" {
 		return ErrTurnstileVerificationFailed
 	}
 
-	logger.LegacyPrintf("service.turnstile", "[Turnstile] Verifying token for IP: %s", remoteIP)
 	if s == nil || s.verifier == nil {
 		return ErrTurnstileNotConfigured
 	}
@@ -78,13 +81,24 @@ func (s *TurnstileService) VerifyTokenWithSecret(ctx context.Context, secretKey,
 		return fmt.Errorf("send request: %w", err)
 	}
 
-	if !result.Success {
-		logger.LegacyPrintf("service.turnstile", "[Turnstile] Verification failed, error codes: %v", result.ErrorCodes)
+	if result == nil || !result.Success {
 		return ErrTurnstileVerificationFailed
 	}
 
-	logger.LegacyPrintf("service.turnstile", "%s", "[Turnstile] Verification successful")
+	// HTTP authentication flows bind a single-use response to the site and operation that issued it.
+	if proof.TurnstileAction != "" || proof.TurnstileHostname != "" {
+		host := strings.TrimSuffix(proof.TurnstileHostname, ".")
+		if host == "" || proof.TurnstileAction == "" || result.Action != proof.TurnstileAction ||
+			!strings.EqualFold(strings.TrimSuffix(result.Hostname, "."), host) {
+			return ErrTurnstileVerificationFailed
+		}
+	}
 	return nil
+}
+
+// VerifySetup validates a challenge rendered with the proposed site key before saving either key.
+func (s *TurnstileService) VerifySetup(ctx context.Context, secret, token, host string) error {
+	return s.verifyProof(ctx, secret, CaptchaProof{TurnstileToken: token, TurnstileHostname: host, TurnstileAction: "configure"}, "")
 }
 
 // IsEnabled 检查 Turnstile 是否启用
@@ -94,19 +108,29 @@ func (s *TurnstileService) IsEnabled(ctx context.Context) bool {
 
 // ValidateSecretKey 验证 Turnstile Secret Key 是否有效
 func (s *TurnstileService) ValidateSecretKey(ctx context.Context, secretKey string) error {
+	if s == nil || s.verifier == nil || strings.TrimSpace(secretKey) == "" {
+		return ErrTurnstileNotConfigured
+	}
 	// 发送一个测试token的验证请求来检查secret_key是否有效
 	result, err := s.verifier.VerifyToken(ctx, secretKey, "test-validation", "")
 	if err != nil {
 		return fmt.Errorf("validate secret key: %w", err)
 	}
 
-	// 检查是否有 invalid-input-secret 错误
+	// Only an explicit rejection of the dummy response confirms the secret was accepted.
+	if result == nil {
+		return ErrServiceUnavailable
+	}
+	if result.Success {
+		return nil
+	}
+	if len(result.ErrorCodes) == 1 && result.ErrorCodes[0] == "invalid-input-response" {
+		return nil
+	}
 	for _, code := range result.ErrorCodes {
-		if code == "invalid-input-secret" {
+		if code == "invalid-input-secret" || code == "missing-input-secret" {
 			return ErrTurnstileInvalidSecretKey
 		}
 	}
-
-	// 其他错误（如 invalid-input-response）说明 secret key 是有效的
-	return nil
+	return ErrServiceUnavailable
 }

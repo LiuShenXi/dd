@@ -286,6 +286,15 @@ const ToggleStub = defineComponent({
   },
 });
 
+const TurnstileWidgetStub = defineComponent({
+  props: { siteKey: String },
+  emits: ["verify", "expire"],
+  setup(_, { expose }) {
+    expose({ reset: vi.fn() });
+    return () => h("div");
+  },
+});
+
 const SelectStub = defineComponent({
   props: {
     modelValue: {
@@ -557,6 +566,7 @@ function mountView() {
         AdminAccessKeysSettings: true,
         Select: SelectStub,
         Toggle: ToggleStub,
+        TurnstileWidget: TurnstileWidgetStub,
         Icon: true,
         ConfirmDialog: true,
         PaymentProviderList: true,
@@ -922,6 +932,54 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ passkey_enabled: false }),
     );
+  });
+
+  it("首次启用 Turnstile 需要有效验证，且只提交人机验证配置", async () => {
+    updateSettings.mockResolvedValueOnce({
+      turnstile_enabled: true,
+      turnstile_site_key: "setup-site-key",
+      turnstile_secret_key_configured: true,
+      tencent_captcha_enabled: false,
+      aliyun_captcha_enabled: false,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    // Leave an unrelated edit unsaved while activating the widget.
+    await wrapper.get('[data-testid="compact-home-toggle"]').setValue(true);
+    await openSecurityTab(wrapper);
+    await wrapper.get('[data-testid="captcha-enabled-toggle"]').setValue(true);
+    await wrapper.get('[data-testid="turnstile-site-key"]').setValue("setup-site-key");
+    await wrapper.get('[data-testid="turnstile-secret-key"]').setValue("setup-secret-key");
+    await flushPromises();
+
+    const widget = () => wrapper.getComponent(TurnstileWidgetStub);
+    expect(widget().props("siteKey")).toBe("setup-site-key");
+    const activate = () => wrapper.get<HTMLButtonElement>('[data-testid="activate-turnstile"]');
+    expect(activate().element.disabled).toBe(true);
+    widget().vm.$emit("verify", "expired-proof");
+    await flushPromises();
+    expect(activate().element.disabled).toBe(false);
+    widget().vm.$emit("expire");
+    await flushPromises();
+    expect(activate().element.disabled).toBe(true);
+    expect(updateSettings).not.toHaveBeenCalled();
+
+    widget().vm.$emit("verify", "fresh-proof");
+    await flushPromises();
+    expect(activate().element.disabled).toBe(false);
+    await activate().trigger("click");
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    expect(updateSettings.mock.calls[0]?.[0]).toStrictEqual({
+      turnstile_enabled: true,
+      turnstile_site_key: "setup-site-key",
+      turnstile_secret_key: "setup-secret-key",
+      turnstile_setup_token: "fresh-proof",
+      tencent_captcha_enabled: false,
+      aliyun_captcha_enabled: false,
+    });
+    wrapper.unmount();
   });
 
   it("人机验证切换到腾讯天御并保存四项配置", async () => {

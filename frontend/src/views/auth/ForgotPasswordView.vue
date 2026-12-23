@@ -69,6 +69,7 @@
         <!-- Turnstile Widget -->
         <div v-if="captchaEnabled">
           <TurnstileWidget
+            turnstile-action="forgot_password"
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"
             :turnstile-site-key="turnstileSiteKey"
@@ -294,13 +295,11 @@ async function handleSubmit(): Promise<void> {
     return
   }
 
-  if (!(await acquireActionProof())) {
-    return
-  }
-
+  if (isLoading.value) return
   isLoading.value = true
 
   try {
+    if (!(await acquireActionProof())) return
     await forgotPassword({
       email: formData.email,
       turnstile_token:

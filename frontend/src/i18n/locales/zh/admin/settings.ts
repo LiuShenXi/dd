@@ -250,13 +250,15 @@ export default {
         saveFailed: '保存面板接口限流配置失败'
       },
       turnstile: {
+        activate: '验证并启用',
+        setupHint: '请先点击「验证并启用」，确认当前域名和密钥可用。此操作只保存人机验证设置。',
         title: 'Cloudflare Turnstile',
         description: '登录和注册的机器人防护',
         enableTurnstile: '启用 Turnstile',
         enableTurnstileHint: '需要 Cloudflare Turnstile 验证',
         siteKey: '站点密钥',
         secretKey: '私密密钥',
-        siteKeyHint: '从 Cloudflare Dashboard 获取',
+        siteKeyHint: '选择「托管」模式，并添加所有登录域名。仅在密码登录、注册、发验证码和找回密码时验证。前往 ',
         cloudflareDashboard: 'Cloudflare Dashboard',
         secretKeyHint: '服务端验证密钥（请保密）',
         secretKeyConfiguredHint: '密钥已配置，留空以保留当前值。'

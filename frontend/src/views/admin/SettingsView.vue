@@ -2095,7 +2095,8 @@
                       {{ t("admin.settings.turnstile.siteKey") }}
                     </label>
                     <input
-                      v-model="form.turnstile_site_key"
+                      v-model.trim="form.turnstile_site_key"
+                      data-testid="turnstile-site-key"
                       type="text"
                       class="input font-mono text-sm"
                       placeholder="0x4AAAAAAA..."
@@ -2103,7 +2104,8 @@
                     <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                       {{ t("admin.settings.turnstile.siteKeyHint") }}
                       <a
-                        href="https://dash.cloudflare.com/"
+                        href="https://dash.cloudflare.com/?to=/:account/turnstile"
+                        rel="noopener noreferrer"
                         target="_blank"
                         class="text-primary-600 hover:text-primary-500"
                         >{{
@@ -2119,7 +2121,9 @@
                       {{ t("admin.settings.turnstile.secretKey") }}
                     </label>
                     <input
-                      v-model="form.turnstile_secret_key"
+                      v-model.trim="form.turnstile_secret_key"
+                      data-testid="turnstile-secret-key"
+                      autocomplete="new-password"
                       type="password"
                       class="input font-mono text-sm"
                       placeholder="0x4AAAAAAA..."
@@ -2133,6 +2137,29 @@
                           : t("admin.settings.turnstile.secretKeyHint")
                       }}
                     </p>
+                  </div>
+                  <div v-if="needsTurnstileSetup" class="space-y-3">
+                    <p class="text-sm text-gray-600 dark:text-dark-300">
+                      {{ t("admin.settings.turnstile.setupHint") }}
+                    </p>
+                    <TurnstileWidget
+                      v-if="form.turnstile_site_key && (form.turnstile_secret_key || form.turnstile_secret_key_configured)"
+                      ref="setupWidget"
+                      :site-key="form.turnstile_site_key"
+                      action="configure"
+                      @verify="setupToken = $event"
+                      @expire="setupToken = ''"
+                      @error="setupToken = ''"
+                    />
+                    <button
+                      type="button"
+                      data-testid="activate-turnstile"
+                      class="btn btn-primary"
+                      :disabled="saving || !setupToken"
+                      @click="activateTurnstile"
+                    >
+                      {{ t("admin.settings.turnstile.activate") }}
+                    </button>
                   </div>
                 </div>
 
@@ -8993,6 +9020,7 @@ import PaymentProviderList from "@/components/payment/PaymentProviderList.vue";
 import PaymentProviderDialog from "@/components/payment/PaymentProviderDialog.vue";
 import GroupBadge from "@/components/common/GroupBadge.vue";
 import GroupOptionItem from "@/components/common/GroupOptionItem.vue";
+import TurnstileWidget from "@/components/TurnstileWidget.vue";
 import Toggle from "@/components/common/Toggle.vue";
 import ProxySelector from "@/components/common/ProxySelector.vue";
 import ImageUpload from "@/components/common/ImageUpload.vue";
@@ -10047,6 +10075,45 @@ type CaptchaProviderSelection = "turnstile" | "tencent" | "aliyun";
 
 const captchaProviderSelection = ref<CaptchaProviderSelection>("turnstile");
 
+const savedTurnstileSite = ref("");
+const setupToken = ref("");
+const setupWidget = ref<InstanceType<typeof TurnstileWidget> | null>(null);
+const needsTurnstileSetup = computed(() =>
+  form.turnstile_enabled && (!savedTurnstileSite.value ||
+    form.turnstile_site_key !== savedTurnstileSite.value || !!form.turnstile_secret_key),
+);
+watch([() => form.turnstile_enabled, () => form.turnstile_site_key], () => {
+  setupToken.value = "";
+});
+
+async function activateTurnstile() {
+  if (saving.value || !setupToken.value || !needsTurnstileSetup.value) return;
+  saving.value = true;
+  const payload = {
+    turnstile_enabled: true,
+    turnstile_site_key: form.turnstile_site_key,
+    turnstile_secret_key: form.turnstile_secret_key || undefined,
+    turnstile_setup_token: setupToken.value,
+    tencent_captcha_enabled: false,
+    aliyun_captcha_enabled: false,
+  };
+  setupToken.value = "";
+  try {
+    const updated = await settingsStepUp.run(() => adminAPI.settings.updateSettings(payload));
+    form.turnstile_secret_key = "";
+    form.turnstile_site_key = updated.turnstile_site_key;
+    form.turnstile_secret_key_configured = updated.turnstile_secret_key_configured;
+    savedTurnstileSite.value = updated.turnstile_site_key;
+    await appStore.fetchPublicSettings(true);
+    appStore.showSuccess(t("admin.settings.settingsSaved"));
+  } catch (error) {
+    appStore.showError(extractApiErrorMessage(error, t("admin.settings.failedToSave")));
+    setupWidget.value?.reset();
+  } finally {
+    saving.value = false;
+  }
+}
+
 function applyCaptchaSelection(provider: CaptchaProviderSelection | null): void {
   form.turnstile_enabled = provider === "turnstile";
   form.tencent_captcha_enabled = provider === "tencent";
@@ -11046,6 +11113,7 @@ async function loadSettings() {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
     syncCaptchaProviderSelection();
+    savedTurnstileSite.value = form.turnstile_enabled ? form.turnstile_site_key : "";
     if (!form.claude_oauth_system_prompt_blocks?.trim()) {
       form.claude_oauth_system_prompt_blocks =
         defaultClaudeOAuthSystemPromptBlocks;
@@ -11305,6 +11373,11 @@ const siteBillingModeHint = computed(() =>
 );
 
 async function saveSettings() {
+  if (saving.value) return;
+  if (needsTurnstileSetup.value) {
+    appStore.showError(t("admin.settings.turnstile.setupHint"));
+    return;
+  }
   saving.value = true;
   try {
     const normalizedTableDefaultPageSize = Math.floor(
@@ -11866,6 +11939,7 @@ async function saveSettings() {
     registrationEmailSuffixWhitelistDraft.value = "";
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
+    savedTurnstileSite.value = form.turnstile_enabled ? form.turnstile_site_key : "";
     form.turnstile_secret_key = "";
     form.aliyun_captcha_access_key_secret = "";
     form.linuxdo_connect_client_secret = "";

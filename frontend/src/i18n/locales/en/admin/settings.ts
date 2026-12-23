@@ -250,13 +250,15 @@ export default {
         saveFailed: 'Failed to save panel rate limit settings'
       },
       turnstile: {
+        activate: 'Verify and enable',
+        setupHint: 'Use Verify and enable to check this hostname and key pair. Only the CAPTCHA settings will be saved.',
         title: 'Cloudflare Turnstile',
         description: 'Bot protection for login and registration',
         enableTurnstile: 'Enable Turnstile',
         enableTurnstileHint: 'Require Cloudflare Turnstile verification',
         siteKey: 'Site Key',
         secretKey: 'Secret Key',
-        siteKeyHint: 'Get this from your Cloudflare Dashboard',
+        siteKeyHint: 'Choose Managed mode and add every sign-in hostname. Checks apply to password sign-in, registration, email code requests and password recovery. Open ',
         cloudflareDashboard: 'Cloudflare Dashboard',
         secretKeyHint: 'Server-side verification key (keep this secret)',
         secretKeyConfiguredHint: 'Secret key configured. Leave empty to keep the current value.'

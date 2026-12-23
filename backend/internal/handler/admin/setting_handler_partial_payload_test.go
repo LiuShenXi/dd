@@ -3,6 +3,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -202,4 +203,31 @@ func TestUpdateSettingsSubscriptionEnabledIsWritableAndKeptWhenOmitted(t *testin
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "false", repo.values[service.SettingKeySubscriptionEnabled],
 		"a payload without subscription_enabled must not flip the stored value back to true")
+}
+
+type setupTurnstileVerifier struct{ action string }
+
+func (v setupTurnstileVerifier) VerifyToken(_ context.Context, secret, token, _ string) (*service.TurnstileVerifyResponse, error) {
+	return &service.TurnstileVerifyResponse{Success: secret == "secret" && token == "setup-response", Hostname: "example.com", Action: v.action}, nil
+}
+
+func TestTurnstileSetupSavesOnlyAfterSuccessfulCheck(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{service.SettingKeySiteName: "Train", service.SettingKeyRegistrationEnabled: "true"})
+	body := map[string]any{"turnstile_enabled": true, "turnstile_site_key": " site ", "turnstile_secret_key": " secret ", "turnstile_setup_token": "setup-response", "tencent_captcha_enabled": false, "aliyun_captcha_enabled": false}
+	h.turnstileService = service.NewTurnstileService(nil, setupTurnstileVerifier{"login"})
+	rec := doUpdateSettings(t, h, body, nil)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Empty(t, repo.values[service.SettingKeyTurnstileSecretKey])
+	require.NotEqual(t, "true", repo.values[service.SettingKeyTurnstileEnabled])
+	h.turnstileService = service.NewTurnstileService(nil, setupTurnstileVerifier{"configure"})
+	rec = doUpdateSettings(t, h, body, nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, "true", repo.values[service.SettingKeyTurnstileEnabled])
+	require.Equal(t, "site", repo.values[service.SettingKeyTurnstileSiteKey])
+	require.Equal(t, "secret", repo.values[service.SettingKeyTurnstileSecretKey])
+	require.Empty(t, repo.values["turnstile_setup_token"])
+	require.NotContains(t, rec.Body.String(), "setup-response")
+	require.NotContains(t, rec.Body.String(), `"turnstile_secret_key":`)
+	require.Equal(t, "Train", repo.values[service.SettingKeySiteName])
+	require.Equal(t, "true", repo.values[service.SettingKeyRegistrationEnabled])
 }

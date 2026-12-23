@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -97,4 +98,57 @@ func TestAuthService_VerifyTurnstileForRegister_NoSkipWhenEmailVerifyDisabled(t 
 	require.NoError(t, err)
 	require.Equal(t, 1, verifier.called)
 	require.Equal(t, "turnstile-token", verifier.lastToken)
+}
+
+func TestTurnstileBindsProofToSiteAndAction(t *testing.T) {
+	for _, tc := range []struct {
+		name, host, action string
+		ok                 bool
+	}{
+		{"match", "EXAMPLE.org.", "register", true},
+		{"wrong host", "login.example.org", "register", false},
+		{"missing host", "", "register", false},
+		{"wrong action", "example.org", "login", false},
+		{"missing action", "example.org", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spy := &turnstileVerifierSpy{result: &TurnstileVerifyResponse{Success: true, Hostname: tc.host, Action: tc.action}}
+			auth := newAuthServiceForRegisterTurnstileTest(map[string]string{
+				SettingKeyTurnstileEnabled: "true", SettingKeyTurnstileSecretKey: "secret",
+			}, spy)
+			proof := CaptchaProof{TurnstileToken: "token", TurnstileAction: "register", TurnstileHostname: "example.org"}
+			err := auth.VerifyCaptchaForRegister(context.Background(), proof, "", "")
+			require.Equal(t, 1, spy.called)
+			if tc.ok {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrTurnstileVerificationFailed)
+			}
+		})
+	}
+}
+
+func TestTurnstileRejectsInvalidLengthBeforeSiteverify(t *testing.T) {
+	spy := &turnstileVerifierSpy{}
+	verifier := NewTurnstileService(nil, spy)
+	for _, token := range []string{"", "  ", strings.Repeat("a", 2049)} {
+		require.ErrorIs(t, verifier.VerifyTokenWithSecret(context.Background(), "secret", token, ""), ErrTurnstileVerificationFailed)
+	}
+	require.Zero(t, spy.called)
+	require.NoError(t, verifier.VerifyTokenWithSecret(context.Background(), "secret", strings.Repeat("a", 2048), ""))
+	require.Equal(t, 1, spy.called)
+}
+
+func TestTurnstileKeyValidationRejectsProviderErrors(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		err  error
+	}{
+		{"invalid-input-secret", ErrTurnstileInvalidSecretKey},
+		{"internal-error", ErrServiceUnavailable},
+		{"invalid-input-response", nil},
+	} {
+		spy := &turnstileVerifierSpy{result: &TurnstileVerifyResponse{ErrorCodes: []string{tc.code}}}
+		require.ErrorIs(t, NewTurnstileService(nil, spy).ValidateSecretKey(context.Background(), "secret"), tc.err)
+	}
 }

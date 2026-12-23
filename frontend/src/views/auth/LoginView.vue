@@ -81,6 +81,7 @@
         <!-- Turnstile Widget -->
         <div v-if="captchaEnabled">
           <TurnstileWidget
+            turnstile-action="login"
             ref="turnstileRef"
             :turnstile-enabled="turnstileEnabled"
             :turnstile-site-key="turnstileSiteKey"
@@ -569,13 +570,11 @@ async function handleLogin(): Promise<void> {
     return
   }
 
-  if (!(await acquireActionProof())) {
-    return
-  }
-
+  if (isLoading.value) return
   isLoading.value = true
 
   try {
+    if (!(await acquireActionProof())) return
     // Call auth store login（阿里云 captchaVerifyParam 复用 turnstile_token 字段）
     const response = await authStore.login({
       email: formData.email,
