@@ -9,6 +9,33 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
+type homeModelChannelReader interface {
+	ListHomeModelChannels(context.Context) ([]Channel, error)
+}
+
+// The picker needs channel model names and restrictions, not prices. Keep
+// this partial snapshot local to the request and out of the billing cache.
+func (s *GatewayService) homeModelChannels(ctx context.Context, groups map[int64]*Group) (*ChannelService, error) {
+	if s.channelService == nil || len(groups) == 0 {
+		return nil, nil
+	}
+	reader, ok := s.channelService.repo.(homeModelChannelReader)
+	if !ok {
+		return s.channelService, nil
+	}
+	channels, err := reader.ListHomeModelChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	platforms := make(map[int64]string, len(groups))
+	for id, group := range groups {
+		platforms[id] = group.Platform
+	}
+	listing := &ChannelService{}
+	listing.cache.Store(populateChannelCache(channels, platforms))
+	return listing, nil
+}
+
 // ListHomeEstimateModels lists configured public request IDs for the admin
 // picker. Temporary rate limits and a lack of recent usage don't hide a model.
 // This reads local configuration only, never an upstream discovery endpoint.
@@ -52,6 +79,10 @@ func (s *GatewayService) ListHomeEstimateModels(ctx context.Context) ([]string, 
 			groups[group.ID] = group
 		}
 	}
+	channels, err := s.homeModelChannels(ctx, groups)
+	if err != nil {
+		return nil, err
+	}
 	for id, group := range groups {
 		ids := byGroup[id]
 		if group.Platform == PlatformComposite {
@@ -61,8 +92,9 @@ func (s *GatewayService) ListHomeEstimateModels(ctx context.Context) ([]string, 
 			}
 			ids = append(ids, aliases...)
 		}
-		if s.channelService != nil {
-			channel, err := s.channelService.GetChannelForGroupStrict(ctx, id)
+		var filter ChannelModelFilter
+		if channels != nil {
+			channel, err := channels.GetChannelForGroupStrict(ctx, id)
 			if err != nil {
 				return nil, err
 			}
@@ -71,9 +103,10 @@ func (s *GatewayService) ListHomeEstimateModels(ctx context.Context) ([]string, 
 					ids = append(ids, model.Name)
 				}
 			}
+			filter = s.listingChannelFilter(ctx, channels.lookupListingChannel(ctx, id), id, "")
 		}
 		visible := group.ModelAllowlist.FilterForListing(ids)
-		models = append(models, s.ChannelModelFilter(ctx, &id).FilterIDs(visible)...)
+		models = append(models, filter.FilterIDs(visible)...)
 	}
 	// Source patterns can match concrete allowlist entries but are never options.
 	models = slices.DeleteFunc(models, func(id string) bool { return strings.Contains(id, "*") })

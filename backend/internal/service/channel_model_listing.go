@@ -38,15 +38,18 @@ func (s *GatewayService) channelModelFilterForEndpoint(ctx context.Context, grou
 	if s == nil || groupID == nil || s.channelService == nil {
 		return nil
 	}
-	lk := s.channelService.lookupListingChannel(ctx, *groupID)
+	return s.listingChannelFilter(ctx, s.channelService.lookupListingChannel(ctx, *groupID), *groupID, endpoint)
+}
+
+func (s *GatewayService) listingChannelFilter(ctx context.Context, lk *channelLookup, groupID int64, endpoint string) ChannelModelFilter {
 	if lk == nil {
 		return nil
 	}
 	if lk.platform == PlatformComposite {
-		return s.compositeChannelModelFilter(ctx, lk, *groupID, endpoint)
+		return s.compositeChannelModelFilter(ctx, lk, groupID, endpoint)
 	}
 	return func(id string) bool {
-		return allowsChannelListingModel(lk, *groupID, lk.platform, id)
+		return allowsChannelListingModel(lk, groupID, lk.platform, id)
 	}
 }
 

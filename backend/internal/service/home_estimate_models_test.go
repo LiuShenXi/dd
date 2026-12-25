@@ -109,3 +109,30 @@ func TestListHomeEstimateModelsReadFailure(t *testing.T) {
 	require.ErrorIs(t, err, failure)
 	require.Nil(t, models)
 }
+
+type homeEstimateChannelRepo struct {
+	ChannelRepository
+}
+
+func (homeEstimateChannelRepo) ListHomeModelChannels(context.Context) ([]Channel, error) {
+	return []Channel{{
+		ID: 1, Status: StatusActive, GroupIDs: []int64{7}, RestrictModels: true,
+		ModelMapping: map[string]map[string]string{PlatformOpenAI: {"alias": "listed"}},
+		ModelPricing: []ChannelModelPricing{{Platform: PlatformOpenAI, Models: []string{"listed"}}},
+	}}, nil
+}
+
+func TestListHomeEstimateModelsIndependentOfBillingCache(t *testing.T) {
+	group := &Group{ID: 7, Status: StatusActive, Platform: PlatformOpenAI}
+	channels := &ChannelService{repo: homeEstimateChannelRepo{}}
+	channels.storeErrorCache()
+	original := channels.cache.Load()
+	gateway := &GatewayService{channelService: channels, accountRepo: &homeEstimateAccountRepo{t: t, accounts: []Account{
+		{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Groups: []*Group{group},
+			Credentials: map[string]any{"model_mapping": map[string]any{"listed": "private", "restricted": "other"}}},
+	}}}
+	models, err := gateway.ListHomeEstimateModels(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, []string{"alias", "listed"}, models)
+	require.Same(t, original, channels.cache.Load())
+}
