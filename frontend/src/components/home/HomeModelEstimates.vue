@@ -32,7 +32,7 @@
     </div>
     <ol v-else class="divide-y divide-accent-100 dark:divide-dark-700">
       <li
-        v-for="(row, index) in data.models" :key="row.model"
+        v-for="(row, index) in data.models" :key="index"
         class="grid min-h-12 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 py-3 sm:grid-cols-[minmax(0,1.4fr)_1fr_5rem] sm:py-2.5"
       >
         <div class="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -55,7 +55,7 @@
     </ol>
     <p v-if="data?.models.length" class="mt-2 flex items-start gap-1.5 border-t border-accent-100 pt-3 text-xs leading-5 text-accent-500 dark:border-dark-700 dark:text-dark-400">
       <Icon name="infoCircle" size="sm" class="mt-0.5 shrink-0" aria-hidden="true" />
-      {{ t('home.estimates.note') }}
+      {{ t(data.manual ? 'home.estimates.manualNote' : 'home.estimates.note') }}
     </p>
   </section>
 </template>

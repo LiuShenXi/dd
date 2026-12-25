@@ -70,10 +70,15 @@ func NewUsageHandler(
 	}
 }
 
-// GetHomeModelEstimates returns only the budget and ranked token estimates.
+// GetHomeModelEstimates publishes only the selected display, never the saved
+// alternatives or the historical estimates used by the editor.
 // GET /api/v1/home/model-estimates
 func (h *UsageHandler) GetHomeModelEstimates(c *gin.Context) {
-	estimates, err := h.usageService.GetHomeModelEstimates(c.Request.Context())
+	ctx := c.Request.Context()
+	estimates, err := h.settingService.HomeModelEstimateOverride(ctx)
+	if err == nil && estimates == nil {
+		estimates, err = h.usageService.GetHomeModelEstimates(ctx)
+	}
 	if err != nil {
 		response.Error(c, http.StatusServiceUnavailable, "Model estimates unavailable")
 		return

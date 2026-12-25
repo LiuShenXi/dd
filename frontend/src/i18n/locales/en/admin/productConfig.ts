@@ -1,5 +1,21 @@
 export default {
   productConfig: {
+    estimates: {
+      title: 'Homepage · How many tokens can you get for $500?',
+      auto: 'Calculate automatically',
+      autoHint: 'Show the five most requested models over the past 7 days. Turn off to choose models, order and estimates.',
+      manualHint: 'Search or enter a model. Choose a 7-day estimate ending on the date shown, or enter a value such as 440M. Saved order and values stay fixed.',
+      model: 'Model',
+      tokens: 'Token estimate',
+      preview: 'Homepage preview',
+      modelPlaceholder: 'Search or enter a model',
+      tokenPlaceholder: 'e.g. 440M or 440000000',
+      invalid: 'Complete all five rows. Enter a positive whole number of tokens, or use units such as 440M or 1.2B.',
+      failed: 'Couldn’t load homepage token settings.',
+      optionsFailed: 'Some options could not load. You can still enter values manually.',
+      save: 'Save estimates',
+      saveFailed: 'Couldn’t save estimates. Please try again.'
+    },
     title: 'Product Config',
     description: 'Configure price, quota, default concurrency and homepage display for GPT Carpool, Gemini Carpool, Dual Carpool and Claude Weekly',
     realConfigNotice: 'Saved plans appear on the homepage and in Carpool Management. Changes to the default concurrency apply to active members of the same tier who still use the previous default. Existing prices, quotas and boost terms stay unchanged.',

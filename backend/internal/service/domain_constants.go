@@ -312,6 +312,7 @@ const (
 
 	// 首页车次卡片配置（JSON：HomeProductsSettings）
 	SettingKeyHomeProductsSettings = "home_products_settings"
+	SettingKeyHomeModelEstimates   = "home_model_estimates"
 
 	// 操作审计日志设置
 	SettingKeyAuditLogRetentionDays = "audit_log_retention_days" // 审计日志保留天数（<=0 永久保留），默认 180

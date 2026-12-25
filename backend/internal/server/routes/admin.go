@@ -692,6 +692,10 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 首页车次卡片配置
 		adminSettings.GET("/home-products", h.Admin.Setting.GetHomeProductsSettings)
 		adminSettings.PUT("/home-products", h.Admin.Setting.UpdateHomeProductsSettings)
+		adminSettings.GET("/home-model-estimates", h.Admin.Setting.GetHomeModelEstimateSettings)
+		adminSettings.PUT("/home-model-estimates", h.Admin.Setting.UpdateHomeModelEstimateSettings)
+		adminSettings.GET("/home-model-estimates/models", h.Gateway.ListHomeEstimateModels)
+		adminSettings.GET("/home-model-estimates/history", h.Admin.Usage.GetHomeModelEstimateHistory)
 		// 流超时处理配置
 		adminSettings.GET("/stream-timeout", h.Admin.Setting.GetStreamTimeoutSettings)
 		adminSettings.PUT("/stream-timeout", h.Admin.Setting.UpdateStreamTimeoutSettings)

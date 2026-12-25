@@ -42,18 +42,40 @@ type HomeModelEstimate struct {
 type HomeModelEstimates struct {
 	BudgetUSD int                 `json:"budget_usd"`
 	Models    []HomeModelEstimate `json:"models"`
+	Manual    bool                `json:"manual,omitempty"`
+}
+
+// HomeModelEstimateHistory is for administrators only. Each estimate is indexed
+// by its seven-day window's end date, newest first. Missing windows are nil.
+type HomeModelEstimateHistory struct {
+	Dates     []string            `json:"dates"`
+	Estimates map[string][]*int64 `json:"estimates"`
+	Automatic []HomeModelEstimate `json:"automatic"`
+}
+
+func (h *HomeModelEstimateHistory) publicEstimates() *HomeModelEstimates {
+	return &HomeModelEstimates{BudgetUSD: homeBudgetUSD, Models: h.Automatic}
 }
 
 type homeEstimatesCache struct {
 	mu      sync.Mutex
 	expires time.Time
-	result  *HomeModelEstimates
+	result  *HomeModelEstimateHistory
 	err     error
 }
 
 // GetHomeModelEstimates shares a single site-wide result. Anonymous callers cannot
 // change the date, time zone, budget or filters to query other usage data.
 func (s *UsageService) GetHomeModelEstimates(ctx context.Context) (*HomeModelEstimates, error) {
+	history, err := s.GetHomeModelEstimateHistory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return history.publicEstimates(), nil
+}
+
+// GetHomeModelEstimateHistory shares a read-only snapshot with the public card.
+func (s *UsageService) GetHomeModelEstimateHistory(ctx context.Context) (*HomeModelEstimateHistory, error) {
 	repo, ok := s.usageRepo.(homeModelUsageReader)
 	if !ok {
 		return nil, errors.New("home model usage unavailable")
@@ -75,9 +97,9 @@ func (s *UsageService) GetHomeModelEstimates(ctx context.Context) (*HomeModelEst
 		cache.result, cache.err, cache.expires = nil, err, timezone.Now().Add(15*time.Second)
 		return nil, err
 	}
-	result := buildHomeModelEstimates(today, rows)
+	result := buildHomeModelEstimateHistory(today, rows)
 	expires := now.Add(10 * time.Minute)
-	if len(result.Models) == 0 {
+	if len(result.Automatic) == 0 {
 		expires = now.Add(time.Minute)
 	}
 	if midnight := today.AddDate(0, 0, 1); expires.After(midnight) {
@@ -87,56 +109,70 @@ func (s *UsageService) GetHomeModelEstimates(ctx context.Context) (*HomeModelEst
 	return result, nil
 }
 
-func buildHomeModelEstimates(today time.Time, rows []HomeModelDailyUsage) *HomeModelEstimates {
+func buildHomeModelEstimateHistory(today time.Time, rows []HomeModelDailyUsage) *HomeModelEstimateHistory {
+	result := &HomeModelEstimateHistory{Dates: make([]string, homeWindowDays)}
 	dayIndex := make(map[string]int, homeHistoryDays)
 	for i := range homeHistoryDays {
-		dayIndex[today.AddDate(0, 0, -i).Format(time.DateOnly)] = i
+		date := today.AddDate(0, 0, -i).Format(time.DateOnly)
+		dayIndex[date] = i
+		if i < homeWindowDays {
+			result.Dates[i] = date
+		}
 	}
 
 	// Rank by the same seven calendar days as the dashboard. Earlier days
 	// contribute only to the historical estimates.
-	requests := make(map[string]int64)
+	type modelUsage struct {
+		requests int64
+		days     [homeHistoryDays]HomeModelDailyUsage
+		highest  *int64
+	}
+	usage := make(map[string]*modelUsage)
 	for _, row := range rows {
-		if i, ok := dayIndex[row.Date]; ok && i < homeWindowDays && row.Requests > 0 {
-			requests[row.Model] += row.Requests
+		i, ok := dayIndex[row.Date]
+		if !ok {
+			continue
+		}
+		if usage[row.Model] == nil {
+			usage[row.Model] = &modelUsage{}
+		}
+		usage[row.Model].days[i] = row
+		if i < homeWindowDays && row.Requests > 0 {
+			usage[row.Model].requests += row.Requests
 		}
 	}
-	ranked := make([]string, 0, len(requests))
-	for model := range requests {
-		ranked = append(ranked, model)
+
+	result.Estimates = make(map[string][]*int64, len(usage))
+	ranked := make([]string, 0, len(usage))
+	for model, u := range usage {
+		result.Estimates[model], u.highest = estimateHomeTokens(&u.days)
+		if u.requests > 0 {
+			ranked = append(ranked, model)
+		}
 	}
 	sort.Slice(ranked, func(i, j int) bool {
-		if requests[ranked[i]] == requests[ranked[j]] {
+		if usage[ranked[i]].requests == usage[ranked[j]].requests {
 			return ranked[i] < ranked[j]
 		}
-		return requests[ranked[i]] > requests[ranked[j]]
+		return usage[ranked[i]].requests > usage[ranked[j]].requests
 	})
 	ranked = ranked[:min(len(ranked), homeModelLimit)]
 
-	// Keep each selected model's history even on days it did not make the top five.
-	history := make(map[string]*[homeHistoryDays]HomeModelDailyUsage, len(ranked))
+	result.Automatic = make([]HomeModelEstimate, 0, len(ranked))
 	for _, model := range ranked {
-		history[model] = new([homeHistoryDays]HomeModelDailyUsage)
-	}
-	for _, row := range rows {
-		if i, ok := dayIndex[row.Date]; ok && history[row.Model] != nil {
-			history[row.Model][i] = row
-		}
-	}
-
-	result := &HomeModelEstimates{BudgetUSD: homeBudgetUSD, Models: make([]HomeModelEstimate, 0, len(ranked))}
-	for _, model := range ranked {
-		result.Models = append(result.Models, HomeModelEstimate{
+		result.Automatic = append(result.Automatic, HomeModelEstimate{
 			Model:           model,
-			EstimatedTokens: estimateHomeTokens(history[model]),
+			EstimatedTokens: usage[model].highest,
 		})
 	}
 	return result
 }
 
-// Use the highest of seven unrounded rolling ratios and add a small display
-// buffer. Missing windows do not produce a made-up estimate.
-func estimateHomeTokens(days *[homeHistoryDays]HomeModelDailyUsage) *int64 {
+// Show every available window to admins. Automatic mode still requires all
+// seven windows and selects the highest ratio before rounding.
+func estimateHomeTokens(days *[homeHistoryDays]HomeModelDailyUsage) ([]*int64, *int64) {
+	windows := make([]*int64, homeWindowDays)
+	complete := true
 	var highest float64
 	for offset := range homeWindowDays {
 		var tokens, cost float64
@@ -145,17 +181,26 @@ func estimateHomeTokens(days *[homeHistoryDays]HomeModelDailyUsage) *int64 {
 			cost += day.ActualCost
 		}
 		if tokens <= 0 || cost <= 0 {
-			return nil
+			complete = false
+			continue
 		}
 		estimate := homeBudgetUSD * tokens / cost
+		windows[offset] = bufferedHomeTokens(estimate)
 		if estimate > highest {
 			highest = estimate
 		}
 	}
-	if highest < 1 || highest >= math.MaxInt64/homeEstimateMultiplier || math.IsNaN(highest) {
+	if !complete {
+		return windows, nil
+	}
+	return windows, bufferedHomeTokens(highest)
+}
+
+func bufferedHomeTokens(estimate float64) *int64 {
+	if estimate < 1 || estimate >= math.MaxInt64/homeEstimateMultiplier || math.IsNaN(estimate) {
 		return nil
 	}
-	value := int64(math.Round(highest * homeEstimateMultiplier))
+	value := int64(math.Round(estimate * homeEstimateMultiplier))
 	if value < 1 {
 		return nil
 	}

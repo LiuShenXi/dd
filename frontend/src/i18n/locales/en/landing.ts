@@ -21,6 +21,7 @@ export default {
     estimates: {
       title: 'How many tokens can you get for {budget}?',
       note: 'Estimates use data from the past 7 days and include cached tokens. Actual usage may vary.',
+      manualNote: 'These figures are estimates. Actual token counts depend on how you use each model.',
       insufficient: 'Limited data',
       empty: 'No estimates available yet',
       failed: 'Couldn’t load estimates'

@@ -86,7 +86,41 @@ export interface HomeProductsSettings extends HomePageDisplay {
 
 export interface HomeModelEstimates {
   budget_usd: number
+  manual?: boolean
   models: Array<{ model: string; estimated_tokens: number | null }>
+}
+
+export interface HomeEstimateSettings {
+  automatic: boolean
+  models: Array<{ model: string; estimated_tokens: number }>
+}
+
+export interface HomeEstimateHistory {
+  dates: string[]
+  estimates: Record<string, Array<number | null>>
+  automatic: HomeModelEstimates['models']
+}
+
+const estimateSettingsPath = '/admin/settings/home-model-estimates'
+
+export async function getHomeEstimateSettings(): Promise<HomeEstimateSettings> {
+  const { data } = await apiClient.get<HomeEstimateSettings>(estimateSettingsPath)
+  return data
+}
+
+export async function updateHomeEstimateSettings(settings: HomeEstimateSettings): Promise<HomeEstimateSettings> {
+  const { data } = await apiClient.put<HomeEstimateSettings>(estimateSettingsPath, settings)
+  return data
+}
+
+export async function getHomeEstimateModels(): Promise<string[]> {
+  const { data } = await apiClient.get<string[]>(estimateSettingsPath + '/models')
+  return data
+}
+
+export async function getHomeEstimateHistory(): Promise<HomeEstimateHistory> {
+  const { data } = await apiClient.get<HomeEstimateHistory>(estimateSettingsPath + '/history')
+  return data
 }
 
 export async function getHomeModelEstimates(): Promise<HomeModelEstimates> {

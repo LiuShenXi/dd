@@ -10,7 +10,11 @@ const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion:
 const dualCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
-const homeProducts = vi.hoisted(() => ({ getHomeProductsSettings: vi.fn(), updateHomeProductsSettings: vi.fn() }))
+const homeProducts = vi.hoisted(() => ({
+  getHomeProductsSettings: vi.fn(), updateHomeProductsSettings: vi.fn(),
+  getHomeEstimateSettings: vi.fn(), getHomeEstimateHistory: vi.fn(),
+  getHomeEstimateModels: vi.fn(), updateHomeEstimateSettings: vi.fn()
+}))
 const toast = vi.hoisted(() => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
 vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, dualCarpool, groups } }))
@@ -59,6 +63,14 @@ function button(wrapper: VueWrapper, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  homeProducts.getHomeEstimateSettings.mockResolvedValue({ automatic: true, models: [] })
+  homeProducts.getHomeEstimateModels.mockResolvedValue(['model-a', 'model-b', 'unranked'])
+  homeProducts.getHomeEstimateHistory.mockResolvedValue({
+    dates: Array.from({ length: 7 }, (_, i) => '2026-12-' + (25 - i)),
+    estimates: { unranked: [null, 412345678, 400000000, 300000000, 400000000, null, null] },
+    automatic: ['model-a', 'model-b', 'c', 'd', 'e'].map(model => ({ model, estimated_tokens: 1000 }))
+  })
+  homeProducts.updateHomeEstimateSettings.mockImplementation(async settings => settings)
   homeProducts.getHomeProductsSettings.mockResolvedValue({
     gpt_carpool: { enabled: true, status: 'available', rules: [] },
     gemini_carpool: { enabled: true, status: 'pilot', rules: [] },
@@ -74,6 +86,82 @@ beforeEach(() => {
 })
 
 describe('ProductConfigView', () => {
+  it('seeds five rows from automatic results and saves precise history choices and free text independently', async () => {
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const toggle = view.get('#pc-auto-estimates')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(homeProducts.getHomeEstimateHistory).not.toHaveBeenCalled()
+    await toggle.trigger('click')
+    await flushPromises()
+    const fields = view.findAll<HTMLInputElement>('input[role=combobox]')
+    expect(fields).toHaveLength(10)
+    expect(fields[0].element.value).toBe('model-a')
+    await fields[0].setValue('Unrank')
+    await view.get('#pc-estimate-model-0-list [role=option]').trigger('click')
+    expect(fields[1].element.value).toBe('')
+    await fields[1].trigger('focus')
+    const choices = view.findAll('#pc-estimate-tokens-0-list [role=option]')
+    expect(choices).toHaveLength(7)
+    expect(choices[0].attributes('aria-disabled')).toBe('true')
+    expect(choices[1].text()).toContain('2026-12-24')
+    await choices[1].trigger('click')
+    await fields[2].setValue(' custom-model ')
+    await fields[3].setValue('4.4亿')
+    await fields[5].setValue('5.001万')
+    await fields[7].setValue('1.234B')
+    await fields[9].setValue('109,000')
+    // Returning to manual refreshes the rolling dates without replacing edits.
+    await toggle.trigger('click')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(homeProducts.getHomeEstimateHistory).toHaveBeenCalledTimes(2)
+    expect(homeProducts.getHomeEstimateModels).toHaveBeenCalledTimes(2)
+    await view.get('[data-testid="pc-estimate-save"]').trigger('click')
+    await flushPromises()
+    expect(homeProducts.updateHomeEstimateSettings).toHaveBeenCalledWith({
+      automatic: false,
+      models: [
+        { model: 'unranked', estimated_tokens: 412345678 },
+        { model: 'custom-model', estimated_tokens: 440000000 },
+        { model: 'c', estimated_tokens: 50010 },
+        { model: 'd', estimated_tokens: 1234000000 },
+        { model: 'e', estimated_tokens: 109000 }
+      ]
+    })
+    expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
+    expect(carpool.createPlanVersion).not.toHaveBeenCalled()
+  })
+
+  it('restores saved rows even without suggestions, rejects incomplete edits and can return to automatic', async () => {
+    const models = ['a', 'b', 'c', 'd', 'custom'].map(model => ({ model, estimated_tokens: 567 }))
+    homeProducts.getHomeEstimateSettings.mockResolvedValueOnce({ automatic: false, models })
+    homeProducts.getHomeEstimateHistory.mockRejectedValueOnce(new Error('offline'))
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    expect(view.text()).toContain('admin.productConfig.estimates.optionsFailed')
+    const input = view.get<HTMLInputElement>('#pc-estimate-tokens-4')
+    const save = view.get('[data-testid="pc-estimate-save"]')
+    expect(input.element.value).toBe('567')
+    for (const invalid of ['', '0', '-10', '1.23456万', '5.7', '9007199254740992']) {
+      await input.setValue(invalid)
+      await save.trigger('click')
+      expect(input.attributes('aria-invalid')).toBe('true')
+    }
+    expect(homeProducts.updateHomeEstimateSettings).not.toHaveBeenCalled()
+    await input.setValue('1234')
+    homeProducts.updateHomeEstimateSettings.mockRejectedValueOnce(new Error('offline'))
+    await save.trigger('click')
+    await flushPromises()
+    expect(toast.showError).toHaveBeenCalledWith('admin.productConfig.estimates.saveFailed')
+    expect(input.element.value).toBe('1234')
+    await view.get('#pc-auto-estimates').trigger('click')
+    await save.trigger('click')
+    await flushPromises()
+    expect(homeProducts.updateHomeEstimateSettings).toHaveBeenLastCalledWith({ automatic: true, models: [] })
+    expect(view.find('#pc-estimate-tokens-4').exists()).toBe(false)
+  })
+
   it('saves a GPT tier as a new real carpool plan version with default_concurrency after confirmation', async () => {
     carpool.createPlanVersion.mockResolvedValue({
       ...fourSeat,

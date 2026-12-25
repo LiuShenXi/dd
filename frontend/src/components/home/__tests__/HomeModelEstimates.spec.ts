@@ -45,6 +45,26 @@ describe('HomeModelEstimates', () => {
     card.unmount()
   })
 
+  it('shows saved figures in order without describing them as recent usage', async () => {
+    i18n.global.locale.value = 'zh'
+    vi.mocked(getHomeModelEstimates).mockResolvedValueOnce({
+      budget_usd: 500, manual: true,
+      models: [
+        { model: 'my-model', estimated_tokens: 440_000_000 },
+        { model: 'my-second-model', estimated_tokens: 880_000_000 }
+      ]
+    })
+    const card = mountCard()
+    await flushPromises()
+    expect(card.get('li').text()).toContain('my-model')
+    expect(card.get('li').text()).toContain('4.4亿')
+    expect(card.get('li div[style*="width"]').attributes('style')).toContain('50%')
+    expect(card.text()).toContain('参考估算')
+    expect(card.text()).not.toContain('过去 7 天')
+    expect(card.find('button, select, input').exists()).toBe(false)
+    card.unmount()
+  })
+
   it('recovers from a failed request and never shows a made-up estimate for an empty day', async () => {
     i18n.global.locale.value = 'zh'
     vi.mocked(getHomeModelEstimates)
