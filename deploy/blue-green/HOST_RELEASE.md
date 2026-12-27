@@ -7,6 +7,10 @@ verify the immutable candidate and fresh backups separately. The old `deploy.sh`
 is disabled before any side effects: its deadline could previously stop a live
 process. Historical router-Compose instructions are not this host topology.
 
+For SeaTrain, prepare the candidate with the [fixed runtime recipe](HOST_SPACE.md)
+and check the disk budget before staging. The same guide covers the two host
+timers, backup exclusions and rollback of the maintenance policy.
+
 ## Private configuration and prerequisites
 
 Run on the Linux Nginx host with Docker, Python 3 and `/proc` access. Install

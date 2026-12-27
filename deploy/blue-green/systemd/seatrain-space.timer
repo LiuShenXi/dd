@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily SeaTrain disk maintenance
+
+[Timer]
+OnCalendar=*-*-* 03:23:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

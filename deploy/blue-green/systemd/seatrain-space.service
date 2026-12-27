@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify release archives and reclaim redundant executables and aged logs
+After=docker.service
+ConditionPathExists=/opt/sub2api2/blue-green/private/state.json
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=15
+IOSchedulingClass=idle
+TimeoutStartSec=15min
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_space.py releases --apply
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_space.py logs --apply
+ExecStart=/usr/bin/journalctl --vacuum-size=384M --quiet

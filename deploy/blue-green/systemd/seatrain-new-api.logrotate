@@ -1,0 +1,11 @@
+/opt/new-api/logs/oneapi-*.log /opt/new-api/logs/blue/oneapi-*.log /opt/new-api/logs/green/oneapi-*.log {
+    size 128M
+    rotate 3
+    maxage 14
+    missingok
+    notifempty
+    compress
+    copytruncate
+    nodateext
+    su root root
+}

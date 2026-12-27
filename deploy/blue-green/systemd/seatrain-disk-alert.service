@@ -1,0 +1,9 @@
+[Unit]
+Description=Publish disk thresholds to SeaTrain Ops
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=30s
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/disk_alert.py --apply

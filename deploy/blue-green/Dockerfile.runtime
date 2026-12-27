@@ -1,13 +1,33 @@
-# Verified production R0 supplies OS libraries and entrypoint; the builder checks
-# every inherited RootFS layer and records both executable hashes.
-ARG RUNTIME_BASE=sub2api:2.8.13-monas-bps.13
-FROM ${RUNTIME_BASE}
+# runtime_image.py verifies this local source before and after each build.
+# Only the Alpine userspace and entrypoint are allowed into the clean runtime.
+FROM sub2api:2.8.13-monas-bps.13 AS r0
+FROM scratch AS runtime
+COPY --from=r0 /bin /bin
+COPY --from=r0 /etc /etc
+COPY --from=r0 /lib /lib
+COPY --from=r0 /sbin /sbin
+COPY --from=r0 /usr /usr
+COPY --from=r0 /var /var
+COPY --from=r0 /app/docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN mkdir -p /tmp /run /root /home/sub2api /app/data && \
+    chmod 1777 /tmp && chmod 0700 /root && \
+    chown 1000:1000 /home/sub2api /app/data
+
+# Reuse one OS layer across releases, without any ancestral application layers.
+FROM scratch
+COPY --from=runtime / /
+WORKDIR /app
+ARG VERSION
 ARG REVISION
 ARG SOURCE_SHA256
+ARG BINARY_SHA256
 ARG BUILD_DATE
-LABEL org.opencontainers.image.title="Monas Claude weekly quota" \
+LABEL org.opencontainers.image.title="SeaTrain Sub2API" \
+      org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${REVISION}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
+      sub2api.binary.sha256="${BINARY_SHA256}" \
+      com.monas.binary-sha256="${BINARY_SHA256}" \
       com.monas.source-sha256="${SOURCE_SHA256}" \
       com.monas.deployment="host-nginx-blue-green" \
       com.monas.runtime-r0-oci-index="sha256:fb5ecafe42c3346916e901879ba5b3064c16c91ab3e0d76e748e643e377e8677"
@@ -24,3 +44,8 @@ ENV SUBSCRIPTION_QUOTA_ISSUE_ENABLED=false \
 COPY --chown=1000:1000 --chmod=0755 sub2api /app/sub2api
 COPY --chown=1000:1000 --chmod=0755 carpool-release /app/carpool-release
 COPY --chown=1000:1000 resources /app/resources
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
+    CMD wget -q -T 5 -O /dev/null http://localhost:${SERVER_PORT:-8080}/health || exit 1
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["/app/sub2api"]
