@@ -737,6 +737,56 @@ describe("admin SettingsView payment visible method controls", () => {
     adminSettingsFetch.mockResolvedValue(undefined);
   });
 
+  it("offers Resend setup and testing before enabling verification, without saving on click", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, smtp_use_tls: false });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get("#settings-tab-email").trigger("click");
+    await wrapper.get('[data-testid="smtp-resend-preset"]').trigger("click");
+    expect(updateSettings).not.toHaveBeenCalled();
+    expect(wrapper.text()).toContain("admin.settings.smtp.resendHint");
+    expect(wrapper.text()).toContain("admin.settings.smtp.testConnection");
+    expect(wrapper.text()).toContain("admin.settings.testEmail.sendTestEmail");
+    expect(wrapper.text()).toContain("admin.settings.emailTabDisabledTitle");
+
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      email_verify_enabled: false,
+      smtp_host: "smtp.resend.com",
+      smtp_port: 465,
+      smtp_username: "resend",
+      smtp_use_tls: true,
+      smtp_password: undefined,
+      smtp_from_email: "",
+    }));
+    wrapper.unmount();
+  });
+
+  it.each([
+    { smtp_password_configured: true },
+    { smtp_host: "smtp.example.org" },
+    { smtp_username: "existing" },
+  ])("does not switch existing SMTP settings with a preset (%o)", async (existing) => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, ...existing });
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get("#settings-tab-email").trigger("click");
+    await wrapper.get('[placeholder="admin.settings.smtp.hostPlaceholder"]').setValue("");
+    await wrapper.get('[placeholder="admin.settings.smtp.usernamePlaceholder"]').setValue("");
+    expect(wrapper.find('[data-testid="smtp-resend-preset"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("keeps the preset away from a newly entered SMTP password", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get("#settings-tab-email").trigger("click");
+    await wrapper.get('[placeholder="admin.settings.smtp.passwordPlaceholder"]').setValue("example");
+    expect(wrapper.find('[data-testid="smtp-resend-preset"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("loads and saves the open button visibility for each custom menu", async () => {
     const menuItems = [
       { id: "docs", label: "Docs", url: "https://example.com/docs", icon_svg: "", visibility: "user", sort_order: 0 },

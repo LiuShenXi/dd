@@ -30,7 +30,7 @@ func TestUserSubscriptionGetByIDForUpdateLocksRow(t *testing.T) {
 
 	mock.ExpectQuery("locked subscription").WillReturnRows(
 		sqlmock.NewRows(usersubscription.Columns).AddRow(
-			int64(7), now, now, nil, int64(11), int64(13), int64(0), now, now.AddDate(0, 0, 30), "active",
+			int64(7), now, now, nil, int64(11), int64(13), int64(0), 5.25, now, now.AddDate(0, 0, 30), "active",
 			nil, nil, nil, 0.0, 0.0, 0.0, nil, now, "renewal",
 		),
 	)
@@ -38,6 +38,8 @@ func TestUserSubscriptionGetByIDForUpdateLocksRow(t *testing.T) {
 	sub, err := repo.GetByIDForUpdate(context.Background(), 7)
 	require.NoError(t, err)
 	require.Equal(t, int64(7), sub.ID)
+	require.NotNil(t, sub.TrialQuotaUSD)
+	require.Equal(t, 5.25, *sub.TrialQuotaUSD)
 	require.NoError(t, mock.ExpectationsWereMet())
 	require.Contains(t, strings.ToUpper(normalizeSQLWhitespace(capturedSQL)), "FOR UPDATE")
 }

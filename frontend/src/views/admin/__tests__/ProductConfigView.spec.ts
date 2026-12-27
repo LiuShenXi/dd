@@ -8,6 +8,7 @@ enableAutoUnmount(afterEach)
 const carpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
 const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
 const dualCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
+const trial = vi.hoisted(() => ({ getFreeTrialSettings: vi.fn(), updateFreeTrialSettings: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
 const homeProducts = vi.hoisted(() => ({
@@ -17,6 +18,7 @@ const homeProducts = vi.hoisted(() => ({
 }))
 const toast = vi.hoisted(() => ({ showSuccess: vi.fn(), showError: vi.fn() }))
 
+vi.mock('@/api/redeem', () => ({ redeemAPI: trial }))
 vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, dualCarpool, groups } }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: payment }))
 vi.mock('@/api/homeProducts', () => homeProducts)
@@ -82,6 +84,8 @@ beforeEach(() => {
   geminiCarpool.listPlans.mockResolvedValue([{ ...fourSeat, plan_id: 50 }])
   dualCarpool.listPlans.mockResolvedValue([dualFourSeat, dualThreeSeatNoConcurrency])
   groups.getAll.mockResolvedValue([termGroup])
+  trial.getFreeTrialSettings.mockResolvedValue({ enabled: false, quota_usd: 5, group_id: 0, validity_days: 7 })
+  trial.updateFreeTrialSettings.mockImplementation(async settings => settings)
   payment.getPlans.mockResolvedValue({ data: [termPlan] })
 })
 
@@ -547,5 +551,83 @@ describe('ProductConfigView', () => {
     )
     expect(carpool.createPlanVersion).not.toHaveBeenCalled()
     expect(payment.updatePlan).not.toHaveBeenCalled()
+  })
+})
+
+
+describe('GPT trial settings', () => {
+  const group = {
+    id: 3, platform: 'openai', name: 'GPT', status: 'active',
+    subscription_type: 'subscription', subscription_quota_mode: 'windows'
+  }
+  const save = '[data-testid="pc-free-trial-save"]'
+  it('limits group choices and saves numeric settings separately from homepage and group changes', async () => {
+    groups.getAll.mockResolvedValue([
+      group, termGroup, { ...group, id: 4, status: 'inactive' },
+      { ...group, id: 5, subscription_type: 'standard' }, { ...group, id: 6, subscription_quota_mode: 'term' }
+    ])
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    expect(view.get('#pc-free-trial-enabled').attributes('aria-checked')).toBe('false')
+    expect(view.findAll('#pc-free-trial-group option').map(o => o.attributes('value'))).toEqual(['0', '3'])
+    await view.get('#pc-free-trial-enabled').trigger('click')
+    await view.get(save).trigger('click')
+    expect(trial.updateFreeTrialSettings).not.toHaveBeenCalled()
+    await view.get('#pc-free-trial-group').setValue('3')
+    await view.get('#pc-free-trial-quota').setValue('15.09')
+    await view.get('#pc-free-trial-days').setValue('2')
+    await view.get(save).trigger('click')
+    await flushPromises()
+    expect(trial.updateFreeTrialSettings).toHaveBeenCalledWith({
+      enabled: true, group_id: 3, quota_usd: 15.09, validity_days: 2
+    })
+    expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
+    expect(groups.update).not.toHaveBeenCalled()
+  })
+
+  it('prevents over-limit grants but still allows disabling them', async () => {
+    groups.getAll.mockResolvedValue([{ ...group, weekly_limit_usd: 5 }])
+    trial.getFreeTrialSettings.mockResolvedValue({ enabled: true, group_id: 3, quota_usd: 5, validity_days: 7 })
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    expect(view.get(save).attributes('disabled')).toBeUndefined()
+    await view.get('#pc-free-trial-quota').setValue('5.01')
+    expect(view.get(save).attributes('disabled')).toBeDefined()
+    await view.get('#pc-free-trial-enabled').trigger('click')
+    await view.get(save).trigger('click')
+    expect(trial.updateFreeTrialSettings).toHaveBeenCalledWith({
+      enabled: false, group_id: 3, quota_usd: 5.01, validity_days: 7
+    })
+  })
+
+  it('rejects out-of-range amounts and days, and fractional cents', async () => {
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    for (const quota of ['', '0', '0.001', '5.999', '1000000.01']) {
+      await view.get('#pc-free-trial-quota').setValue(quota)
+      await view.get(save).trigger('click')
+    }
+    await view.get('#pc-free-trial-quota').setValue('0.01')
+    for (const days of ['0', '1.5', '8']) {
+      await view.get('#pc-free-trial-days').setValue(days)
+      await view.get(save).trigger('click')
+    }
+    expect(trial.updateFreeTrialSettings).not.toHaveBeenCalled()
+    await view.get('#pc-free-trial-days').setValue('1')
+    await view.get(save).trigger('click')
+    expect(trial.updateFreeTrialSettings).toHaveBeenCalledWith({
+      enabled: false, group_id: 0, quota_usd: 0.01, validity_days: 1
+    })
+  })
+
+  it('does not overwrite saved settings with defaults if only trial loading fails', async () => {
+    trial.getFreeTrialSettings.mockRejectedValueOnce(new Error('offline'))
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    expect(view.find(save).exists()).toBe(false)
+    expect(view.find('[data-testid="pc-display-save"]').exists()).toBe(true)
+    await view.get('[data-testid="free-trial-config"] button').trigger('click')
+    await flushPromises()
+    expect(view.find(save).exists()).toBe(true)
   })
 })

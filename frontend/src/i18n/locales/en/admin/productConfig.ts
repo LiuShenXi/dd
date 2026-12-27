@@ -71,6 +71,20 @@ export default {
     displayTitle: 'Homepage text and display',
     contact: 'Sign-up contact',
     displayHint: 'Edit the defaults or clear a field to hide it. Custom text applies to all languages. Reset to follow visitor language. Promotional text does not change billing.',
+    freeTrialTitle: 'Free GPT trial pass',
+    freeTrialHint: 'New and existing users who have never had a subscription or carpool pass may claim once. Changes only apply to future claims.',
+    freeTrialEnabled: 'Allow claims',
+    freeTrialGroup: 'Trial group',
+    freeTrialQuota: 'Total credit (USD)',
+    freeTrialDays: 'Days valid (1–7)',
+    saveFreeTrial: 'Save trial pass',
+    freeTrialGroupHint: 'Select or create a dedicated OpenAI subscription group with window limits and link active accounts.',
+    freeTrialManageGroups: 'Manage groups',
+    freeTrialLoadFailed: 'Could not load the GPT trial settings.',
+    freeTrialMissingGroup: 'Group unavailable',
+    freeTrialSelectGroup: 'Select an active OpenAI subscription group before enabling claims.',
+    freeTrialLimitExceeded: 'Credit exceeds a daily, weekly or monthly limit. Lower the credit or choose another group.',
+    invalidFreeTrial: 'Enter $0.01 to $1,000,000 with up to two decimal places and 1 to 7 whole days.',
     resetCopy: 'Reset to default',
     hiddenCopy: 'Hidden. Type to show again.',
     hiddenCard: 'Hidden',
@@ -110,6 +124,10 @@ export default {
     confirmClaude: 'Claude Weekly will become ¥{price} with ${quota} quota, and group "{group}" rate will become {rate} for all requests immediately. Continue?',
     invalidCarpool: 'Enter a tier name (up to 100 characters), a positive price (up to two decimal places), a positive quota and a positive integer concurrency limit.',
     invalidClaude: 'Check price, quota and rate (must be above 0)',
-    errors: {}
+    errors: {
+      FREE_TRIAL_INVALID_GROUP: 'Select an active OpenAI subscription group and check its daily, weekly and monthly limits.',
+      FREE_TRIAL_INVALID_QUOTA: 'Enter $0.01 to $1,000,000 with up to two decimal places.',
+      FREE_TRIAL_INVALID_DAYS: 'Enter 1 to 7 whole days.'
+    }
   }
 }

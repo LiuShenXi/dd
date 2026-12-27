@@ -25,6 +25,29 @@ export interface RedeemHistoryItem {
   }
 }
 
+/** The currently configured free GPT trial card and the current user's eligibility. */
+export interface FreeTrialOffer {
+  enabled: boolean
+  eligible: boolean
+  claimed: boolean
+  amount_usd: number
+  validity_days: number
+  group_id: number
+  group_name?: string
+}
+
+export interface FreeTrialClaimResult extends FreeTrialOffer {
+  subscription_id: number
+  expires_at: string
+}
+
+export interface FreeTrialSettings {
+  enabled: boolean
+  group_id: number
+  quota_usd: number
+  validity_days: number
+}
+
 /**
  * Redeem a code
  * @param code - Redeem code string
@@ -61,9 +84,36 @@ export async function getHistory(page = 1, pageSize = 20): Promise<PaginatedResp
   return data
 }
 
+export async function getFreeTrialOffer(): Promise<FreeTrialOffer> {
+  const { data } = await apiClient.get<FreeTrialOffer>('/redeem/free-trial')
+  return data
+}
+
+export async function claimFreeTrial(offer: FreeTrialOffer): Promise<FreeTrialClaimResult> {
+  const { amount_usd, validity_days, group_id } = offer
+  const { data } = await apiClient.post<FreeTrialClaimResult>('/redeem/free-trial/claim', {
+    amount_usd, validity_days, group_id
+  })
+  return data
+}
+
+export async function getFreeTrialSettings(): Promise<FreeTrialSettings> {
+  const { data } = await apiClient.get<FreeTrialSettings>('/admin/settings/free-trial')
+  return data
+}
+
+export async function updateFreeTrialSettings(settings: FreeTrialSettings): Promise<FreeTrialSettings> {
+  const { data } = await apiClient.put<FreeTrialSettings>('/admin/settings/free-trial', settings)
+  return data
+}
+
 export const redeemAPI = {
   redeem,
-  getHistory
+  getHistory,
+  getFreeTrialOffer,
+  claimFreeTrial,
+  getFreeTrialSettings,
+  updateFreeTrialSettings
 }
 
 export default redeemAPI

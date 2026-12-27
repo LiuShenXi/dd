@@ -24,6 +24,36 @@ func NewRedeemHandler(redeemService *service.RedeemService) *RedeemHandler {
 	}
 }
 
+func (h *RedeemHandler) GetFreeTrialOffer(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	c.Header("Cache-Control", "private, no-store")
+	offer, err := h.redeemService.GetFreeTrialOffer(c.Request.Context(), subject.UserID)
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, offer)
+	}
+}
+
+func (h *RedeemHandler) ClaimFreeTrial(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+	var expected service.FreeTrialExpectation
+	if err := c.ShouldBindJSON(&expected); err != nil {
+		response.BadRequest(c, "Invalid trial confirmation")
+		return
+	}
+	result, err := h.redeemService.ClaimFreeTrial(c.Request.Context(), subject.UserID, expected)
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, result)
+	}
+}
+
 // RedeemRequest represents the redeem code request payload
 type RedeemRequest struct {
 	Code string `json:"code" binding:"required"`

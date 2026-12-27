@@ -31,6 +31,7 @@ func (r *userSubscriptionRepository) Create(ctx context.Context, sub *service.Us
 	builder := client.UserSubscription.Create().
 		SetUserID(sub.UserID).
 		SetGroupID(sub.GroupID).
+		SetNillableTrialQuotaUsd(sub.TrialQuotaUSD).
 		SetExpiresAt(sub.ExpiresAt).
 		SetNillableDailyWindowStart(sub.DailyWindowStart).
 		SetNillableWeeklyWindowStart(sub.WeeklyWindowStart).
@@ -153,6 +154,11 @@ func (r *userSubscriptionRepository) Update(ctx context.Context, sub *service.Us
 		SetNillableAssignedBy(sub.AssignedBy).
 		SetAssignedAt(sub.AssignedAt).
 		SetNotes(sub.Notes)
+	if sub.TrialQuotaUSD == nil {
+		builder.ClearTrialQuotaUsd()
+	} else {
+		builder.SetTrialQuotaUsd(*sub.TrialQuotaUSD)
+	}
 
 	updated, err := builder.Save(ctx)
 	if err == nil {
@@ -612,7 +618,7 @@ func (r *userSubscriptionRepository) attachUserSubscriptionRelations(ctx context
 
 	for i := range subs {
 		subs[i].User = userByID[subs[i].UserID]
-		subs[i].Group = groupByID[subs[i].GroupID]
+		subs[i].Group = subs[i].BillingGroup(groupByID[subs[i].GroupID])
 		if subs[i].AssignedBy != nil {
 			subs[i].AssignedByUser = assignedByID[*subs[i].AssignedBy]
 		}
@@ -654,6 +660,7 @@ func userSubscriptionEntityToServiceWithStatusMapping(m *dbent.UserSubscription,
 		UserID:             m.UserID,
 		GroupID:            m.GroupID,
 		QuotaRevision:      m.QuotaRevision,
+		TrialQuotaUSD:      m.TrialQuotaUsd,
 		StartsAt:           m.StartsAt,
 		ExpiresAt:          m.ExpiresAt,
 		Status:             status,
@@ -674,7 +681,7 @@ func userSubscriptionEntityToServiceWithStatusMapping(m *dbent.UserSubscription,
 		out.User = userEntityToService(m.Edges.User)
 	}
 	if m.Edges.Group != nil {
-		out.Group = groupEntityToService(m.Edges.Group)
+		out.Group = out.BillingGroup(groupEntityToService(m.Edges.Group))
 	}
 	if m.Edges.AssignedByUser != nil {
 		out.AssignedByUser = userEntityToService(m.Edges.AssignedByUser)

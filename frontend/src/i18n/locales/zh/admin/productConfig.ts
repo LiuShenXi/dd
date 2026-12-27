@@ -71,6 +71,20 @@ export default {
     },
     contact: '开通联系方式',
     displayHint: '直接修改默认文案，清空即可隐藏。自定义文案对所有语言生效，恢复默认后跟随访客语言。优惠说明只影响展示，不会调整实际收费。',
+    freeTrialTitle: '免费 GPT 体验周卡',
+    freeTrialHint: '新老用户只要从未开通过订阅或拼车月卡，均可领取一次。额度和有效期仅影响新领取的卡。',
+    freeTrialEnabled: '开放领取',
+    freeTrialGroup: '体验分组',
+    freeTrialQuota: '每张总额度（美元）',
+    freeTrialDays: '有效天数（1–7）',
+    saveFreeTrial: '保存体验周卡',
+    freeTrialGroupHint: '请选择或新建专用的 OpenAI 订阅分组，使用窗口额度模式，并为该分组绑定可用账号。',
+    freeTrialManageGroups: '管理分组',
+    freeTrialLoadFailed: '无法加载 GPT 体验周卡配置。',
+    freeTrialMissingGroup: '分组不可用',
+    freeTrialSelectGroup: '开放领取前，请先选择可用的 OpenAI 订阅分组。',
+    freeTrialLimitExceeded: '体验额度不能超过所选分组的日、周或月限额。请降低额度或更换分组。',
+    invalidFreeTrial: '额度须在 0.01 至 1,000,000 美元之间，最多两位小数。有效天数须为 1 至 7 的整数。',
     resetCopy: '恢复默认',
     hiddenCopy: '已隐藏，输入文案可重新显示',
     hiddenCard: '已隐藏',
@@ -110,6 +124,10 @@ export default {
     confirmClaude: 'Claude 周卡将改为 ¥{price}、额度 ${quota}；分组「{group}」倍率改为 {rate}，倍率对该分组全部请求立即生效。确认吗？',
     invalidCarpool: '请填写档位名称（最多 100 字）。价格和额度须大于 0，价格最多两位小数，默认并发须为正整数。',
     invalidClaude: '请检查价格、额度和倍率（必须大于 0）',
-    errors: {}
+    errors: {
+      FREE_TRIAL_INVALID_GROUP: '请选择有效的 OpenAI 订阅分组，并检查该分组的日、周和月限额。',
+      FREE_TRIAL_INVALID_QUOTA: '额度须在 0.01 至 1,000,000 美元之间，最多两位小数。',
+      FREE_TRIAL_INVALID_DAYS: '有效天数须为 1 至 7 的整数。'
+    }
   }
 }

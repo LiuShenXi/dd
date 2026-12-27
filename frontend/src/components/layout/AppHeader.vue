@@ -2,7 +2,7 @@
   <header class="glass sticky top-0 z-30 border-b border-gray-200/50 dark:border-dark-700/50">
     <div class="flex h-16 items-center justify-between gap-2 px-2 sm:px-4 md:px-6">
       <!-- Left: Mobile Menu Toggle + Page Title -->
-      <div class="flex shrink-0 items-center gap-2 sm:gap-4">
+      <div class="flex shrink-0 items-center gap-2 sm:gap-4 lg:min-w-0 lg:shrink">
         <button
           @click="toggleMobileSidebar"
           class="btn-ghost btn-icon lg:hidden"
@@ -11,18 +11,32 @@
           <Icon name="menu" size="md" />
         </button>
 
-        <div class="hidden lg:block">
-          <h1 class="text-lg font-semibold text-gray-900 dark:text-white">
+        <div class="hidden min-w-0 lg:block">
+          <h1 class="truncate text-lg font-semibold text-gray-900 dark:text-white" :title="pageTitle">
             {{ pageTitle }}
           </h1>
-          <p v-if="pageDescription" class="text-xs text-gray-500 dark:text-dark-400">
+          <p v-if="pageDescription" class="truncate text-xs text-gray-500 dark:text-dark-400" :title="pageDescription">
             {{ pageDescription }}
           </p>
         </div>
       </div>
 
       <!-- Right: Announcements + Docs + Language + Subscriptions + Balance + User Dropdown -->
-      <div class="flex min-w-0 items-center gap-1 sm:gap-3">
+      <div class="flex min-w-0 items-center gap-1 lg:shrink-0" :class="trial.available ? 'xl:gap-3' : 'sm:gap-3'">
+        <!-- Free GPT trial offer -->
+        <router-link
+          v-if="trial.available"
+          to="/redeem"
+          data-testid="header-free-trial"
+          :title="t('redeem.freeTrialTitle')"
+          :aria-label="t('redeem.freeTrialNav', { quota: trial.quota })"
+          class="free-trial-pulse inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-700 px-2.5 py-1.5 text-xs font-bold text-white shadow-md shadow-fuchsia-500/30 transition hover:from-fuchsia-700 hover:to-violet-800 sm:gap-1.5 sm:px-3 sm:text-sm"
+        >
+          <Icon name="gift" size="sm" />
+          <span class="hidden min-[420px]:inline">{{ t('redeem.freeTrialNav', { quota: trial.quota }) }}</span>
+          <span v-if="trial.quota.length <= 6" class="hidden min-[355px]:inline min-[420px]:hidden">{{ trial.quota }}</span>
+        </router-link>
+
         <!-- Announcement Bell -->
         <AnnouncementBell v-if="user" />
 
@@ -30,12 +44,14 @@
         <a
           v-if="docUrl"
           :href="docUrl"
+          :title="t('nav.docs')"
+          :aria-label="t('nav.docs')"
           target="_blank"
           rel="noopener noreferrer"
           class="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white sm:flex"
         >
           <Icon name="book" size="sm" />
-          <span class="hidden sm:inline">{{ t('nav.docs') }}</span>
+          <span class="hidden" :class="trial.available ? 'xl:inline' : 'sm:inline'">{{ t('nav.docs') }}</span>
         </a>
 
         <!-- Model Plaza Entry (icon only below sm) -->
@@ -47,7 +63,7 @@
           class="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
         >
           <Icon name="grid" size="sm" />
-          <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
+          <span class="hidden" :class="trial.available ? 'xl:inline' : 'sm:inline'">{{ t('nav.modelPlaza') }}</span>
         </router-link>
 
         <!-- Language Switcher -->
@@ -129,15 +145,15 @@
               >
               <span v-else>{{ userInitials }}</span>
             </div>
-            <div class="hidden text-left md:block">
-              <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="hidden max-w-32 text-left" :class="trial.available ? 'xl:block' : 'md:block'">
+              <div class="truncate text-sm font-medium text-gray-900 dark:text-white">
                 {{ displayName }}
               </div>
               <div class="text-xs text-gray-500 dark:text-dark-400">
                 {{ t('admin.users.roles.' + user.role) }}
               </div>
             </div>
-            <Icon name="chevronDown" size="sm" class="hidden text-gray-400 md:block" />
+            <Icon name="chevronDown" size="sm" class="hidden text-gray-400" :class="trial.available ? 'xl:block' : 'md:block'" />
           </button>
 
           <!-- Dropdown Menu -->
@@ -280,6 +296,7 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import { parseCarpoolAmount } from '@/utils/carpool'
 import { resolveRouteMetaKeys } from '@/router/title'
 import { resolveSiteBillingMode } from '@/utils/siteBillingMode'
+import { useFreeTrial } from '@/stores/freeTrial'
 
 const router = useRouter()
 const route = useRoute()
@@ -291,6 +308,7 @@ const carpoolStore = useCarpoolStore()
 const onboardingStore = useOnboardingStore()
 
 const user = computed(() => authStore.user)
+const trial = useFreeTrial(authStore)
 const dropdownOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
 const contactInfo = computed(() => appStore.contactInfo)
@@ -424,5 +442,19 @@ onBeforeUnmount(() => {
 .dropdown-leave-to {
   opacity: 0;
   transform: scale(0.95) translateY(-4px);
+}
+
+.free-trial-pulse {
+  background-size: 165% 100%;
+  animation: free-trial-pulse 2.2s ease-in-out infinite;
+}
+
+@keyframes free-trial-pulse {
+  0%, 100% { background-position: left center; box-shadow: 0 4px 12px rgb(217 70 239 / 0.25); }
+  50% { background-position: right center; box-shadow: 0 6px 18px rgb(217 70 239 / 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .free-trial-pulse { animation: none; }
 }
 </style>

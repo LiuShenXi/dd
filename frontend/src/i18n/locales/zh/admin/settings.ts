@@ -147,7 +147,7 @@ export default {
         },
       },
       emailTabDisabledTitle: '邮箱验证未启用',
-      emailTabDisabledHint: '请在「安全与认证」选项卡中启用邮箱验证后，再配置 SMTP 设置。',
+      emailTabDisabledHint: '可以先配置 SMTP 并发送测试邮件。确认收到邮件后，再到「安全与认证」启用注册邮箱验证。',
       registration: {
         title: '注册设置',
         description: '控制用户注册和验证',
@@ -994,6 +994,8 @@ export default {
       smtp: {
         title: 'SMTP 设置',
         description: '配置用于发送验证码的邮件服务',
+        resendPreset: '填入 Resend 配置',
+        resendHint: '使用 Resend 时，请将 Resend API Key 填入 SMTP 密码，发件人邮箱须使用已在 Resend 验证的域名。',
         testConnection: '测试连接',
         testing: '测试中...',
         host: 'SMTP 主机',

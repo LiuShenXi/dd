@@ -141,6 +141,8 @@ func RegisterUserRoutes(
 		{
 			redeem.POST("", h.Redeem.Redeem)
 			redeem.GET("/history", h.Redeem.GetHistory)
+			redeem.GET("/free-trial", h.Redeem.GetFreeTrialOffer)
+			redeem.POST("/free-trial/claim", panelRateLimiter.Heavy(), h.Redeem.ClaimFreeTrial)
 		}
 
 		// 用户订阅

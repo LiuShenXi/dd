@@ -14,6 +14,7 @@ type UserSubscription struct {
 	UserID        int64
 	GroupID       int64
 	QuotaRevision int64
+	TrialQuotaUSD *float64
 	QuotaMode     string
 	QuotaSummary  *domain.SubscriptionQuotaSummary
 
@@ -161,7 +162,7 @@ func (s *UserSubscription) windowResetAnchor(previous time.Time) time.Time {
 // 窗口从锚点按整数个 period 步进，且不越过订阅到期时间，避免最后一个不完整
 // 周期重复发放额度（issue #5051）。日窗口不走此函数，见 automaticDailyWindowStartAt。
 func (s *UserSubscription) automaticWindowStartAt(previous *time.Time, period time.Duration, now time.Time) (time.Time, bool) {
-	if previous == nil {
+	if previous == nil || s.TrialQuotaUSD != nil {
 		return time.Time{}, false
 	}
 
@@ -196,6 +197,9 @@ func (s *UserSubscription) WeeklyResetTime() *time.Time {
 	if s.WeeklyWindowStart == nil {
 		return nil
 	}
+	if s.TrialQuotaUSD != nil {
+		return &s.ExpiresAt
+	}
 	t := s.windowResetAnchor(*s.WeeklyWindowStart).Add(7 * 24 * time.Hour)
 	return &t
 }
@@ -215,9 +219,25 @@ func (s *UserSubscription) CheckDailyLimit(group *Group, additionalCost float64)
 	return s.DailyUsageUSD+additionalCost <= *group.DailyLimitUSD
 }
 
+// BillingGroup applies a one-time trial cap without changing shared groups or
+// API-key cache entries. A lower administrative limit still takes precedence.
+func (s *UserSubscription) BillingGroup(group *Group) *Group {
+	if s == nil || s.TrialQuotaUSD == nil || group == nil ||
+		(group.HasWeeklyLimit() && *group.WeeklyLimitUSD <= *s.TrialQuotaUSD) {
+		return group
+	}
+	effective := *group
+	effective.WeeklyLimitUSD = s.TrialQuotaUSD
+	return &effective
+}
+
 func (s *UserSubscription) CheckWeeklyLimit(group *Group, additionalCost float64) bool {
+	group = s.BillingGroup(group)
 	if !group.HasWeeklyLimit() {
 		return true
+	}
+	if s.TrialQuotaUSD != nil && s.WeeklyUsageUSD >= *group.WeeklyLimitUSD {
+		return false
 	}
 	return s.WeeklyUsageUSD+additionalCost <= *group.WeeklyLimitUSD
 }

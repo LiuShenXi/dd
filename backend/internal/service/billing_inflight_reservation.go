@@ -255,15 +255,20 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 	return r.Release, nil
 }
 
-// ReserveInflight 在余额模式下为本次请求登记在途预留。
+// ReserveInflight 在余额模式或体验订阅下为本次请求登记在途预留。
 //
 // 必须在 CheckBillingEligibility 通过后调用。返回的句柄可能为 nil（未预留）；
 // 调用方须在 handler 结束时调用 HandlerDone（nil 安全）。
 //
 // 以下情况直接放行且不登记预留（fail-open，保持旧行为）：
-// 开关关闭 / 简易模式 / 订阅计费 / 拼车计费 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
+// 开关关闭 / 简易模式 / 普通订阅计费 / 拼车计费 / estimate <= 0 / 缓存不支持 / 余额读取失败 / Redis 执行失败。
 // 仅当 Redis 明确判定 缓存余额 - 在途合计 < estimate（且已有在途请求）时返回 ErrInsufficientBalance。
 func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
+	// Share the subscription reservation with fixed charges. The estimate
+	// only gates admission, the actual token usage is still billed once.
+	if subscription != nil && subscription.TrialQuotaUSD != nil && group != nil && group.IsSubscriptionType() && s.InflightReservationEnabled() {
+		return s.ReserveFixedCharge(ctx, user, nil, group, subscription, estimate)
+	}
 	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)
 }
 

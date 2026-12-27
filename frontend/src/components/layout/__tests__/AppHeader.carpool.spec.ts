@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import AppHeader from '@/components/layout/AppHeader.vue'
 
 const state = vi.hoisted(() => ({
@@ -12,6 +13,7 @@ const state = vi.hoisted(() => ({
   carpool: { availableQuotaUsd: null as string | null, billingMode: 'standard' as 'standard' | 'carpool' | null, detailsError: false },
 }))
 
+vi.mock('@/api/redeem', () => ({ redeemAPI: { getFreeTrialOffer: async () => ({ enabled: false }) } }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
   useRoute: () => ({ name: 'Dashboard', params: {}, meta: { titleKey: 'dashboard.title' } }),
@@ -35,6 +37,7 @@ vi.mock('@/utils/featureFlags', async (importOriginal) => ({
 function mountHeader() {
   return mount(AppHeader, {
     global: {
+      plugins: [createPinia()],
       stubs: {
         AnnouncementBell: true,
         LocaleSwitcher: true,

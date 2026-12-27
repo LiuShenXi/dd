@@ -31,6 +31,8 @@ type UserSubscription struct {
 	GroupID int64 `json:"group_id,omitempty"`
 	// QuotaRevision holds the value of the "quota_revision" field.
 	QuotaRevision int64 `json:"quota_revision,omitempty"`
+	// 领取 GPT 体验周卡时确定的总额度，普通订阅为空
+	TrialQuotaUsd *float64 `json:"trial_quota_usd,omitempty"`
 	// StartsAt holds the value of the "starts_at" field.
 	StartsAt time.Time `json:"starts_at,omitempty"`
 	// ExpiresAt holds the value of the "expires_at" field.
@@ -123,7 +125,7 @@ func (*UserSubscription) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case usersubscription.FieldDailyUsageUsd, usersubscription.FieldWeeklyUsageUsd, usersubscription.FieldMonthlyUsageUsd:
+		case usersubscription.FieldTrialQuotaUsd, usersubscription.FieldDailyUsageUsd, usersubscription.FieldWeeklyUsageUsd, usersubscription.FieldMonthlyUsageUsd:
 			values[i] = new(sql.NullFloat64)
 		case usersubscription.FieldID, usersubscription.FieldUserID, usersubscription.FieldGroupID, usersubscription.FieldQuotaRevision, usersubscription.FieldAssignedBy:
 			values[i] = new(sql.NullInt64)
@@ -188,6 +190,13 @@ func (_m *UserSubscription) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field quota_revision", values[i])
 			} else if value.Valid {
 				_m.QuotaRevision = value.Int64
+			}
+		case usersubscription.FieldTrialQuotaUsd:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field trial_quota_usd", values[i])
+			} else if value.Valid {
+				_m.TrialQuotaUsd = new(float64)
+				*_m.TrialQuotaUsd = value.Float64
 			}
 		case usersubscription.FieldStartsAt:
 			if value, ok := values[i].(*sql.NullTime); !ok {
@@ -341,6 +350,11 @@ func (_m *UserSubscription) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("quota_revision=")
 	builder.WriteString(fmt.Sprintf("%v", _m.QuotaRevision))
+	builder.WriteString(", ")
+	if v := _m.TrialQuotaUsd; v != nil {
+		builder.WriteString("trial_quota_usd=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("starts_at=")
 	builder.WriteString(_m.StartsAt.Format(time.ANSIC))

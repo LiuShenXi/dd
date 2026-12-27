@@ -812,7 +812,19 @@ export default {
     historyLoadFailed: 'Failed to load activity. Please try again.',
     userRefreshFailed: 'Redeemed successfully, but failed to refresh account information.',
     subscriptionRefreshFailed: 'Redeemed successfully, but failed to refresh subscription status.',
-    pleaseEnterCode: 'Please enter a redeem code'
+    pleaseEnterCode: 'Please enter a redeem code',
+    freeTrialTitle: 'Free GPT trial pass',
+    freeTrialDescription: 'One {days}-day pass per account.',
+    freeTrialClaim: 'Claim free pass',
+    freeTrialConfirm: 'Activate your {days}-day GPT pass with {quota} of credit now?',
+    freeTrialConfirmButton: 'Confirm claim',
+    freeTrialClaimed: 'Your {quota} credit expires on {expires}. Select the “{group}” group when creating or editing your API key.',
+    freeTrialKeys: 'Manage API keys',
+    freeTrialSuccess: 'Your GPT trial pass is active',
+    freeTrialChanged: 'The offer has changed. Review the new details before confirming.',
+    freeTrialUnavailable: 'This offer is no longer available for your account.',
+    freeTrialFailed: 'We could not confirm your claim. Refresh the page to check its status.',
+    freeTrialNav: 'Claim {quota} free'
   },
 
   // Profile

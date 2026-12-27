@@ -310,6 +310,9 @@ const (
 	// 面板 API 限流设置（JSON：PanelRateLimitSettings）
 	SettingKeyPanelRateLimitSettings = "panel_rate_limit_settings"
 
+	// GPT 体验周卡发放配置，与首页展示设置独立。
+	SettingKeyFreeTrialWeekCard = "free_trial_week_card"
+
 	// 首页车次卡片配置（JSON：HomeProductsSettings）
 	SettingKeyHomeProductsSettings = "home_products_settings"
 	SettingKeyHomeModelEstimates   = "home_model_estimates"

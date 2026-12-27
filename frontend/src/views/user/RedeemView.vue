@@ -1,6 +1,63 @@
 <template>
   <AppLayout>
     <div class="mx-auto max-w-2xl space-y-6">
+      <section
+        v-if="trial.available && trial.offer"
+        class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-violet-700 via-purple-700 to-fuchsia-700 p-5 text-white shadow-lg shadow-violet-500/15 sm:p-6"
+        data-testid="free-trial-card"
+        aria-labelledby="free-trial-title"
+      >
+        <div aria-hidden="true" class="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full border-[32px] border-white/10"></div>
+        <div class="relative flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-x-6">
+          <span class="shrink-0 border-r border-dashed border-white/40 py-2 pr-4 text-3xl font-bold tracking-tight sm:pr-6 sm:text-4xl">
+            {{ trial.quota }}
+          </span>
+          <div class="flex-1 basis-40">
+            <h2 id="free-trial-title" class="text-lg font-bold">{{ t('redeem.freeTrialTitle') }}</h2>
+            <p class="mt-1 text-sm text-violet-100">
+              {{ t('redeem.freeTrialDescription', { days: trial.offer.validity_days }) }}
+            </p>
+          </div>
+        </div>
+        <div v-if="trialConfirming" class="relative mt-4 rounded-xl bg-white/15 p-4">
+          <p class="text-sm font-medium" aria-live="polite">
+            {{ t('redeem.freeTrialConfirm', { quota: trial.quota, days: trial.offer.validity_days }) }}
+          </p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button" class="btn bg-white text-violet-700 hover:bg-violet-50"
+              data-testid="free-trial-confirm" :disabled="claimingTrial || submitting" @click="handleClaimTrial"
+            >
+              {{ claimingTrial ? t('common.loading') : t('redeem.freeTrialConfirmButton') }}
+            </button>
+            <button
+              type="button" class="btn border border-white/40 text-white hover:bg-white/10"
+              data-testid="free-trial-cancel" :disabled="claimingTrial" @click="trialConfirming = false"
+            >
+              {{ t('common.cancel') }}
+            </button>
+          </div>
+        </div>
+        <button
+          v-else type="button" class="relative mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-violet-700 shadow-md transition hover:bg-fuchsia-50"
+          data-testid="free-trial-claim" :disabled="submitting" @click="trialConfirming = true"
+        >
+          <Icon name="gift" size="sm" />
+          {{ t('redeem.freeTrialClaim') }}
+        </button>
+      </section>
+      <section v-else-if="trialReceipt" role="status" class="card p-5 sm:p-6" data-testid="free-trial-receipt">
+        <h2 class="text-lg font-semibold text-primary-700 dark:text-primary-300">{{ t('redeem.freeTrialSuccess') }}</h2>
+        <p class="mt-1 text-sm">
+          {{ t('redeem.freeTrialClaimed', {
+            group: trialReceipt.group_name || '#' + trialReceipt.group_id,
+            quota: '$' + trialReceipt.amount_usd,
+            expires: formatDateTime(trialReceipt.expires_at)
+          }) }}
+        </p>
+        <router-link to="/keys" class="btn btn-primary mt-4">{{ t('redeem.freeTrialKeys') }}</router-link>
+      </section>
+
       <CarpoolShop :key="`${user?.id}-${shopRevision}`" :contact="contactInfo" @focus-code="codeInput?.focus()" />
 
       <!-- Redeem Form -->
@@ -36,7 +93,7 @@
 
             <button
               type="submit"
-              :disabled="!redeemCode.trim() || submitting"
+              :disabled="!redeemCode.trim() || submitting || claimingTrial"
               class="btn btn-primary w-full py-3"
             >
               <svg
@@ -404,6 +461,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useSubscriptionStore } from '@/stores/subscriptions'
 import { redeemAPI, authAPI, type RedeemHistoryItem } from '@/api'
+import type { FreeTrialClaimResult } from '@/api/redeem'
+import { useFreeTrial } from '@/stores/freeTrial'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTime } from '@/utils/format'
@@ -452,6 +511,11 @@ const historyTotal = ref(0)
 let historyRequest = 0
 let loadedHistoryPageSize = 20
 const contactInfo = ref('')
+const trial = useFreeTrial(authStore)
+const trialReceipt = ref<FreeTrialClaimResult | null>(null)
+const trialConfirming = ref(false)
+const claimingTrial = ref(false)
+watch(() => trial.offer, () => { trialConfirming.value = false })
 
 // Helper functions for history display
 const isBalanceType = (type: string) => {
@@ -529,6 +593,9 @@ watch(() => user.value?.id, () => {
   history.value = []
   historyTotal.value = 0
   historyRequest++
+  trialReceipt.value = null
+  trialConfirming.value = false
+  claimingTrial.value = false
   if (user.value) void fetchHistory()
 }, { flush: 'sync' })
 onBeforeUnmount(() => {
@@ -537,7 +604,7 @@ onBeforeUnmount(() => {
 })
 
 const handleRedeem = async () => {
-  if (submitting.value) return
+  if (submitting.value || claimingTrial.value) return
   const code = redeemCode.value.trim()
   if (!code) {
     appStore.showError(t('redeem.pleaseEnterCode'))
@@ -556,6 +623,7 @@ const handleRedeem = async () => {
     if (monthly) {
       const result = await redeemCarpoolVoucher(code.toUpperCase())
       if (request !== generation) return
+      trial.dismiss()
       receipt.value = result
       shopRevision.value++
       redeemCode.value = ''
@@ -572,6 +640,7 @@ const handleRedeem = async () => {
 
     const result = await redeemAPI.redeem(code)
     if (request !== generation) return
+    if (result.type === 'subscription') trial.dismiss()
     redeemResult.value = result
     if (result.type === 'balance') shopRevision.value++
 
@@ -619,6 +688,36 @@ const handleRedeem = async () => {
     appStore.showError(failureTitle.value)
   } finally {
     if (request === generation) submitting.value = false
+  }
+}
+
+async function handleClaimTrial() {
+  if (!trialConfirming.value || claimingTrial.value || submitting.value) return
+  const request = generation
+  claimingTrial.value = true
+  try {
+    const result = await trial.claim()
+    if (!result || request !== generation) return
+    trialReceipt.value = result
+    appStore.showSuccess(t('redeem.freeTrialSuccess'))
+    const [profile, subscriptions] = await Promise.allSettled([
+      authStore.refreshUser(),
+      subscriptionStore.fetchActiveSubscriptions(true),
+      fetchHistory()
+    ])
+    if (request !== generation) return
+    if (profile.status === 'rejected') appStore.showWarning(t('redeem.userRefreshFailed'))
+    if (subscriptions.status === 'rejected') appStore.showWarning(t('redeem.subscriptionRefreshFailed'))
+  } catch (error) {
+    if (request !== generation) return
+    const code = extractApiErrorCode(error)
+    if (code === 'FREE_TRIAL_CHANGED') appStore.showWarning(t('redeem.freeTrialChanged'))
+    else if (code === 'FREE_TRIAL_ALREADY_CLAIMED' || code === 'FREE_TRIAL_INELIGIBLE' ||
+             code === 'FREE_TRIAL_DISABLED' || code === 'FREE_TRIAL_MISCONFIGURED') {
+      appStore.showWarning(t('redeem.freeTrialUnavailable'))
+    } else appStore.showError(t('redeem.freeTrialFailed'))
+  } finally {
+    if (request === generation) claimingTrial.value = false
   }
 }
 

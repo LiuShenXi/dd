@@ -38,6 +38,10 @@ func (UserSubscription) Fields() []ent.Field {
 		field.Int64("user_id"),
 		field.Int64("group_id"),
 		field.Int64("quota_revision").Default(0),
+		field.Float("trial_quota_usd").
+			Optional().Nillable().Positive().
+			SchemaType(map[string]string{dialect.Postgres: "decimal(20,2)"}).
+			Comment("领取 GPT 体验周卡时确定的总额度，普通订阅为空"),
 
 		field.Time("starts_at").
 			SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),

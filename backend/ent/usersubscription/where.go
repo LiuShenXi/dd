@@ -85,6 +85,11 @@ func QuotaRevision(v int64) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldEQ(FieldQuotaRevision, v))
 }
 
+// TrialQuotaUsd applies equality check predicate on the "trial_quota_usd" field. It's identical to TrialQuotaUsdEQ.
+func TrialQuotaUsd(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTrialQuotaUsd, v))
+}
+
 // StartsAt applies equality check predicate on the "starts_at" field. It's identical to StartsAtEQ.
 func StartsAt(v time.Time) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldEQ(FieldStartsAt, v))
@@ -353,6 +358,56 @@ func QuotaRevisionLT(v int64) predicate.UserSubscription {
 // QuotaRevisionLTE applies the LTE predicate on the "quota_revision" field.
 func QuotaRevisionLTE(v int64) predicate.UserSubscription {
 	return predicate.UserSubscription(sql.FieldLTE(FieldQuotaRevision, v))
+}
+
+// TrialQuotaUsdEQ applies the EQ predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdEQ(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldEQ(FieldTrialQuotaUsd, v))
+}
+
+// TrialQuotaUsdNEQ applies the NEQ predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdNEQ(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNEQ(FieldTrialQuotaUsd, v))
+}
+
+// TrialQuotaUsdIn applies the In predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdIn(vs ...float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldIn(FieldTrialQuotaUsd, vs...))
+}
+
+// TrialQuotaUsdNotIn applies the NotIn predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdNotIn(vs ...float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNotIn(FieldTrialQuotaUsd, vs...))
+}
+
+// TrialQuotaUsdGT applies the GT predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdGT(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldGT(FieldTrialQuotaUsd, v))
+}
+
+// TrialQuotaUsdGTE applies the GTE predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdGTE(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldGTE(FieldTrialQuotaUsd, v))
+}
+
+// TrialQuotaUsdLT applies the LT predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdLT(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldLT(FieldTrialQuotaUsd, v))
+}
+
+// TrialQuotaUsdLTE applies the LTE predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdLTE(v float64) predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldLTE(FieldTrialQuotaUsd, v))
+}
+
+// TrialQuotaUsdIsNil applies the IsNil predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdIsNil() predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldIsNull(FieldTrialQuotaUsd))
+}
+
+// TrialQuotaUsdNotNil applies the NotNil predicate on the "trial_quota_usd" field.
+func TrialQuotaUsdNotNil() predicate.UserSubscription {
+	return predicate.UserSubscription(sql.FieldNotNull(FieldTrialQuotaUsd))
 }
 
 // StartsAtEQ applies the EQ predicate on the "starts_at" field.

@@ -13,6 +13,7 @@ const mock = vi.hoisted(() => ({
 const user = reactive({ id: 1, balance: 10, concurrency: 2 })
 const route = reactive({ query: { scope_id: '1' } })
 vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('@/api/redeem', () => ({ redeemAPI: { getFreeTrialOffer: async () => ({ enabled: false }) } }))
 vi.mock('@/api/client', () => ({ apiClient: { get: mock.get, post: mock.post } }))
 vi.mock('@/api/carpool', () => ({ carpoolAPI: { getDetails: mock.getDetails } }))
 vi.mock('@/api', () => ({

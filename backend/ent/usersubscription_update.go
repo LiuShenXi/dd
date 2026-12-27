@@ -106,6 +106,33 @@ func (_u *UserSubscriptionUpdate) AddQuotaRevision(v int64) *UserSubscriptionUpd
 	return _u
 }
 
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (_u *UserSubscriptionUpdate) SetTrialQuotaUsd(v float64) *UserSubscriptionUpdate {
+	_u.mutation.ResetTrialQuotaUsd()
+	_u.mutation.SetTrialQuotaUsd(v)
+	return _u
+}
+
+// SetNillableTrialQuotaUsd sets the "trial_quota_usd" field if the given value is not nil.
+func (_u *UserSubscriptionUpdate) SetNillableTrialQuotaUsd(v *float64) *UserSubscriptionUpdate {
+	if v != nil {
+		_u.SetTrialQuotaUsd(*v)
+	}
+	return _u
+}
+
+// AddTrialQuotaUsd adds value to the "trial_quota_usd" field.
+func (_u *UserSubscriptionUpdate) AddTrialQuotaUsd(v float64) *UserSubscriptionUpdate {
+	_u.mutation.AddTrialQuotaUsd(v)
+	return _u
+}
+
+// ClearTrialQuotaUsd clears the value of the "trial_quota_usd" field.
+func (_u *UserSubscriptionUpdate) ClearTrialQuotaUsd() *UserSubscriptionUpdate {
+	_u.mutation.ClearTrialQuotaUsd()
+	return _u
+}
+
 // SetStartsAt sets the "starts_at" field.
 func (_u *UserSubscriptionUpdate) SetStartsAt(v time.Time) *UserSubscriptionUpdate {
 	_u.mutation.SetStartsAt(v)
@@ -457,6 +484,11 @@ func (_u *UserSubscriptionUpdate) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *UserSubscriptionUpdate) check() error {
+	if v, ok := _u.mutation.TrialQuotaUsd(); ok {
+		if err := usersubscription.TrialQuotaUsdValidator(v); err != nil {
+			return &ValidationError{Name: "trial_quota_usd", err: fmt.Errorf(`ent: validator failed for field "UserSubscription.trial_quota_usd": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := usersubscription.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "UserSubscription.status": %w`, err)}
@@ -497,6 +529,15 @@ func (_u *UserSubscriptionUpdate) sqlSave(ctx context.Context) (_node int, err e
 	}
 	if value, ok := _u.mutation.AddedQuotaRevision(); ok {
 		_spec.AddField(usersubscription.FieldQuotaRevision, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.TrialQuotaUsd(); ok {
+		_spec.SetField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedTrialQuotaUsd(); ok {
+		_spec.AddField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64, value)
+	}
+	if _u.mutation.TrialQuotaUsdCleared() {
+		_spec.ClearField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.StartsAt(); ok {
 		_spec.SetField(usersubscription.FieldStartsAt, field.TypeTime, value)
@@ -776,6 +817,33 @@ func (_u *UserSubscriptionUpdateOne) SetNillableQuotaRevision(v *int64) *UserSub
 // AddQuotaRevision adds value to the "quota_revision" field.
 func (_u *UserSubscriptionUpdateOne) AddQuotaRevision(v int64) *UserSubscriptionUpdateOne {
 	_u.mutation.AddQuotaRevision(v)
+	return _u
+}
+
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (_u *UserSubscriptionUpdateOne) SetTrialQuotaUsd(v float64) *UserSubscriptionUpdateOne {
+	_u.mutation.ResetTrialQuotaUsd()
+	_u.mutation.SetTrialQuotaUsd(v)
+	return _u
+}
+
+// SetNillableTrialQuotaUsd sets the "trial_quota_usd" field if the given value is not nil.
+func (_u *UserSubscriptionUpdateOne) SetNillableTrialQuotaUsd(v *float64) *UserSubscriptionUpdateOne {
+	if v != nil {
+		_u.SetTrialQuotaUsd(*v)
+	}
+	return _u
+}
+
+// AddTrialQuotaUsd adds value to the "trial_quota_usd" field.
+func (_u *UserSubscriptionUpdateOne) AddTrialQuotaUsd(v float64) *UserSubscriptionUpdateOne {
+	_u.mutation.AddTrialQuotaUsd(v)
+	return _u
+}
+
+// ClearTrialQuotaUsd clears the value of the "trial_quota_usd" field.
+func (_u *UserSubscriptionUpdateOne) ClearTrialQuotaUsd() *UserSubscriptionUpdateOne {
+	_u.mutation.ClearTrialQuotaUsd()
 	return _u
 }
 
@@ -1143,6 +1211,11 @@ func (_u *UserSubscriptionUpdateOne) defaults() error {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *UserSubscriptionUpdateOne) check() error {
+	if v, ok := _u.mutation.TrialQuotaUsd(); ok {
+		if err := usersubscription.TrialQuotaUsdValidator(v); err != nil {
+			return &ValidationError{Name: "trial_quota_usd", err: fmt.Errorf(`ent: validator failed for field "UserSubscription.trial_quota_usd": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Status(); ok {
 		if err := usersubscription.StatusValidator(v); err != nil {
 			return &ValidationError{Name: "status", err: fmt.Errorf(`ent: validator failed for field "UserSubscription.status": %w`, err)}
@@ -1200,6 +1273,15 @@ func (_u *UserSubscriptionUpdateOne) sqlSave(ctx context.Context) (_node *UserSu
 	}
 	if value, ok := _u.mutation.AddedQuotaRevision(); ok {
 		_spec.AddField(usersubscription.FieldQuotaRevision, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.TrialQuotaUsd(); ok {
+		_spec.SetField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedTrialQuotaUsd(); ok {
+		_spec.AddField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64, value)
+	}
+	if _u.mutation.TrialQuotaUsdCleared() {
+		_spec.ClearField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64)
 	}
 	if value, ok := _u.mutation.StartsAt(); ok {
 		_spec.SetField(usersubscription.FieldStartsAt, field.TypeTime, value)

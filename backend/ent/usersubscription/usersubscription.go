@@ -27,6 +27,8 @@ const (
 	FieldGroupID = "group_id"
 	// FieldQuotaRevision holds the string denoting the quota_revision field in the database.
 	FieldQuotaRevision = "quota_revision"
+	// FieldTrialQuotaUsd holds the string denoting the trial_quota_usd field in the database.
+	FieldTrialQuotaUsd = "trial_quota_usd"
 	// FieldStartsAt holds the string denoting the starts_at field in the database.
 	FieldStartsAt = "starts_at"
 	// FieldExpiresAt holds the string denoting the expires_at field in the database.
@@ -100,6 +102,7 @@ var Columns = []string{
 	FieldUserID,
 	FieldGroupID,
 	FieldQuotaRevision,
+	FieldTrialQuotaUsd,
 	FieldStartsAt,
 	FieldExpiresAt,
 	FieldStatus,
@@ -140,6 +143,8 @@ var (
 	UpdateDefaultUpdatedAt func() time.Time
 	// DefaultQuotaRevision holds the default value on creation for the "quota_revision" field.
 	DefaultQuotaRevision int64
+	// TrialQuotaUsdValidator is a validator for the "trial_quota_usd" field. It is called by the builders before save.
+	TrialQuotaUsdValidator func(float64) error
 	// DefaultStatus holds the default value on creation for the "status" field.
 	DefaultStatus string
 	// StatusValidator is a validator for the "status" field. It is called by the builders before save.
@@ -190,6 +195,11 @@ func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 // ByQuotaRevision orders the results by the quota_revision field.
 func ByQuotaRevision(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldQuotaRevision, opts...).ToFunc()
+}
+
+// ByTrialQuotaUsd orders the results by the trial_quota_usd field.
+func ByTrialQuotaUsd(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTrialQuotaUsd, opts...).ToFunc()
 }
 
 // ByStartsAt orders the results by the starts_at field.

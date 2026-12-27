@@ -1133,10 +1133,14 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 		return nil, fmt.Errorf("list active subscriptions: %w", err)
 	}
 
-	// 构建订阅分组 ID 集合
+	// 构建订阅分组 ID 集合，并保留用户领取时的体验额度。
 	subscribedGroupIDs := make(map[int64]bool)
+	var trial *UserSubscription
 	for _, sub := range activeSubscriptions {
 		subscribedGroupIDs[sub.GroupID] = true
+		if sub.TrialQuotaUSD != nil {
+			trial = &sub
+		}
 	}
 	currentTerms := make(map[int64]bool)
 	groupsByID := make(map[int64]*Group, len(allGroups))
@@ -1171,6 +1175,9 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 			continue
 		}
 		if s.canUserBindGroupInternal(user, &group, subscribedGroupIDs) {
+			if trial != nil && trial.GroupID == group.ID {
+				group = *trial.BillingGroup(&group)
+			}
 			availableGroups = append(availableGroups, group)
 		}
 	}

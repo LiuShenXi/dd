@@ -8490,8 +8490,8 @@
             </div>
           </div>
 
-          <!-- SMTP Settings - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
+          <!-- Test delivery before making verification mandatory at sign-up. -->
+          <div v-if="form.email_verify_enabled || activeTab === 'email'" class="card">
             <div
               class="flex items-center justify-between border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -8537,6 +8537,21 @@
               </button>
             </div>
             <div class="space-y-6 p-6">
+              <div
+                v-if="canApplyResendPreset || (smtpInitiallyEmpty && form.smtp_host === resendSmtpHost)"
+                class="flex flex-wrap items-center gap-3 rounded-lg bg-primary-50 p-4 text-sm text-primary-900 dark:bg-primary-900/20 dark:text-primary-200"
+              >
+                <button
+                  v-if="canApplyResendPreset"
+                  type="button"
+                  data-testid="smtp-resend-preset"
+                  class="btn btn-secondary btn-sm"
+                  @click="applyResendPreset"
+                >
+                  {{ t("admin.settings.smtp.resendPreset") }}
+                </button>
+                <p class="min-w-48 flex-1">{{ t("admin.settings.smtp.resendHint") }}</p>
+              </div>
               <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <label
@@ -8653,8 +8668,8 @@
             </div>
           </div>
 
-          <!-- Send Test Email - Only show when email verification is enabled -->
-          <div v-if="form.email_verify_enabled" class="card">
+          <!-- Send Test Email -->
+          <div v-if="form.email_verify_enabled || activeTab === 'email'" class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
             >
@@ -9169,6 +9184,8 @@ const saving = ref(false);
 const testingSmtp = ref(false);
 const sendingTestEmail = ref(false);
 const smtpPasswordManuallyEdited = ref(false);
+const smtpInitiallyEmpty = ref(false);
+const resendSmtpHost = "smtp.resend.com";
 const testEmailAddress = ref("");
 const registrationEmailSuffixWhitelistTags = ref<string[]>([]);
 const registrationEmailSuffixWhitelistDraft = ref("");
@@ -11186,6 +11203,7 @@ async function loadSettings() {
         : [10, 20, 50, 100],
     );
     registrationEmailSuffixWhitelistDraft.value = "";
+    smtpInitiallyEmpty.value = isSmtpUnset(settings);
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
@@ -11937,6 +11955,7 @@ async function saveSettings() {
         : [10, 20, 50, 100],
     );
     registrationEmailSuffixWhitelistDraft.value = "";
+    smtpInitiallyEmpty.value = isSmtpUnset(updated);
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
     savedTurnstileSite.value = form.turnstile_enabled ? form.turnstile_site_key : "";
@@ -12019,6 +12038,30 @@ async function saveSettings() {
   } finally {
     saving.value = false;
   }
+}
+
+// A blank password reuses the stored credential. Never offer a host change
+// for existing settings, even if the administrator clears the visible fields.
+function isSmtpUnset(settings: SystemSettings) {
+  return (
+    settings.smtp_host === "" &&
+    settings.smtp_username === "" &&
+    settings.smtp_password_configured === false
+  );
+}
+
+const canApplyResendPreset = computed(
+  () => smtpInitiallyEmpty.value && !loadFailed.value && !saving.value &&
+    !form.smtp_host && !form.smtp_username &&
+    !form.smtp_password && !form.smtp_password_configured,
+);
+
+function applyResendPreset() {
+  if (!canApplyResendPreset.value) return;
+  form.smtp_host = resendSmtpHost;
+  form.smtp_port = 465;
+  form.smtp_username = "resend";
+  form.smtp_use_tls = true;
 }
 
 async function testSmtpConnection() {

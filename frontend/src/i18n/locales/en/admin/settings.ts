@@ -147,7 +147,7 @@ export default {
         },
       },
       emailTabDisabledTitle: 'Email Verification Not Enabled',
-      emailTabDisabledHint: 'Enable email verification in the Security tab to configure SMTP settings.',
+      emailTabDisabledHint: 'Configure SMTP and send a test email first. Once it arrives, you can enable email verification for sign-up in the Security tab.',
       registration: {
         title: 'Registration Settings',
         description: 'Control user registration and verification',
@@ -999,6 +999,8 @@ export default {
       smtp: {
         title: 'SMTP Settings',
         description: 'Configure email sending for verification codes',
+        resendPreset: 'Fill in Resend settings',
+        resendHint: 'Use your Resend API key as the SMTP password and a sender address on a domain verified in Resend.',
         testConnection: 'Test Connection',
         testing: 'Testing...',
         host: 'SMTP Host',

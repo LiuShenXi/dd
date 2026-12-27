@@ -93,6 +93,20 @@ func (_c *UserSubscriptionCreate) SetNillableQuotaRevision(v *int64) *UserSubscr
 	return _c
 }
 
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (_c *UserSubscriptionCreate) SetTrialQuotaUsd(v float64) *UserSubscriptionCreate {
+	_c.mutation.SetTrialQuotaUsd(v)
+	return _c
+}
+
+// SetNillableTrialQuotaUsd sets the "trial_quota_usd" field if the given value is not nil.
+func (_c *UserSubscriptionCreate) SetNillableTrialQuotaUsd(v *float64) *UserSubscriptionCreate {
+	if v != nil {
+		_c.SetTrialQuotaUsd(*v)
+	}
+	return _c
+}
+
 // SetStartsAt sets the "starts_at" field.
 func (_c *UserSubscriptionCreate) SetStartsAt(v time.Time) *UserSubscriptionCreate {
 	_c.mutation.SetStartsAt(v)
@@ -387,6 +401,11 @@ func (_c *UserSubscriptionCreate) check() error {
 	if _, ok := _c.mutation.QuotaRevision(); !ok {
 		return &ValidationError{Name: "quota_revision", err: errors.New(`ent: missing required field "UserSubscription.quota_revision"`)}
 	}
+	if v, ok := _c.mutation.TrialQuotaUsd(); ok {
+		if err := usersubscription.TrialQuotaUsdValidator(v); err != nil {
+			return &ValidationError{Name: "trial_quota_usd", err: fmt.Errorf(`ent: validator failed for field "UserSubscription.trial_quota_usd": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.StartsAt(); !ok {
 		return &ValidationError{Name: "starts_at", err: errors.New(`ent: missing required field "UserSubscription.starts_at"`)}
 	}
@@ -461,6 +480,10 @@ func (_c *UserSubscriptionCreate) createSpec() (*UserSubscription, *sqlgraph.Cre
 	if value, ok := _c.mutation.QuotaRevision(); ok {
 		_spec.SetField(usersubscription.FieldQuotaRevision, field.TypeInt64, value)
 		_node.QuotaRevision = value
+	}
+	if value, ok := _c.mutation.TrialQuotaUsd(); ok {
+		_spec.SetField(usersubscription.FieldTrialQuotaUsd, field.TypeFloat64, value)
+		_node.TrialQuotaUsd = &value
 	}
 	if value, ok := _c.mutation.StartsAt(); ok {
 		_spec.SetField(usersubscription.FieldStartsAt, field.TypeTime, value)
@@ -694,6 +717,30 @@ func (u *UserSubscriptionUpsert) UpdateQuotaRevision() *UserSubscriptionUpsert {
 // AddQuotaRevision adds v to the "quota_revision" field.
 func (u *UserSubscriptionUpsert) AddQuotaRevision(v int64) *UserSubscriptionUpsert {
 	u.Add(usersubscription.FieldQuotaRevision, v)
+	return u
+}
+
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsert) SetTrialQuotaUsd(v float64) *UserSubscriptionUpsert {
+	u.Set(usersubscription.FieldTrialQuotaUsd, v)
+	return u
+}
+
+// UpdateTrialQuotaUsd sets the "trial_quota_usd" field to the value that was provided on create.
+func (u *UserSubscriptionUpsert) UpdateTrialQuotaUsd() *UserSubscriptionUpsert {
+	u.SetExcluded(usersubscription.FieldTrialQuotaUsd)
+	return u
+}
+
+// AddTrialQuotaUsd adds v to the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsert) AddTrialQuotaUsd(v float64) *UserSubscriptionUpsert {
+	u.Add(usersubscription.FieldTrialQuotaUsd, v)
+	return u
+}
+
+// ClearTrialQuotaUsd clears the value of the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsert) ClearTrialQuotaUsd() *UserSubscriptionUpsert {
+	u.SetNull(usersubscription.FieldTrialQuotaUsd)
 	return u
 }
 
@@ -1015,6 +1062,34 @@ func (u *UserSubscriptionUpsertOne) AddQuotaRevision(v int64) *UserSubscriptionU
 func (u *UserSubscriptionUpsertOne) UpdateQuotaRevision() *UserSubscriptionUpsertOne {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateQuotaRevision()
+	})
+}
+
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsertOne) SetTrialQuotaUsd(v float64) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTrialQuotaUsd(v)
+	})
+}
+
+// AddTrialQuotaUsd adds v to the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsertOne) AddTrialQuotaUsd(v float64) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.AddTrialQuotaUsd(v)
+	})
+}
+
+// UpdateTrialQuotaUsd sets the "trial_quota_usd" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertOne) UpdateTrialQuotaUsd() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTrialQuotaUsd()
+	})
+}
+
+// ClearTrialQuotaUsd clears the value of the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsertOne) ClearTrialQuotaUsd() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.ClearTrialQuotaUsd()
 	})
 }
 
@@ -1534,6 +1609,34 @@ func (u *UserSubscriptionUpsertBulk) AddQuotaRevision(v int64) *UserSubscription
 func (u *UserSubscriptionUpsertBulk) UpdateQuotaRevision() *UserSubscriptionUpsertBulk {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateQuotaRevision()
+	})
+}
+
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsertBulk) SetTrialQuotaUsd(v float64) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetTrialQuotaUsd(v)
+	})
+}
+
+// AddTrialQuotaUsd adds v to the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsertBulk) AddTrialQuotaUsd(v float64) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.AddTrialQuotaUsd(v)
+	})
+}
+
+// UpdateTrialQuotaUsd sets the "trial_quota_usd" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertBulk) UpdateTrialQuotaUsd() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdateTrialQuotaUsd()
+	})
+}
+
+// ClearTrialQuotaUsd clears the value of the "trial_quota_usd" field.
+func (u *UserSubscriptionUpsertBulk) ClearTrialQuotaUsd() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.ClearTrialQuotaUsd()
 	})
 }
 

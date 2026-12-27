@@ -816,7 +816,19 @@ export default {
     historyLoadFailed: '加载兑换记录失败，请重试。',
     userRefreshFailed: '兑换成功，但账户信息刷新失败。',
     subscriptionRefreshFailed: '兑换成功，但订阅状态刷新失败。',
-    pleaseEnterCode: '请输入兑换码'
+    pleaseEnterCode: '请输入兑换码',
+    freeTrialTitle: '免费 GPT 体验周卡',
+    freeTrialDescription: '领取后 {days} 天有效，每个账号限领一次。',
+    freeTrialClaim: '免费领取',
+    freeTrialConfirm: '确认领取 {quota} GPT 额度吗？领取后立即生效，{days} 天后到期。',
+    freeTrialConfirmButton: '确认领取',
+    freeTrialClaimed: '{quota} 额度有效至 {expires}。创建或编辑 API 密钥时，选择「{group}」分组即可使用。',
+    freeTrialKeys: '管理 API 密钥',
+    freeTrialSuccess: 'GPT 体验周卡已开通',
+    freeTrialChanged: '体验卡设置已更新，请核对后重新确认。',
+    freeTrialUnavailable: '当前账号已无法领取此体验卡。',
+    freeTrialFailed: '暂时无法确认领取结果，请刷新页面查看。',
+    freeTrialNav: '免费领 {quota}'
   },
 
   // Profile

@@ -10,6 +10,7 @@
       <template v-else>
         <HomeDisplayEditor v-model="display" :saving="savingDisplay" @save="saveDisplay" />
         <HomeEstimateEditor />
+        <FreeTrialEditor :groups="groups" />
 
         <div
           class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
@@ -250,6 +251,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
+import FreeTrialEditor from '@/components/admin/product/FreeTrialEditor.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import HomeDisplayEditor from '@/components/admin/product/HomeDisplayEditor.vue'
 import HomeEstimateEditor from '@/components/admin/product/HomeEstimateEditor.vue'

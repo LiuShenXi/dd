@@ -317,8 +317,11 @@ func (s *SubscriptionService) updateExistingSubscriptionTerm(
 			isExpired = existingSub.Status == SubscriptionStatusExpired ||
 				(existingSub.Status != SubscriptionStatusSuspended && !existingSub.ExpiresAt.After(now))
 		}
+		// A paid term replaces a trial. Its higher limits must never apply to
+		// any unused trial days, even if the trial has already been exhausted.
+		startNewTerm := isExpired || existingSub.TrialQuotaUSD != nil
 		newExpiresAt := existingSub.ExpiresAt.AddDate(0, 0, validityDays)
-		if isExpired {
+		if startNewTerm {
 			newExpiresAt = now.AddDate(0, 0, validityDays)
 		}
 		if newExpiresAt.After(MaxExpiresAt) {
@@ -328,10 +331,10 @@ func (s *SubscriptionService) updateExistingSubscriptionTerm(
 			notes = ""
 		}
 
-		if isExpired {
+		if startNewTerm {
 			renewed := renewedSubscriptionTerm(existingSub, notes, now, newExpiresAt)
 			if err := s.userSubRepo.Update(txCtx, renewed); err != nil {
-				return fmt.Errorf("renew expired subscription: %w", err)
+				return fmt.Errorf("renew subscription term: %w", err)
 			}
 			return nil
 		}
@@ -390,6 +393,7 @@ func renewedSubscriptionTerm(existingSub *UserSubscription, notes string, starts
 	dailyWindowStart := timezone.StartOfDay(startsAt)
 	periodicWindowStart := startsAt
 	renewed.StartsAt = startsAt
+	renewed.TrialQuotaUSD = nil
 	renewed.ExpiresAt = expiresAt
 	renewed.Status = SubscriptionStatusActive
 	renewed.DailyWindowStart = &dailyWindowStart
@@ -1214,6 +1218,7 @@ func (s *SubscriptionService) ProgressForSubscription(ctx context.Context, sub *
 
 // calculateProgress 根据已加载的订阅和分组数据计算使用进度（纯内存计算，无 DB 查询）
 func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Group) *SubscriptionProgress {
+	group = sub.BillingGroup(group)
 	progress := &SubscriptionProgress{
 		ID:            sub.ID,
 		GroupName:     group.Name,

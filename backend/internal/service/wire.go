@@ -28,6 +28,14 @@ func ProvideGrokOAuthService(proxyRepo ProxyRepository, oauthClient GrokOAuthCli
 	return svc
 }
 
+func ProvideRedeemService(codes RedeemCodeRepository, users UserRepository, subscriptions *SubscriptionService,
+	cache RedeemCache, billing *BillingCacheService, client *dbent.Client, invalidator APIKeyAuthCacheInvalidator,
+	affiliate *AffiliateService, settings *SettingService) *RedeemService {
+	svc := NewRedeemService(codes, users, subscriptions, cache, billing, client, invalidator, affiliate)
+	svc.SetSettingService(settings)
+	return svc
+}
+
 // BuildInfo contains build information
 type BuildInfo struct {
 	Version   string
@@ -964,7 +972,7 @@ var ProviderSet = wire.NewSet(
 	NewCompositeRouteResolver,
 	NewAccountService,
 	NewProxyService,
-	NewRedeemService,
+	ProvideRedeemService,
 	NewPromoService,
 	NewUsageService,
 	NewDashboardService,

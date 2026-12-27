@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
@@ -18,6 +19,41 @@ type historyRepo struct {
 	userID      int64
 	params      pagination.PaginationParams
 	legacyLimit int
+}
+
+func TestFreeTrialEndpointsRequireUserAndConfirmation(t *testing.T) {
+	h := NewRedeemHandler(nil)
+	for _, tc := range []struct {
+		name, method, body string
+		authenticated      bool
+		want               int
+	}{
+		{"anonymous offer", "GET", "", false, 401},
+		{"anonymous claim", "POST", `{"amount_usd":5,"group_id":12,"validity_days":7}`, false, 401},
+		{"no confirmation", "POST", "", true, 400},
+		{"user id only", "POST", `{"user_id":12}`, true, 400},
+		{"missing amount", "POST", `{"group_id":12,"validity_days":7}`, true, 400},
+		{"missing group", "POST", `{"amount_usd":5,"validity_days":7}`, true, 400},
+		{"missing duration", "POST", `{"amount_usd":5,"group_id":12}`, true, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			if tc.authenticated {
+				c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7})
+			}
+			path := "/api/v1/redeem/free-trial"
+			handle := h.GetFreeTrialOffer
+			if tc.method == "POST" {
+				path += "/claim"
+				handle = h.ClaimFreeTrial
+			}
+			c.Request = httptest.NewRequest(tc.method, path+"?user_id=12", strings.NewReader(tc.body))
+			c.Request.Header.Set("Content-Type", "application/json")
+			handle(c)
+			require.Equal(t, tc.want, w.Code)
+		})
+	}
 }
 
 func (r *historyRepo) ListByUser(_ context.Context, userID int64, limit int) ([]service.RedeemCode, error) {

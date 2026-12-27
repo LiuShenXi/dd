@@ -73826,6 +73826,8 @@ type UserSubscriptionMutation struct {
 	deleted_at              *time.Time
 	quota_revision          *int64
 	addquota_revision       *int64
+	trial_quota_usd         *float64
+	addtrial_quota_usd      *float64
 	starts_at               *time.Time
 	expires_at              *time.Time
 	status                  *string
@@ -74200,6 +74202,76 @@ func (m *UserSubscriptionMutation) AddedQuotaRevision() (r int64, exists bool) {
 func (m *UserSubscriptionMutation) ResetQuotaRevision() {
 	m.quota_revision = nil
 	m.addquota_revision = nil
+}
+
+// SetTrialQuotaUsd sets the "trial_quota_usd" field.
+func (m *UserSubscriptionMutation) SetTrialQuotaUsd(f float64) {
+	m.trial_quota_usd = &f
+	m.addtrial_quota_usd = nil
+}
+
+// TrialQuotaUsd returns the value of the "trial_quota_usd" field in the mutation.
+func (m *UserSubscriptionMutation) TrialQuotaUsd() (r float64, exists bool) {
+	v := m.trial_quota_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTrialQuotaUsd returns the old "trial_quota_usd" field's value of the UserSubscription entity.
+// If the UserSubscription object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserSubscriptionMutation) OldTrialQuotaUsd(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTrialQuotaUsd is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTrialQuotaUsd requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTrialQuotaUsd: %w", err)
+	}
+	return oldValue.TrialQuotaUsd, nil
+}
+
+// AddTrialQuotaUsd adds f to the "trial_quota_usd" field.
+func (m *UserSubscriptionMutation) AddTrialQuotaUsd(f float64) {
+	if m.addtrial_quota_usd != nil {
+		*m.addtrial_quota_usd += f
+	} else {
+		m.addtrial_quota_usd = &f
+	}
+}
+
+// AddedTrialQuotaUsd returns the value that was added to the "trial_quota_usd" field in this mutation.
+func (m *UserSubscriptionMutation) AddedTrialQuotaUsd() (r float64, exists bool) {
+	v := m.addtrial_quota_usd
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearTrialQuotaUsd clears the value of the "trial_quota_usd" field.
+func (m *UserSubscriptionMutation) ClearTrialQuotaUsd() {
+	m.trial_quota_usd = nil
+	m.addtrial_quota_usd = nil
+	m.clearedFields[usersubscription.FieldTrialQuotaUsd] = struct{}{}
+}
+
+// TrialQuotaUsdCleared returns if the "trial_quota_usd" field was cleared in this mutation.
+func (m *UserSubscriptionMutation) TrialQuotaUsdCleared() bool {
+	_, ok := m.clearedFields[usersubscription.FieldTrialQuotaUsd]
+	return ok
+}
+
+// ResetTrialQuotaUsd resets all changes to the "trial_quota_usd" field.
+func (m *UserSubscriptionMutation) ResetTrialQuotaUsd() {
+	m.trial_quota_usd = nil
+	m.addtrial_quota_usd = nil
+	delete(m.clearedFields, usersubscription.FieldTrialQuotaUsd)
 }
 
 // SetStartsAt sets the "starts_at" field.
@@ -74941,7 +75013,7 @@ func (m *UserSubscriptionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserSubscriptionMutation) Fields() []string {
-	fields := make([]string, 0, 18)
+	fields := make([]string, 0, 19)
 	if m.created_at != nil {
 		fields = append(fields, usersubscription.FieldCreatedAt)
 	}
@@ -74959,6 +75031,9 @@ func (m *UserSubscriptionMutation) Fields() []string {
 	}
 	if m.quota_revision != nil {
 		fields = append(fields, usersubscription.FieldQuotaRevision)
+	}
+	if m.trial_quota_usd != nil {
+		fields = append(fields, usersubscription.FieldTrialQuotaUsd)
 	}
 	if m.starts_at != nil {
 		fields = append(fields, usersubscription.FieldStartsAt)
@@ -75016,6 +75091,8 @@ func (m *UserSubscriptionMutation) Field(name string) (ent.Value, bool) {
 		return m.GroupID()
 	case usersubscription.FieldQuotaRevision:
 		return m.QuotaRevision()
+	case usersubscription.FieldTrialQuotaUsd:
+		return m.TrialQuotaUsd()
 	case usersubscription.FieldStartsAt:
 		return m.StartsAt()
 	case usersubscription.FieldExpiresAt:
@@ -75061,6 +75138,8 @@ func (m *UserSubscriptionMutation) OldField(ctx context.Context, name string) (e
 		return m.OldGroupID(ctx)
 	case usersubscription.FieldQuotaRevision:
 		return m.OldQuotaRevision(ctx)
+	case usersubscription.FieldTrialQuotaUsd:
+		return m.OldTrialQuotaUsd(ctx)
 	case usersubscription.FieldStartsAt:
 		return m.OldStartsAt(ctx)
 	case usersubscription.FieldExpiresAt:
@@ -75135,6 +75214,13 @@ func (m *UserSubscriptionMutation) SetField(name string, value ent.Value) error 
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetQuotaRevision(v)
+		return nil
+	case usersubscription.FieldTrialQuotaUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTrialQuotaUsd(v)
 		return nil
 	case usersubscription.FieldStartsAt:
 		v, ok := value.(time.Time)
@@ -75231,6 +75317,9 @@ func (m *UserSubscriptionMutation) AddedFields() []string {
 	if m.addquota_revision != nil {
 		fields = append(fields, usersubscription.FieldQuotaRevision)
 	}
+	if m.addtrial_quota_usd != nil {
+		fields = append(fields, usersubscription.FieldTrialQuotaUsd)
+	}
 	if m.adddaily_usage_usd != nil {
 		fields = append(fields, usersubscription.FieldDailyUsageUsd)
 	}
@@ -75250,6 +75339,8 @@ func (m *UserSubscriptionMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case usersubscription.FieldQuotaRevision:
 		return m.AddedQuotaRevision()
+	case usersubscription.FieldTrialQuotaUsd:
+		return m.AddedTrialQuotaUsd()
 	case usersubscription.FieldDailyUsageUsd:
 		return m.AddedDailyUsageUsd()
 	case usersubscription.FieldWeeklyUsageUsd:
@@ -75271,6 +75362,13 @@ func (m *UserSubscriptionMutation) AddField(name string, value ent.Value) error 
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddQuotaRevision(v)
+		return nil
+	case usersubscription.FieldTrialQuotaUsd:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTrialQuotaUsd(v)
 		return nil
 	case usersubscription.FieldDailyUsageUsd:
 		v, ok := value.(float64)
@@ -75304,6 +75402,9 @@ func (m *UserSubscriptionMutation) ClearedFields() []string {
 	if m.FieldCleared(usersubscription.FieldDeletedAt) {
 		fields = append(fields, usersubscription.FieldDeletedAt)
 	}
+	if m.FieldCleared(usersubscription.FieldTrialQuotaUsd) {
+		fields = append(fields, usersubscription.FieldTrialQuotaUsd)
+	}
 	if m.FieldCleared(usersubscription.FieldDailyWindowStart) {
 		fields = append(fields, usersubscription.FieldDailyWindowStart)
 	}
@@ -75335,6 +75436,9 @@ func (m *UserSubscriptionMutation) ClearField(name string) error {
 	switch name {
 	case usersubscription.FieldDeletedAt:
 		m.ClearDeletedAt()
+		return nil
+	case usersubscription.FieldTrialQuotaUsd:
+		m.ClearTrialQuotaUsd()
 		return nil
 	case usersubscription.FieldDailyWindowStart:
 		m.ClearDailyWindowStart()
@@ -75376,6 +75480,9 @@ func (m *UserSubscriptionMutation) ResetField(name string) error {
 		return nil
 	case usersubscription.FieldQuotaRevision:
 		m.ResetQuotaRevision()
+		return nil
+	case usersubscription.FieldTrialQuotaUsd:
+		m.ResetTrialQuotaUsd()
 		return nil
 	case usersubscription.FieldStartsAt:
 		m.ResetStartsAt()
