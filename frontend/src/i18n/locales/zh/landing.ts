@@ -10,14 +10,21 @@ export default {
     docs: '文档',
     switchToLight: '切换到浅色模式',
     switchToDark: '切换到深色模式',
-    pauseWinter: '暂停圣诞动画',
-    resumeWinter: '播放圣诞动画',
     dashboard: '控制台',
     login: '登录',
     getStarted: '立即开始',
     goToDashboard: '进入控制台',
     activatePass: '自助开通',
     activatePassHint: '选购拼车月卡，付款后回站兑码开通。',
+    inviteBoost: {
+      title: '邀请好友，领加油卡',
+      rule: '每邀请一位新用户注册并首次开通付费月卡，你就能获得 {count} 张加油卡，本期订阅内有效。',
+      trial: '免费体验用户',
+      paid: '付费月卡用户',
+      minimum: '至少',
+      maximum: '最高',
+      invite: '立即邀请'
+    },
     estimates: {
       title: '{budget} 额度能用多少 Token？',
       note: '基于过去 7 天数据估算。仅供参考，含缓存 Token，实际结果因使用方式而异。',

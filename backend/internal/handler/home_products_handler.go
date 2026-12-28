@@ -60,8 +60,16 @@ type homeClaudeWeekly struct {
 	DurationDays   int      `json:"duration_days"`
 }
 
+type homeInviteBoost struct {
+	CardCount     int             `json:"card_count"`
+	TrialTotalUSD decimal.Decimal `json:"trial_total_usd"`
+	MonthlyMinUSD decimal.Decimal `json:"monthly_min_usd"`
+	MonthlyMaxUSD decimal.Decimal `json:"monthly_max_usd"`
+}
+
 type homeProductsResponse struct {
 	Copy          service.HomeProductCopy `json:"copy,omitempty"`
+	InviteBoost   *homeInviteBoost        `json:"invite_boost,omitempty"`
 	GeminiCarpool homeGPTCarpool          `json:"gemini_carpool"`
 	GPTCarpool    homeGPTCarpool          `json:"gpt_carpool"`
 	DualCarpool   homeGPTCarpool          `json:"dual_carpool"`
@@ -104,6 +112,7 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 	}
 	response.Success(c, homeProductsResponse{
 		Copy:          settings.Copy,
+		InviteBoost:   h.inviteBoost(ctx, settings, plans, gemini, dual),
 		GPTCarpool:    homeCarpoolCard(domain.CarpoolGlobalScopeID, settings.GPTCarpool, plans),
 		GeminiCarpool: homeCarpoolCard(domain.CarpoolGeminiScopeID, settings.GeminiCarpool, gemini),
 		DualCarpool:   homeCarpoolCard(domain.CarpoolDualScopeID, settings.DualCarpool, dual),
@@ -111,6 +120,43 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 		Contact:       settings.Contact,
 		HideContact:   settings.HideContact,
 	})
+}
+
+// 首页按当前在售、试运营月卡估算单次邀请奖励。已开通的拼车月卡仍按会员快照结算。
+func (h *HomeProductsHandler) inviteBoost(ctx context.Context, settings *service.HomeProductsSettings, gpt, gemini, dual []domain.CarpoolPlan) *homeInviteBoost {
+	campaign, err := h.settingService.GetInviteBoostSettings(ctx)
+	if err != nil {
+		slog.Warn("home products: invite boost settings unavailable", "error", err)
+		return nil
+	}
+	if !campaign.Enabled {
+		return nil
+	}
+
+	minimum := decimal.NewFromFloat(campaign.MinAmountUSD)
+	maximum := minimum
+	include := func(card service.HomeProductGPTCarpool, plans []domain.CarpoolPlan) {
+		if !card.Enabled || (card.Status != service.HomeProductStatusAvailable && card.Status != service.HomeProductStatusPilot) {
+			return
+		}
+		for _, plan := range plans {
+			if !plan.Enabled || plan.DurationDays < 28 || plan.DurationDays > 31 {
+				continue
+			}
+			maximum = decimal.Max(maximum, plan.Snapshot().BoostAmountUSD)
+		}
+	}
+	include(settings.GPTCarpool, gpt)
+	include(settings.GeminiCarpool, gemini)
+	include(settings.DualCarpool, dual)
+
+	count := decimal.NewFromInt(int64(campaign.CardCount))
+	return &homeInviteBoost{
+		CardCount:     campaign.CardCount,
+		TrialTotalUSD: decimal.NewFromFloat(campaign.TrialAmountUSD).Mul(count),
+		MonthlyMinUSD: minimum.Mul(count),
+		MonthlyMaxUSD: maximum.Mul(count),
+	}
 }
 
 func homeCarpoolCard(scopeID int64, cfg service.HomeProductGPTCarpool, plans []domain.CarpoolPlan) homeGPTCarpool {

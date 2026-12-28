@@ -10,14 +10,21 @@ export default {
     docs: 'Docs',
     switchToLight: 'Switch to Light Mode',
     switchToDark: 'Switch to Dark Mode',
-    pauseWinter: 'Pause Christmas animations',
-    resumeWinter: 'Play Christmas animations',
     dashboard: 'Dashboard',
     login: 'Login',
     getStarted: 'Get Started',
     goToDashboard: 'Go to Dashboard',
     activatePass: 'Get a pass',
     activatePassHint: 'Choose a monthly pass, then return with your code to activate it.',
+    inviteBoost: {
+      title: 'Invite friends, earn boosts',
+      rule: 'Earn {count} boost cards for each friend who signs up with your invite and buys their first paid monthly pass. Use them before your pass expires.',
+      trial: 'Free trial',
+      paid: 'Paid monthly pass',
+      minimum: 'At least',
+      maximum: 'Up to',
+      invite: 'Invite now'
+    },
     estimates: {
       title: 'How many tokens can you get for {budget}?',
       note: 'Estimates use data from the past 7 days and include cached tokens. Actual usage may vary.',

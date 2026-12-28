@@ -62,7 +62,16 @@ interface HomePageDisplay {
   copy?: HomePageCopy
 }
 
+// Combined value of all reward cards for one qualifying invitation.
+export interface HomeInviteBoost {
+  card_count: number
+  trial_total_usd: string
+  monthly_min_usd: string
+  monthly_max_usd: string
+}
+
 export interface HomeProducts extends HomePageDisplay {
+  invite_boost?: HomeInviteBoost
   gemini_carpool?: HomeProducts['gpt_carpool']
   dual_carpool?: HomeProducts['gpt_carpool']
   gpt_carpool: HomeProductDisplay & { tiers: HomeCarpoolTier[] }

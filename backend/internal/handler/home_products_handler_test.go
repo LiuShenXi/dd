@@ -37,15 +37,92 @@ func (r *homeProductsCarpoolRepo) ListPlans(ctx context.Context, _ bool) ([]doma
 
 type homeProductsSettingRepo struct {
 	service.SettingRepository
-	values map[string]string
+	values         map[string]string
+	inviteBoostErr error
 }
 
 func (r *homeProductsSettingRepo) GetValue(_ context.Context, key string) (string, error) {
+	if key == service.SettingKeyInviteBoost && r.inviteBoostErr != nil {
+		return "", r.inviteBoostErr
+	}
 	value, ok := r.values[key]
 	if !ok {
 		return "", service.ErrSettingNotFound
 	}
 	return value, nil
+}
+
+func TestGetHomeProductsInviteBoost(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	plan := func(quota string, days int, enabled bool) domain.CarpoolPlan {
+		return domain.CarpoolPlan{
+			WeeklyQuotaUSD: decimal.RequireFromString(quota), DurationDays: days, Enabled: enabled,
+			BoostRatio: decimal.RequireFromString("0.1"), BoostCount: 5,
+		}
+	}
+	carpool := service.NewCarpoolService(&homeProductsCarpoolRepo{plansByScope: map[int64][]domain.CarpoolPlan{
+		domain.CarpoolGlobalScopeID: {
+			plan("700", 28, true), plan("2000", 28, false), plan("3000", 27, true), plan("4000", 32, true),
+		},
+		domain.CarpoolGeminiScopeID: {plan("850.1", 31, true)},
+		domain.CarpoolDualScopeID:   {plan("1000", 30, true)},
+	}})
+	const campaign = `{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":30}`
+	for _, tc := range []struct {
+		name, campaign, products, want string
+		err                            error
+	}{
+		{
+			name: "highest pilot tier across all three scopes", campaign: campaign,
+			want: `{"card_count":2,"trial_total_usd":"60","monthly_min_usd":"100","monthly_max_usd":"200"}`,
+		},
+		{
+			name:     "custom rewards and sold-out dual tier",
+			campaign: `{"enabled":true,"card_count":3,"min_amount_usd":72.25,"trial_amount_usd":20.05}`,
+			products: `{"dual_carpool":{"status":"sold_out"}}`,
+			want:     `{"card_count":3,"trial_total_usd":"60.15","monthly_min_usd":"216.75","monthly_max_usd":"255.03"}`,
+		},
+		{
+			name: "ignore hidden and upcoming cards, disabled plans and non-monthly terms", campaign: campaign,
+			products: `{"gemini_carpool":{"enabled":false},"dual_carpool":{"status":"soon"}}`,
+			want:     `{"card_count":2,"trial_total_usd":"60","monthly_min_usd":"100","monthly_max_usd":"140"}`,
+		},
+		{
+			name:     "legacy trial amount and minimum above all tiers",
+			campaign: `{"enabled":true,"card_count":2,"min_amount_usd":105}`,
+			want:     `{"card_count":2,"trial_total_usd":"210","monthly_min_usd":"210","monthly_max_usd":"210"}`,
+		},
+		{name: "disabled", campaign: `{"enabled":false,"card_count":2,"min_amount_usd":50,"trial_amount_usd":30}`},
+		{name: "missing"},
+		{name: "malformed", campaign: `{"enabled":true}`},
+		{name: "read error", err: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &homeProductsSettingRepo{
+				values:         map[string]string{service.SettingKeyHomeProductsSettings: tc.products},
+				inviteBoostErr: tc.err,
+			}
+			if tc.campaign != "" {
+				repo.values[service.SettingKeyInviteBoost] = tc.campaign
+			}
+			h := NewHomeProductsHandler(service.NewSettingService(repo, nil), carpool, nil)
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/home/products", nil)
+			h.GetHomeProducts(c)
+			require.Equal(t, http.StatusOK, w.Code)
+			var body struct {
+				Data map[string]json.RawMessage `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			require.Contains(t, body.Data, "gpt_carpool")
+			if tc.want == "" {
+				require.NotContains(t, body.Data, "invite_boost")
+			} else {
+				require.JSONEq(t, tc.want, string(body.Data["invite_boost"]))
+			}
+		})
+	}
 }
 
 func TestGetHomeProductsReturnsConfiguredCopy(t *testing.T) {

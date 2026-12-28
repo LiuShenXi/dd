@@ -110,44 +110,23 @@ describe('HomeView compact mode', () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
   })
 
-  describe('Christmas scene', () => {
-    beforeEach(() => {
+  describe('default home in December', () => {
+    afterEach(() => {
+      vi.useRealTimers()
+      document.documentElement.classList.remove('dark')
+    })
+
+    it.each(['海上列车', 'Sea Train'])('retains the regular background and theme switch for %s', async siteName => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date(2026, 11, 22))
-    })
-    afterEach(() => vi.useRealTimers())
-
-    it('keeps motion optional and remembers a pause across visits', async () => {
-      const home = mountHome({ site_name: '海上列车' })
-      expect(home.get('.christmas-scene').attributes('aria-hidden')).toBe('true')
-      await home.get('button[aria-label="home.pauseWinter"]').trigger('click')
-      expect(home.get('.christmas-scene').classes()).toContain('stopped')
-      home.unmount()
-
-      const next = mountHome({ site_name: 'Sea Train' })
-      expect(next.get('.christmas-scene').classes()).toContain('stopped')
-      await next.get('button[aria-label="home.resumeWinter"]').trigger('click')
-      expect(next.get('.christmas-scene').classes()).not.toContain('stopped')
-      next.unmount()
-    })
-
-    it.each([
-      { site_name: 'Different site' },
-      { site_name: '海上列车', compact_home_enabled: true },
-      { site_name: '海上列车', home_content: '<b>Custom page</b>' },
-      { site_name: '海上列车', home_content: 'https://example.com/' },
-    ])('leaves other brands and page modes alone: %o', (settings) => {
-      const home = mountHome(settings)
+      const home = mountHome({ site_name: siteName })
       expect(home.find('.christmas-scene').exists()).toBe(false)
-      expect(home.find('button[aria-label="home.pauseWinter"]').exists()).toBe(false)
-      home.unmount()
-    })
-
-    it('restores the regular hero outside December', () => {
-      vi.setSystemTime(new Date(2027, 0, 1))
-      const home = mountHome({ site_name: '海上列车' })
-      expect(home.find('.christmas-scene').exists()).toBe(false)
+      expect(home.find('.blur-3xl').exists()).toBe(true)
       expect(home.get('main a').text()).toContain('home.getStarted')
+      await home.get('button[title="home.switchToDark"]').trigger('click')
+      expect(document.documentElement.classList.contains('dark')).toBe(true)
+      await home.get('button[title="home.switchToLight"]').trigger('click')
+      expect(document.documentElement.classList.contains('dark')).toBe(false)
       home.unmount()
     })
   })
@@ -222,6 +201,39 @@ describe('HomeView compact mode', () => {
       await flushPromises()
       expect(hasRedeemLink(wrapper)).toBe(mode === 'guest' || mode === 'user')
       wrapper.unmount()
+    })
+  })
+
+  describe.each([false, true])('invite rewards (compact=%s)', compact => {
+    const banner = '[data-testid="home-invite-boost"]'
+    const reward = { card_count: 3, trial_total_usd: '37.5', monthly_min_usd: '180', monthly_max_usd: '180' }
+
+    it.each(['guest', 'member'])('shows configured totals and links a %s to the invite route', async mode => {
+      authStore.isAuthenticated = mode === 'member'
+      vi.mocked(getHomeProducts).mockResolvedValueOnce({ ...products, invite_boost: reward })
+      const home = mountHome({ compact_home_enabled: compact, invite_boost_enabled: true })
+      expect(home.find(banner).exists()).toBe(false)
+      await flushPromises()
+      const promo = home.get(banner)
+      expect(promo.findAll('strong').map(amount => amount.text())).toEqual(['$37.5', '$180'])
+      expect(promo.getComponent(RouterLinkStub).props('to')).toBe('/affiliate')
+      home.unmount()
+    })
+
+    it.each(['closed', 'missing', 'simple', 'backend', 'custom'])('hides rewards when %s', async mode => {
+      authStore.isSimpleMode = mode === 'simple'
+      appStore.backendModeEnabled = mode === 'backend'
+      vi.mocked(getHomeProducts).mockResolvedValueOnce({
+        ...products, invite_boost: mode === 'missing' ? undefined : reward
+      })
+      const home = mountHome({
+        compact_home_enabled: compact,
+        invite_boost_enabled: mode !== 'closed',
+        home_content: mode === 'custom' ? '<h1>Custom</h1>' : ''
+      })
+      await flushPromises()
+      expect(home.find(banner).exists()).toBe(false)
+      home.unmount()
     })
   })
 

@@ -36,6 +36,7 @@ const products: HomeProducts = {
 }
 
 async function mountHome(settings: HomeProducts) {
+  app.cachedPublicSettings = { invite_boost_enabled: true }
   i18n.global.locale.value = 'en'
   vi.mocked(getHomeProducts).mockResolvedValueOnce(settings)
   vi.mocked(getHomeModelEstimates).mockResolvedValueOnce({
@@ -69,17 +70,15 @@ describe('HomeView locale', () => {
     expect(home.get('#pass-activation-hint').text()).toContain('选购拼车月卡，付款后回站兑码开通')
   })
 
-  it('keeps the same offer, tier details and estimate period when switching languages', async () => {
+  it('retires the expired Christmas sale in both languages and preserves tier details and estimates', async () => {
     const home = await mountHome(products)
     const estimates = home.get('[aria-labelledby="model-estimates-title"]')
     const plans = home.get('#plans')
     expect(estimates.text()).toContain('past 7 days')
     expect(home.get('h1 + p').text()).toContain('$200')
     expect(plans.get('h2').text()).toMatch(/journey|trip|voyage/i)
-    const promo = plans.get('h2 + p').text()
-    expect(promo).toMatch(/Christmas/i)
-    expect(promo).toMatch(/\b5% off/i)
-    expect(promo).toMatch(/all plans/i)
+    expect(plans.find('h2 + p').exists()).toBe(false)
+    expect(plans.text()).not.toMatch(/Christmas|圣诞/)
     expect(plans.get('tbody td').text()).toContain('Pro (4 seats, ~5×)')
 
     i18n.global.locale.value = 'zh'
@@ -87,8 +86,33 @@ describe('HomeView locale', () => {
     expect(estimates.text()).toContain('基于过去 7 天数据估算')
     expect(home.get('h1 + p').text()).toBe(copy.hero_subtitle)
     expect(plans.get('h2').text()).toBe(copy.title)
-    expect(plans.get('h2 + p').text()).toBe(copy.subtitle)
+    expect(plans.find('h2 + p').exists()).toBe(false)
+    expect(plans.text()).not.toContain('圣诞')
     expect(plans.get('tbody td').text()).toBe(products.gpt_carpool.tiers[0].name)
+  })
+
+  it('renders invitation totals and current terms in both languages without hiding a new promo', async () => {
+    const home = await mountHome({
+      ...products,
+      copy: { ...copy, subtitle: '新年优惠' },
+      invite_boost: { card_count: 2, trial_total_usd: '60', monthly_min_usd: '100', monthly_max_usd: '200' }
+    })
+    const banner = home.get('[aria-labelledby="home-boost-title"]')
+    expect(home.get('#plans-title + p').text()).toBe('新年优惠')
+    expect(banner.text()).toContain('first paid monthly pass')
+    expect(banner.text()).toContain('2 boost cards')
+    expect(banner.get('a').text()).toBe('Invite now')
+    i18n.global.locale.value = 'zh'
+    await flushPromises()
+    expect(banner.text()).toContain('首次开通付费月卡')
+    expect(banner.text()).toContain('2 张加油卡')
+    expect(banner.get('a').text()).toBe('立即邀请')
+    const [trial, monthly] = banner.findAll('dd')
+    expect(trial.text()).toBe('$60')
+    expect(monthly.findAll('strong').map(amount => amount.text())).toEqual(['$100', '$200'])
+    expect(monthly.text()).toContain('至少')
+    expect(monthly.text()).toContain('最高')
+    expect(home.get('#plans-title + p').text()).toBe('新年优惠')
   })
 
   it('respects intentionally hidden page and product fields in English', async () => {

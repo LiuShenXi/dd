@@ -86,6 +86,24 @@
     @apply dark:shadow-primary-500/20;
   }
 
+  .btn-reward {
+    @apply inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-xl;
+    @apply bg-gradient-to-r from-pink-600 via-fuchsia-600 to-violet-700;
+    @apply font-bold text-white shadow-md shadow-fuchsia-500/30 transition;
+    @apply hover:from-fuchsia-700 hover:to-violet-800;
+    @apply focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-fuchsia-500;
+    background-size: 165% 100%;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .btn-reward { animation: reward-pulse 2.2s ease-in-out infinite; }
+  }
+
+  @keyframes reward-pulse {
+    0%, 100% { background-position: left center; box-shadow: 0 4px 12px rgb(217 70 239 / 0.25); }
+    50% { background-position: right center; box-shadow: 0 6px 18px rgb(217 70 239 / 0.45); }
+  }
+
   .btn-secondary {
     @apply bg-white dark:bg-dark-800;
     @apply text-gray-700 dark:text-gray-200;

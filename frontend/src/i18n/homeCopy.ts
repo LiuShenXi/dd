@@ -6,12 +6,13 @@ const english = new Map<string, string>([
   ['海上列车', 'Sea Train'],
   ['大模型 200 美元档位订阅拼车平台', 'Share the cost of $200 AI subscription plans'],
   ['开始您的旅途', 'Start your journey'],
-  ['🎄🎄圣诞促销，所有套餐 9.5 折🎄🎄', '🎄🎄 Christmas sale · 5% off all plans 🎄🎄'],
   ['立即开始', 'Get started'],
   ['进入控制台', 'Go to dashboard']
 ])
 
 export function localizedHomeCopy(copy: HomePageCopy | undefined, locale: string): HomePageCopy | undefined {
+  // Retire only the expired campaign saved in existing home settings.
+  if (copy?.subtitle === '🎄🎄圣诞促销，所有套餐 9.5 折🎄🎄') copy = { ...copy, subtitle: '' }
   if (!copy || locale !== 'en') return copy
   return Object.fromEntries(
     Object.entries(copy).map(([key, value]) => [key, english.get(value) ?? value])

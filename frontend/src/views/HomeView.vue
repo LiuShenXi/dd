@@ -68,7 +68,7 @@
       </nav>
     </header>
 
-    <main class="flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
+    <main class="flex min-w-0 flex-1 flex-col items-center justify-center gap-10 px-4 py-16 sm:px-6">
       <div class="min-w-0 max-w-2xl text-center">
         <img
           :src="siteLogo || '/water-train-logo.png'"
@@ -85,6 +85,7 @@
           :show-redeem="showRedeem"
         />
       </div>
+      <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" class="max-w-5xl" />
     </main>
 
     <footer class="min-w-0 border-t border-gray-200 px-4 py-5 text-center text-sm text-gray-500 [overflow-wrap:anywhere] sm:px-6 dark:border-dark-800 dark:text-dark-400">
@@ -98,7 +99,7 @@
     class="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
   >
     <!-- Background Decorations -->
-    <div v-if="!christmas" class="pointer-events-none absolute inset-0 overflow-hidden">
+    <div class="pointer-events-none absolute inset-0 overflow-hidden">
       <div
         class="absolute -right-40 -top-40 h-96 w-96 rounded-full bg-primary-400/20 blur-3xl"
       ></div>
@@ -127,7 +128,7 @@
         </div>
 
         <!-- Nav Actions -->
-        <div class="flex min-w-0 flex-wrap items-center justify-end" :class="christmas || trial.available ? 'gap-1 sm:gap-3' : 'gap-3'">
+        <div class="flex min-w-0 flex-wrap items-center justify-end" :class="trial.available ? 'gap-1 sm:gap-3' : 'gap-3'">
           <!-- Language Switcher -->
           <LocaleSwitcher />
 
@@ -153,20 +154,6 @@
             <Icon name="grid" size="md" />
             <span class="hidden sm:inline">{{ t('nav.modelPlaza') }}</span>
           </router-link>
-
-          <button
-            v-if="christmas"
-            type="button"
-            class="rounded-lg p-2 text-teal-800 hover:bg-white/60 focus-visible:outline-teal-700 motion-reduce:hidden dark:text-teal-100 dark:hover:bg-white/10"
-            :title="paused ? t('home.resumeWinter') : t('home.pauseWinter')"
-            :aria-label="paused ? t('home.resumeWinter') : t('home.pauseWinter')"
-            @click="toggleChristmas"
-          >
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path v-for="angle in [0, 60, 120]" :key="angle" :transform="`rotate(${angle} 12 12)`" d="M12 1v22M9 3l3 3 3-3M9 21l3-3 3 3" />
-              <path v-if="paused" d="M2 2l20 20" stroke-width="2.5" />
-            </svg>
-          </button>
 
           <!-- Theme Toggle -->
           <button
@@ -218,45 +205,38 @@
     </header>
 
     <!-- Main Content -->
-    <main class="relative z-10 flex-1 px-6 pb-16" :class="christmas ? 'pt-6' : 'pt-16'">
-      <div class="mx-auto max-w-6xl">
-        <!-- Hero Section - Left/Right Layout -->
+    <main class="relative z-10 flex-1 px-6 pb-16" :class="inviteBoost ? 'pt-6 sm:pt-10' : 'pt-16'">
+      <div class="mx-auto mb-12 flex max-w-6xl flex-wrap items-center justify-center gap-y-9 lg:gap-x-16">
+        <!-- Hero Section -->
         <div
-          class="mb-12 flex flex-col items-center gap-10 lg:flex-row lg:gap-16"
-          :class="{ 'justify-center': !showHero, 'winter-hero lg:mb-16': christmas }"
+          v-if="showHero || showRedeem"
+          class="w-full min-w-0 text-center [overflow-wrap:anywhere] lg:flex-1 lg:text-left"
         >
-          <!-- Left: Text Content -->
-          <div
-            v-if="showHero || showRedeem"
-            class="min-w-0 max-w-full flex-1 text-center [overflow-wrap:anywhere] lg:text-left"
-            :class="{ 'winter-copy': christmas }"
+          <h1
+            v-if="copy.hero_title"
+            class="text-4xl font-bold text-gray-900 dark:text-white md:text-5xl lg:text-6xl"
           >
-            <ChristmasScene v-if="christmas" :paused="paused" />
-            <h1
-              v-if="copy.hero_title"
-              class="text-4xl font-bold text-gray-900 dark:text-white md:text-5xl lg:text-6xl"
-            >
-              {{ copy.hero_title }}
-            </h1>
-            <p v-if="copy.hero_subtitle" class="text-lg text-gray-600 dark:text-dark-300 md:text-xl" :class="{ 'mt-4': copy.hero_title }">
-              {{ copy.hero_subtitle }}
-            </p>
-            <HomeActions
-              v-if="heroButton || showRedeem"
-              :class="{ 'mt-8': copy.hero_title || copy.hero_subtitle }"
-              :to="isAuthenticated ? dashboardPath : '/login'"
-              :label="heroButton"
-              :show-redeem="showRedeem"
-            />
-          </div>
-
-          <HomeModelEstimates />
+            {{ copy.hero_title }}
+          </h1>
+          <p v-if="copy.hero_subtitle" class="text-lg text-gray-600 dark:text-dark-300 md:text-xl" :class="{ 'mt-4': copy.hero_title }">
+            {{ copy.hero_subtitle }}
+          </p>
+          <HomeActions
+            v-if="heroButton || showRedeem"
+            :class="{ 'mt-8': copy.hero_title || copy.hero_subtitle }"
+            :to="isAuthenticated ? dashboardPath : '/login'"
+            :label="heroButton"
+            :show-redeem="showRedeem"
+          />
         </div>
+
+        <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" class="lg:order-last" />
+        <HomeModelEstimates />
       </div>
 
       <div v-if="carpoolProducts.length" class="mx-auto max-w-[96rem]">
         <section id="plans" :aria-labelledby="copy.title ? 'plans-title' : undefined" class="mb-16">
-          <div v-if="copy.title || promotion" class="mb-10 space-y-3 text-center [overflow-wrap:anywhere]" :class="{ 'winter-plans': christmas }">
+          <div v-if="copy.title || promotion" class="mb-10 space-y-3 text-center [overflow-wrap:anywhere]">
             <h2 v-if="copy.title" id="plans-title" class="text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">
               {{ copy.title }}
             </h2>
@@ -319,7 +299,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { isBuiltInSiteName } from '@/utils/branding'
 import { useAuthStore, useAppStore } from '@/stores'
 import { useFreeTrial } from '@/stores/freeTrial'
 import FreeTrialLink from '@/components/common/FreeTrialLink.vue'
@@ -329,8 +308,8 @@ import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import CarpoolProductCard from '@/components/home/CarpoolProductCard.vue'
 import HomeActions from '@/components/home/HomeActions.vue'
+import HomeInviteBoost from '@/components/home/HomeInviteBoost.vue'
 import HomeModelEstimates from '@/components/home/HomeModelEstimates.vue'
-import ChristmasScene from '@/components/home/ChristmasScene.vue'
 import { localizedHomeCopy } from '@/i18n/homeCopy'
 import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import { useHomeProducts } from '@/composables/useHomeProducts'
@@ -385,20 +364,14 @@ const userInitial = computed(() => {
 const currentYear = computed(() => new Date().getFullYear())
 
 const { products: carpoolProducts, data } = useHomeProducts()
+const inviteBoost = computed(() =>
+  showRedeem.value && isFeatureFlagEnabled(FeatureFlags.inviteBoost)
+    ? data.value?.invite_boost
+    : undefined
+)
 const copy = computed(() => ({ ...defaults.value, ...localizedHomeCopy(data.value?.copy, locale.value) }))
 const heroButton = computed(() => isAuthenticated.value ? copy.value.go_to_dashboard : copy.value.get_started)
 const showHero = computed(() => copy.value.hero_title || copy.value.hero_subtitle || heroButton.value)
-const christmas = computed(() =>
-  Boolean(showHero.value) && new Date().getMonth() === 11 &&
-  isBuiltInSiteName(appStore.cachedPublicSettings?.site_name || appStore.siteName)
-)
-const pauseKey = 'home:christmas-paused'
-const paused = ref(localStorage.getItem(pauseKey) === 'true')
-
-function toggleChristmas() {
-  paused.value = !paused.value
-  localStorage.setItem(pauseKey, String(paused.value))
-}
 
 // 接口失败时保留待定卡片，但不发布可能已撤下的优惠或联系方式。
 const promotion = computed(() => data.value ? copy.value.subtitle : '')
@@ -438,70 +411,3 @@ onMounted(() => {
   }
 })
 </script>
-
-<style scoped>
-.winter-hero {
-  position: relative;
-  isolation: isolate;
-}
-
-.winter-copy {
-  position: relative;
-  width: 100%;
-  padding-bottom: clamp(9rem, 38vw, 12rem);
-}
-
-.winter-copy h1 {
-  position: relative;
-  width: fit-content;
-  margin-inline: auto;
-  color: #123e50;
-  letter-spacing: .035em;
-  text-shadow: 0 2px 0 #fff9;
-}
-
-.winter-copy h1::after {
-  content: '';
-  position: absolute;
-  top: -.58em;
-  right: -.51em;
-  width: 1.35em;
-  height: .96em;
-  background: url('@/assets/christmas-hat.svg') center / contain no-repeat;
-  pointer-events: none;
-}
-
-.winter-copy p {
-  color: #234c5c;
-  text-shadow: 0 1px 3px #fff;
-}
-
-.winter-plans p {
-  color: #ad3937;
-  font-weight: 500;
-}
-
-.dark .winter-copy h1,
-.dark .winter-copy p {
-  color: #f2fbff;
-  text-shadow: 0 1px 6px #062137;
-}
-
-.dark .winter-plans p {
-  color: #ffb7aa;
-}
-
-@media (min-width: 1024px) {
-  .winter-copy h1 { margin-inline: 0; }
-
-  .winter-copy {
-    position: static;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-height: 24rem;
-    padding-block: 1.5rem 10rem;
-  }
-}
-</style>
