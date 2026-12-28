@@ -18,9 +18,9 @@ export default {
     activatePassHint: '选购拼车月卡，付款后回站兑码开通。',
     inviteBoost: {
       title: '邀请好友，领加油卡',
-      rule: '每邀请一位新用户注册并首次开通付费月卡，你就能获得 {count} 张加油卡，本期订阅内有效。',
+      rule: '每邀请一位好友注册，对方的首张正式月卡生效后，你就能获得 {count} 张加油卡，本期订阅内有效。',
       trial: '免费体验用户',
-      paid: '付费月卡用户',
+      paid: '正式月卡用户',
       minimum: '至少',
       maximum: '最高',
       invite: '立即邀请'

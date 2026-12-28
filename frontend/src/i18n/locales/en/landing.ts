@@ -18,9 +18,9 @@ export default {
     activatePassHint: 'Choose a monthly pass, then return with your code to activate it.',
     inviteBoost: {
       title: 'Invite friends, earn boosts',
-      rule: 'Earn {count} boost cards for each friend who signs up with your invite and buys their first paid monthly pass. Use them before your pass expires.',
+      rule: 'For each friend you refer, earn {count} boost cards when their first monthly pass takes effect. Use them before your current pass expires.',
       trial: 'Free trial',
-      paid: 'Paid monthly pass',
+      paid: 'Monthly pass',
       minimum: 'At least',
       maximum: 'Up to',
       invite: 'Invite now'

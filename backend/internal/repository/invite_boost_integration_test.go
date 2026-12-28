@@ -246,25 +246,110 @@ func TestInviteBoostPaidMonthOnceAcrossChannels(t *testing.T) {
 	claimed, err := aff.ClaimInviteBoost(ctx, owner, detail.Cards[0].ID)
 	require.NoError(t, err)
 	require.Equal(t, "active", claimed.Status)
+}
 
-	// An administrative opening with no payment is not a qualifying purchase.
-	otherRepo, other, otherGroup, otherPlan := newSyntheticCarpoolTermDependencies(t)
-	bindBoostFriend(t, aff, owner, other)
-	otherTerm, _, err := otherRepo.CreateTerm(ctx, domain.CreateCarpoolTermParams{
-		UserID: other, GroupID: otherGroup, PlanID: otherPlan, ActorID: other, Mode: "new",
-		Operation: carpoolTestOperation("open_term", other),
+func TestInviteBoostManualCarpoolWithoutReceipt(t *testing.T) {
+	ctx := t.Context()
+	aff, owner := newInviteBoostCarpoolOwner(t)
+	f := newVoucherFixture(t)
+	bindBoostFriend(t, aff, owner, f.user)
+
+	// A friend can already have a 28-day trial when an admin opens their first month.
+	client := testEntClient(t)
+	group := client.Group.Create().SetName(uuid.NewString()).SetPlatform(service.PlatformOpenAI).
+		SetSubscriptionType(service.SubscriptionTypeSubscription).SetWeeklyLimitUsd(5).SaveX(ctx)
+	start := carpoolDatabaseNow(t, ctx)
+	client.UserSubscription.Create().SetUserID(f.user).SetGroupID(group.ID).
+		SetStartsAt(start).SetExpiresAt(start.AddDate(0, 0, 28)).SetTrialQuotaUsd(5).SaveX(ctx)
+	requireInviteBoostCount(t, aff, owner, 0)
+
+	params := domain.CreateCarpoolTermParams{
+		UserID: f.user, GroupID: f.gpt, PlanID: f.plan, ActorID: f.actor,
+		Operation: carpoolTestOperation("open_term", f.actor),
+	}
+	term, _, err := f.repo.CreateTerm(ctx, params)
+	require.NoError(t, err)
+	require.Equal(t, domain.CarpoolTermActive, term.Status)
+	requireInviteBoostCount(t, aff, owner, 2)
+	var receipts int
+	require.NoError(t, integrationDB.QueryRowContext(ctx, `SELECT count(*) FROM carpool_payments WHERE term_id=$1`, term.ID).Scan(&receipts))
+	require.Zero(t, receipts)
+
+	replay, _, err := f.repo.CreateTerm(ctx, params)
+	require.NoError(t, err)
+	require.Equal(t, term.ID, replay.ID)
+	_, err = f.repo.RecordPayment(ctx, term.ID, f.actor, *inviteBoostPrepayment(t), carpoolTestOperation("payment", f.actor))
+	require.NoError(t, err)
+	renewal, err := f.repo.RedeemCarpoolVoucher(ctx, f.user, f.issue(t, f.plan, f.gpt, 0))
+	require.NoError(t, err)
+	require.True(t, renewal.Renewed)
+	requireInviteBoostCount(t, aff, owner, 2)
+}
+
+func TestInviteBoostManualMonthStartsWithoutReceipt(t *testing.T) {
+	ctx := t.Context()
+	aff, owner := newInviteBoostCarpoolOwner(t)
+	f := newVoucherFixture(t)
+	bindBoostFriend(t, aff, owner, f.user)
+	start := carpoolDatabaseNow(t, ctx).Add(time.Hour)
+	term, _, err := f.repo.CreateTerm(ctx, domain.CreateCarpoolTermParams{
+		UserID: f.user, GroupID: f.gpt, PlanID: f.plan, ActorID: f.actor, StartsAt: &start,
+		Operation: carpoolTestOperation("open_term", f.actor),
 	})
 	require.NoError(t, err)
-	detail, err = aff.GetInviteBoosts(ctx, owner)
+	require.Equal(t, domain.CarpoolTermPending, term.Status)
+	requireInviteBoostCount(t, aff, owner, 0)
+
+	startInviteBoostPrepaidMonth(t, f.user)
+	_, err = f.repo.EnsureCurrentCycle(ctx, term.ID, carpoolDatabaseNow(t, ctx))
 	require.NoError(t, err)
-	require.Len(t, detail.Cards, 2)
-	_, err = otherRepo.RecordPayment(ctx, otherTerm.ID, other, domain.CarpoolPaymentInput{
-		PaymentKind: "payment", PaidAt: time.Now(), Channel: "offline", AmountCNY: decimal.NewFromInt(100),
-	}, carpoolTestOperation("payment", other))
+	requireInviteBoostCount(t, aff, owner, 2)
+}
+
+func TestInviteBoostManualDualMonthGrantsOnePair(t *testing.T) {
+	ctx := t.Context()
+	aff, owner := newInviteBoostCarpoolOwner(t)
+	f := newVoucherFixture(t)
+	bindBoostFriend(t, aff, owner, f.user)
+	dual, err := f.repo.CreateDualTerm(ctx, domain.CreateCarpoolDualTermParams{
+		UserID: f.user, GPTGroupID: f.gpt, GeminiGroupID: f.gemini, ActorID: f.actor,
+		PlanID:    f.planID(t, domain.CarpoolDualScopeID, "four_seat"),
+		Operation: carpoolTestOperation("open_dual_term", f.actor),
+	})
 	require.NoError(t, err)
-	detail, err = aff.GetInviteBoosts(ctx, owner)
-	require.NoError(t, err)
-	require.Len(t, detail.Cards, 4)
+	require.Equal(t, domain.CarpoolTermActive, dual.Status)
+	require.True(t, dual.PaymentNetCNY.IsZero())
+	requireInviteBoostCount(t, aff, owner, 2)
+}
+
+func TestInviteBoostManualWindowMonth(t *testing.T) {
+	ctx := t.Context()
+	aff, owner := newInviteBoostCarpoolOwner(t)
+	client := testEntClient(t)
+	admin := mustCreateUser(t, client, &service.User{Role: service.RoleAdmin})
+	group := client.Group.Create().SetName(uuid.NewString()).SetPlatform(service.PlatformOpenAI).
+		SetSubscriptionType(service.SubscriptionTypeSubscription).SetWeeklyLimitUsd(100).SaveX(ctx)
+	friend := mustCreateUser(t, client, &service.User{})
+	bindBoostFriend(t, aff, owner, friend.ID)
+	start := carpoolDatabaseNow(t, ctx)
+	sub := client.UserSubscription.Create().SetUserID(friend.ID).SetGroupID(group.ID).SetAssignedBy(admin.ID).
+		SetStartsAt(start).SetExpiresAt(start.AddDate(0, 0, 30)).SaveX(ctx)
+	requireInviteBoostCount(t, aff, owner, 2)
+	client.UserSubscription.UpdateOneID(sub.ID).SetExpiresAt(start.AddDate(0, 0, 60)).ExecX(ctx)
+	require.NoError(t, inviteTestOrder(friend.ID, "subscription", 30, 100))
+	requireInviteBoostCount(t, aff, owner, 2)
+
+	// A conversion reuses the trial row. Only the new formal term qualifies.
+	other := mustCreateUser(t, client, &service.User{})
+	bindBoostFriend(t, aff, owner, other.ID)
+	start = carpoolDatabaseNow(t, ctx)
+	trial := client.UserSubscription.Create().SetUserID(other.ID).SetGroupID(group.ID).
+		SetStartsAt(start).SetExpiresAt(start.AddDate(0, 0, 28)).SetTrialQuotaUsd(5).SaveX(ctx)
+	requireInviteBoostCount(t, aff, owner, 2)
+	start = carpoolDatabaseNow(t, ctx)
+	client.UserSubscription.UpdateOneID(trial.ID).ClearTrialQuotaUsd().SetAssignedBy(admin.ID).
+		SetStartsAt(start).SetExpiresAt(start.AddDate(0, 0, 28)).ExecX(ctx)
+	requireInviteBoostCount(t, aff, owner, 4)
 }
 
 func TestInviteBoostNoEligibleInviterAtFirstPurchase(t *testing.T) {

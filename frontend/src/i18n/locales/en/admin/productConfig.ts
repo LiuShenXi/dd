@@ -77,7 +77,7 @@ export default {
     inviteBoost: {
       title: 'Referral boost cards',
       enabled: 'Enable rewards',
-      hint: 'Referrers with an active monthly or trial pass earn cards when a friend signs up through their referral and activates their first paid monthly pass. Claude weekly passes, free trials, renewals and top-ups do not qualify. Turning this off preserves issued cards.',
+      hint: 'Referrers with an active monthly or trial pass earn cards when a referred friend’s first monthly pass takes effect. Passes activated by an admin count even without a payment record. Claude weekly passes, free trials, renewals and top-ups do not qualify. Turning this off preserves issued cards.',
       count: 'Cards per friend',
       minimum: 'Monthly pass minimum per card (USD)',
       trialAmount: 'Trial pass credit per card (USD)',
