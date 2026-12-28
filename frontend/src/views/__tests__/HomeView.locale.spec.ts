@@ -95,16 +95,23 @@ describe('HomeView locale', () => {
     const home = await mountHome({
       ...products,
       copy: { ...copy, subtitle: '新年优惠' },
-      invite_boost: { card_count: 2, trial_total_usd: '60', monthly_min_usd: '100', monthly_max_usd: '200' }
+      invite_boost: {
+        free_trial_quota_usd: '5', card_count: 2, trial_total_usd: '60', monthly_min_usd: '100', monthly_max_usd: '200'
+      }
     })
     const banner = home.get('[aria-labelledby="home-boost-title"]')
     expect(home.get('#plans-title + p').text()).toBe('新年优惠')
+    expect(banner.text()).toContain('New user offer')
+    expect(banner.text()).toContain('$5 free credit')
     expect(banner.text()).toContain('first monthly pass takes effect')
     expect(banner.text()).not.toMatch(/paid monthly pass/i)
     expect(banner.text()).toContain('2 boost cards')
     expect(banner.get('a').text()).toBe('Invite now')
     i18n.global.locale.value = 'zh'
     await flushPromises()
+    expect(banner.text()).toContain('新用户可领')
+    expect(banner.text()).toContain('$5 免费额度')
+    expect(banner.get('dl').text()).not.toContain('$5')
     expect(banner.text()).toContain('首张正式月卡生效')
     expect(banner.text()).not.toContain('付费月卡')
     expect(banner.text()).toContain('2 张加油卡')

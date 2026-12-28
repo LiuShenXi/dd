@@ -3,7 +3,8 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
 import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
-import { redeemAPI } from '@/api/redeem'
+import { redeemAPI, type FreeTrialOffer } from '@/api/redeem'
+import { deferred } from '@/__tests__/subscriptionQuotaFixtures'
 import HomeView from '../HomeView.vue'
 
 vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn(), getHomeModelEstimates: vi.fn() }))
@@ -215,10 +216,70 @@ describe('HomeView compact mode', () => {
       expect(home.find(banner).exists()).toBe(false)
       await flushPromises()
       const promo = home.get(banner)
+      expect(promo.find('.welcome').exists()).toBe(false)
+      expect(promo.text()).not.toContain('home.inviteBoost.newUser')
       expect(promo.findAll('strong').map(amount => amount.text())).toEqual(['$37.5', '$180'])
       expect(promo.getComponent(RouterLinkStub).props('to')).toBe('/affiliate')
       home.unmount()
     })
+
+    it('shows the configured new user credit to guests without checking personal eligibility', async () => {
+      vi.mocked(getHomeProducts).mockResolvedValueOnce({
+        ...products, invite_boost: { ...reward, free_trial_quota_usd: '7.25' }
+      })
+      const home = mountHome({ compact_home_enabled: compact, invite_boost_enabled: true })
+      await flushPromises()
+      const promo = home.get(banner)
+      expect(promo.text()).toContain('home.inviteBoost.newUser')
+      expect(promo.text()).toContain('$7.25')
+      expect(promo.get('dl').text()).not.toContain('$7.25')
+      expect(redeemAPI.getFreeTrialOffer).not.toHaveBeenCalled()
+      home.unmount()
+    })
+
+    it.each(['eligible', 'claimed', 'ineligible', 'disabled', 'offline'])(
+      'waits for personal eligibility and shares the header request (status=%s)', async mode => {
+        authStore.isAuthenticated = true
+        authStore.user = { id: 42 }
+        vi.mocked(getHomeProducts).mockClear().mockResolvedValueOnce({
+          ...products, invite_boost: { ...reward, free_trial_quota_usd: '5' }
+        })
+        const request = deferred<FreeTrialOffer>()
+        vi.mocked(redeemAPI.getFreeTrialOffer).mockReturnValueOnce(request.promise)
+        const home = mountHome({ compact_home_enabled: compact, invite_boost_enabled: true })
+        const expectOriginalRewards = () => {
+          const promo = home.get(banner)
+          expect(promo.find('.welcome').exists()).toBe(false)
+          expect(promo.text()).not.toContain('home.inviteBoost.newUser')
+          expect(promo.text()).not.toContain('$5')
+          expect(promo.text()).not.toContain('$7.25')
+          expect(promo.findAll('dt').map(item => item.text())).toEqual(['home.inviteBoost.trial', 'home.inviteBoost.paid'])
+          expect(promo.findAll('strong').map(item => item.text())).toEqual(['$37.5', '$180'])
+          expect(promo.getComponent(RouterLinkStub).props('to')).toBe('/affiliate')
+        }
+        await flushPromises()
+        expectOriginalRewards()
+
+        if (mode === 'offline') request.reject(new Error('offline'))
+        else request.resolve({
+          enabled: mode !== 'disabled', eligible: mode !== 'ineligible', claimed: mode === 'claimed',
+          amount_usd: 7.25, validity_days: 28, group_id: 11
+        })
+        await flushPromises()
+        if (mode === 'eligible') {
+          const promo = home.get(banner)
+          expect(promo.get('.welcome').text()).toContain('home.inviteBoost.newUser')
+          expect(promo.get('.welcome').text()).toContain('$7.25')
+          expect(promo.text()).not.toContain('$5')
+          expect(home.get('[data-testid="home-free-trial"]').text()).toContain('$7.25')
+        } else {
+          expectOriginalRewards()
+        }
+        expect(redeemAPI.getFreeTrialOffer).toHaveBeenCalledOnce()
+        expect(getHomeProducts).toHaveBeenCalledOnce()
+        home.unmount()
+      }
+    )
 
     it.each(['closed', 'missing', 'simple', 'backend', 'custom'])('hides rewards when %s', async mode => {
       authStore.isSimpleMode = mode === 'simple'

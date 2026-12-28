@@ -85,7 +85,7 @@
           :show-redeem="showRedeem"
         />
       </div>
-      <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" class="max-w-5xl" />
+      <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="max-w-5xl" />
     </main>
 
     <footer class="min-w-0 border-t border-gray-200 px-4 py-5 text-center text-sm text-gray-500 [overflow-wrap:anywhere] sm:px-6 dark:border-dark-800 dark:text-dark-400">
@@ -230,7 +230,7 @@
           />
         </div>
 
-        <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" class="lg:order-last" />
+        <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="lg:order-last" />
         <HomeModelEstimates />
       </div>
 
@@ -369,6 +369,12 @@ const inviteBoost = computed(() =>
     ? data.value?.invite_boost
     : undefined
 )
+// Once signed in, only advertise the offer confirmed for this account.
+const inviteTrialQuota = computed(() => {
+  if (isAuthenticated.value) return trial.available ? trial.quota : undefined
+  const quota = inviteBoost.value?.free_trial_quota_usd
+  return quota ? `$${quota}` : undefined
+})
 const copy = computed(() => ({ ...defaults.value, ...localizedHomeCopy(data.value?.copy, locale.value) }))
 const heroButton = computed(() => isAuthenticated.value ? copy.value.go_to_dashboard : copy.value.get_started)
 const showHero = computed(() => copy.value.hero_title || copy.value.hero_subtitle || heroButton.value)

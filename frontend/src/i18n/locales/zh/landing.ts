@@ -17,6 +17,11 @@ export default {
     activatePass: '自助开通',
     activatePassHint: '选购拼车月卡，付款后回站兑码开通。',
     inviteBoost: {
+      newUser: '新用户可领',
+      credit: '免费额度',
+      shortRule: '每位受邀好友的首张正式月卡生效后，你可领 {count} 张加油卡，本期订阅内有效。',
+      trialReward: '体验卡用户可得',
+      monthlyReward: '正式月卡用户可得',
       title: '邀请好友，领加油卡',
       rule: '每邀请一位好友注册，对方的首张正式月卡生效后，你就能获得 {count} 张加油卡，本期订阅内有效。',
       trial: '免费体验用户',

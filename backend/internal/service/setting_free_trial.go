@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -61,6 +62,34 @@ func (s *SettingService) GetFreeTrialSettings(ctx context.Context) (*FreeTrialWe
 		return nil, err
 	}
 	return parseFreeTrialSettings(raw), nil
+}
+
+// GetPublicFreeTrialQuota returns zero when the offer is unavailable.
+// Account eligibility is checked separately during redemption.
+func (s *SettingService) GetPublicFreeTrialQuota(ctx context.Context) (float64, error) {
+	if s.defaultSubGroupReader == nil || (s.cfg != nil && s.cfg.RunMode == config.RunModeSimple) {
+		return 0, nil
+	}
+	card, err := s.GetFreeTrialSettings(ctx)
+	if err != nil || !card.Enabled {
+		return 0, err
+	}
+
+	// The public homepage doesn't need to count the group's accounts.
+	getGroup := s.defaultSubGroupReader.GetByID
+	if reader, ok := s.defaultSubGroupReader.(interface {
+		GetByIDLite(context.Context, int64) (*Group, error)
+	}); ok {
+		getGroup = reader.GetByIDLite
+	}
+	group, err := getGroup(ctx, card.GroupID)
+	if errors.Is(err, ErrGroupNotFound) {
+		return 0, nil
+	}
+	if err != nil || !card.ValidGroup(group) {
+		return 0, err
+	}
+	return card.QuotaUSD, nil
 }
 
 func (s *SettingService) SetFreeTrialSettings(ctx context.Context, card *FreeTrialWeekCard) error {

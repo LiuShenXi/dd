@@ -39,11 +39,15 @@ type homeProductsSettingRepo struct {
 	service.SettingRepository
 	values         map[string]string
 	inviteBoostErr error
+	freeTrialErr   error
 }
 
 func (r *homeProductsSettingRepo) GetValue(_ context.Context, key string) (string, error) {
 	if key == service.SettingKeyInviteBoost && r.inviteBoostErr != nil {
 		return "", r.inviteBoostErr
+	}
+	if key == service.SettingKeyFreeTrialWeekCard && r.freeTrialErr != nil {
+		return "", r.freeTrialErr
 	}
 	value, ok := r.values[key]
 	if !ok {
@@ -68,14 +72,44 @@ func TestGetHomeProductsInviteBoost(t *testing.T) {
 		domain.CarpoolDualScopeID:   {plan("1000", 30, true)},
 	}})
 	const campaign = `{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":30}`
+	const rewardsOnly = `{"card_count":2,"trial_total_usd":"60","monthly_min_usd":"100","monthly_max_usd":"200"}`
+	limit := 10.0
+	groups := &groupMapRepo{groups: map[int64]*service.Group{
+		12: {ID: 12, Platform: service.PlatformOpenAI, SubscriptionType: service.SubscriptionTypeSubscription,
+			Status: service.StatusActive, WeeklyLimitUSD: &limit},
+	}}
 	for _, tc := range []struct {
 		name, campaign, products, want string
-		err                            error
+		freeTrial                      string
+		err, freeTrialErr              error
 	}{
 		{
 			name: "highest pilot tier across all three scopes", campaign: campaign,
-			want: `{"card_count":2,"trial_total_usd":"60","monthly_min_usd":"100","monthly_max_usd":"200"}`,
+			want: rewardsOnly,
 		},
+		{
+			name: "free trial quota is separate from inviter rewards", campaign: campaign,
+			freeTrial: `{"enabled":true,"group_id":12,"quota_usd":5,"validity_days":28}`,
+			want:      `{"free_trial_quota_usd":"5","card_count":2,"trial_total_usd":"60","monthly_min_usd":"100","monthly_max_usd":"200"}`,
+		},
+		{
+			name: "custom free trial quota", campaign: campaign,
+			freeTrial: `{"enabled":true,"group_id":12,"quota_usd":7.25,"validity_days":14}`,
+			want:      `{"free_trial_quota_usd":"7.25","card_count":2,"trial_total_usd":"60","monthly_min_usd":"100","monthly_max_usd":"200"}`,
+		},
+		{
+			name: "disabled free trial", campaign: campaign, want: rewardsOnly,
+			freeTrial: `{"enabled":false,"group_id":12,"quota_usd":5,"validity_days":28}`,
+		},
+		{
+			name: "trial exceeds current group limit", campaign: campaign, want: rewardsOnly,
+			freeTrial: `{"enabled":true,"group_id":12,"quota_usd":11,"validity_days":28}`,
+		},
+		{
+			name: "deleted trial group", campaign: campaign, want: rewardsOnly,
+			freeTrial: `{"enabled":true,"group_id":13,"quota_usd":5,"validity_days":28}`,
+		},
+		{name: "trial settings unavailable", campaign: campaign, want: rewardsOnly, freeTrialErr: context.DeadlineExceeded},
 		{
 			name:     "custom rewards and sold-out dual tier",
 			campaign: `{"enabled":true,"card_count":3,"min_amount_usd":72.25,"trial_amount_usd":20.05}`,
@@ -101,11 +135,17 @@ func TestGetHomeProductsInviteBoost(t *testing.T) {
 			repo := &homeProductsSettingRepo{
 				values:         map[string]string{service.SettingKeyHomeProductsSettings: tc.products},
 				inviteBoostErr: tc.err,
+				freeTrialErr:   tc.freeTrialErr,
 			}
 			if tc.campaign != "" {
 				repo.values[service.SettingKeyInviteBoost] = tc.campaign
 			}
-			h := NewHomeProductsHandler(service.NewSettingService(repo, nil), carpool, nil)
+			if tc.freeTrial != "" {
+				repo.values[service.SettingKeyFreeTrialWeekCard] = tc.freeTrial
+			}
+			settings := service.NewSettingService(repo, nil)
+			settings.SetDefaultSubscriptionGroupReader(groups)
+			h := NewHomeProductsHandler(settings, carpool, nil)
 			w := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(w)
 			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/home/products", nil)
