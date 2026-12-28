@@ -57,6 +57,7 @@
             <Icon v-if="isDark" name="sun" size="md" />
             <Icon v-else name="moon" size="md" />
           </button>
+          <FreeTrialLink v-if="trial.available" :quota="trial.quota" data-testid="home-free-trial" />
           <router-link
             :to="isAuthenticated ? dashboardPath : '/login'"
             class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
@@ -116,17 +117,17 @@
     </div>
 
     <!-- Header -->
-    <header class="relative z-20 px-6 py-4">
+    <header class="relative z-20 py-4" :class="trial.available ? 'px-3 sm:px-6' : 'px-6'">
       <nav class="mx-auto flex max-w-6xl items-center justify-between">
         <!-- Logo -->
-        <div class="flex items-center">
+        <div class="flex shrink-0 items-center">
           <div class="h-10 w-10 overflow-hidden rounded-xl shadow-md">
             <img :src="siteLogo || '/water-train-icon.webp'" alt="Logo" class="h-full w-full object-contain" />
           </div>
         </div>
 
         <!-- Nav Actions -->
-        <div class="flex items-center" :class="christmas ? 'flex-wrap justify-end gap-1 sm:gap-3' : 'gap-3'">
+        <div class="flex min-w-0 flex-wrap items-center justify-end" :class="christmas || trial.available ? 'gap-1 sm:gap-3' : 'gap-3'">
           <!-- Language Switcher -->
           <LocaleSwitcher />
 
@@ -177,6 +178,7 @@
             <Icon v-else name="moon" size="md" />
           </button>
 
+          <FreeTrialLink v-if="trial.available" :quota="trial.quota" data-testid="home-free-trial" />
           <!-- Login / Dashboard Button -->
           <router-link
             v-if="isAuthenticated"
@@ -191,6 +193,7 @@
             <span class="text-xs font-medium text-white">{{ t('home.dashboard') }}</span>
             <svg
               class="h-3 w-3 text-gray-400"
+              :class="{ 'hidden min-[420px]:block': trial.available }"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -318,6 +321,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { isBuiltInSiteName } from '@/utils/branding'
 import { useAuthStore, useAppStore } from '@/stores'
+import { useFreeTrial } from '@/stores/freeTrial'
+import FreeTrialLink from '@/components/common/FreeTrialLink.vue'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeUrl } from '@/utils/url'
@@ -361,6 +366,7 @@ const githubUrl = 'https://github.com/Wei-Shaw/sub2api'
 // Auth state
 const isAuthenticated = computed(() => authStore.isAuthenticated)
 const showRedeem = computed(() => !authStore.isSimpleMode && !appStore.backendModeEnabled)
+const trial = useFreeTrial(authStore, () => isAuthenticated.value && showRedeem.value && !hasHomeContent.value)
 const modelPlazaRequiresAuth = computed(
   () => appStore.cachedPublicSettings?.model_plaza_require_auth === true,
 )

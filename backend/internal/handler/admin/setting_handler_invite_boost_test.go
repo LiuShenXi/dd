@@ -35,9 +35,17 @@ func TestInviteBoostSettingsHandler(t *testing.T) {
 		return body.Data
 	}
 
-	require.Equal(t, service.InviteBoostSettings{CardCount: 2, MinAmountUSD: 50}, request(http.MethodGet, "", http.StatusOK))
-	saved := request(http.MethodPut, `{"enabled":true,"card_count":3,"min_amount_usd":57.25}`, http.StatusOK)
-	require.Equal(t, service.InviteBoostSettings{Enabled: true, CardCount: 3, MinAmountUSD: 57.25}, saved)
+	require.Equal(t, service.InviteBoostSettings{CardCount: 2, MinAmountUSD: 50, TrialAmountUSD: 30}, request(http.MethodGet, "", http.StatusOK))
+	initial := request(http.MethodPut, `{"enabled":true,"card_count":2,"min_amount_usd":60}`, http.StatusOK)
+	require.Equal(t, 30.0, initial.TrialAmountUSD)
+
+	repo.values[service.SettingKeyInviteBoost] = `{"enabled":true,"card_count":2,"min_amount_usd":67.50}`
+	legacy := request(http.MethodPut, `{"enabled":true,"card_count":3,"min_amount_usd":57.25}`, http.StatusOK)
+	require.Equal(t, service.InviteBoostSettings{Enabled: true, CardCount: 3, MinAmountUSD: 57.25, TrialAmountUSD: 67.50}, legacy)
+	require.Equal(t, legacy, request(http.MethodGet, "", http.StatusOK))
+
+	saved := request(http.MethodPut, `{"enabled":true,"card_count":3,"min_amount_usd":57.25,"trial_amount_usd":29.75}`, http.StatusOK)
+	require.Equal(t, service.InviteBoostSettings{Enabled: true, CardCount: 3, MinAmountUSD: 57.25, TrialAmountUSD: 29.75}, saved)
 	require.Equal(t, "false", repo.values[service.SettingKeyAffiliateEnabled])
 	for _, invalid := range []string{
 		`{"card_count":2,"min_amount_usd":50}`,
@@ -47,11 +55,21 @@ func TestInviteBoostSettingsHandler(t *testing.T) {
 		`{"enabled":true,"card_count":3,"min_amount_usd":49.99}`,
 		`{"enabled":true,"card_count":2,"min_amount_usd":50.001}`,
 		`{"enabled":false,"card_count":2,"min_amount_usd":1000000.01}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":null}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":"30"}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":0}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":-1}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":30.001}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":1000000.01}`,
 	} {
 		request(http.MethodPut, invalid, http.StatusBadRequest)
 	}
 	require.Equal(t, saved, request(http.MethodGet, "", http.StatusOK))
 	disabled := request(http.MethodPut, `{"enabled":false,"card_count":100,"min_amount_usd":1000000}`, http.StatusOK)
-	require.Equal(t, service.InviteBoostSettings{CardCount: 100, MinAmountUSD: 1_000_000}, disabled)
+	require.Equal(t, service.InviteBoostSettings{CardCount: 100, MinAmountUSD: 1_000_000, TrialAmountUSD: 29.75}, disabled)
 	require.Equal(t, disabled, request(http.MethodGet, "", http.StatusOK))
+	lower := request(http.MethodPut, `{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":0.01}`, http.StatusOK)
+	require.Equal(t, 0.01, lower.TrialAmountUSD)
+	upper := request(http.MethodPut, `{"enabled":true,"card_count":2,"min_amount_usd":50,"trial_amount_usd":1000000}`, http.StatusOK)
+	require.Equal(t, 1_000_000.0, upper.TrialAmountUSD)
 }

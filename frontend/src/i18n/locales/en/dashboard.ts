@@ -729,8 +729,8 @@ export default {
     share: 'Invite friends',
     boost: {
       title: 'My referral boost cards',
-      reward: 'Earn {count} boost cards worth at least {amount} each when a friend signs up with your referral and activates their first paid monthly pass.',
-      eligible: 'You need an active monthly or free trial pass when your friend activates theirs. Carpool members receive their plan’s boost value or the minimum, whichever is higher.',
+      reward: 'Earn {count} boost cards when a friend signs up with your referral and activates their first paid monthly pass.',
+      eligible: 'You need an active paid monthly or free trial pass when your friend activates theirs. Monthly pass holders receive at least {monthly} per card, or the carpool plan’s boost value if higher. Trial pass holders receive {trial} per card.',
       excluded: 'A first monthly pass activated with an ST- code also qualifies. Claude weekly passes, free trials, renewals and balance top-ups do not qualify.',
       validity: 'Claim and use your cards before your current monthly or trial pass ends. Unused credit carries across weeks and expires at the end of this term, even if you renew.',
       closed: 'New cards are no longer issued. You can still claim and use existing cards before they expire.',

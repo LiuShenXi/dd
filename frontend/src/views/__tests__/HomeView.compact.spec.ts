@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 
 import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
+import { redeemAPI } from '@/api/redeem'
 import HomeView from '../HomeView.vue'
 
 vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn(), getHomeModelEstimates: vi.fn() }))
+vi.mock('@/api/redeem', () => ({ redeemAPI: { getFreeTrialOffer: vi.fn() } }))
 
 const products: HomeProducts = {
   contact: '',
@@ -29,7 +32,7 @@ const { appStore, authStore } = vi.hoisted(() => ({
     isAuthenticated: false,
     isSimpleMode: false,
     isAdmin: false,
-    user: null as { email?: string } | null,
+    user: null as { id: number; email?: string } | null,
     checkAuth: vi.fn(),
   },
 }))
@@ -47,7 +50,10 @@ vi.mock('vue-i18n', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-i18n')>()
   return {
     ...actual,
-    useI18n: () => ({ locale: { value: 'zh' }, t: (key: string) => key }),
+    useI18n: () => ({
+      locale: { value: 'zh' },
+      t: (key: string, params?: { quota?: string }) => params?.quota ? `${key} ${params.quota}` : key
+    }),
   }
 })
 
@@ -60,6 +66,7 @@ function mountHome(settings: Record<string, unknown> = {}) {
 
   return mount(HomeView, {
     global: {
+      plugins: [createPinia()],
       stubs: {
         RouterLink: RouterLinkStub,
         I18nT: { template: '<h2><slot name="budget" /></h2>' },
@@ -92,6 +99,7 @@ describe('HomeView compact mode', () => {
     appStore.backendModeEnabled = false
     authStore.isAdmin = false
     authStore.user = null
+    vi.mocked(redeemAPI.getFreeTrialOffer).mockReset()
     authStore.checkAuth.mockClear()
     appStore.fetchPublicSettings.mockClear()
     vi.mocked(getHomeProducts).mockResolvedValue(products)
@@ -215,6 +223,48 @@ describe('HomeView compact mode', () => {
       expect(hasRedeemLink(wrapper)).toBe(mode === 'guest' || mode === 'user')
       wrapper.unmount()
     })
+  })
+
+  describe.each([false, true])('trial card entry (compact=%s)', compact => {
+    const offer = {
+      enabled: true, eligible: true, claimed: false, amount_usd: 7.25, validity_days: 28, group_id: 11
+    }
+    const entry = '[data-testid="home-free-trial"]'
+
+    it('links eligible members to redemption with the configured amount', async () => {
+      authStore.isAuthenticated = true
+      authStore.user = { id: 42 }
+      vi.mocked(redeemAPI.getFreeTrialOffer).mockResolvedValue(offer)
+      const wrapper = mountHome({ compact_home_enabled: compact })
+      expect(wrapper.find(entry).exists()).toBe(false)
+      await flushPromises()
+      expect(redeemAPI.getFreeTrialOffer).toHaveBeenCalledOnce()
+      const link = wrapper.findAllComponents(RouterLinkStub).find(item => item.attributes('data-testid') === 'home-free-trial')
+      expect(link?.props('to')).toBe('/redeem')
+      expect(wrapper.get(entry).text()).toContain('$7.25')
+      wrapper.unmount()
+    })
+
+    it.each(['guest', 'admin', 'simple', 'backend', 'claimed', 'ineligible', 'disabled', 'offline'])(
+      'hides the trial entry for %s', async mode => {
+        authStore.isAuthenticated = mode !== 'guest'
+        authStore.user = authStore.isAuthenticated ? { id: 42 } : null
+        authStore.isAdmin = mode === 'admin'
+        authStore.isSimpleMode = mode === 'simple'
+        appStore.backendModeEnabled = mode === 'backend'
+        const request = vi.mocked(redeemAPI.getFreeTrialOffer)
+        if (mode === 'offline') request.mockRejectedValue(new Error('offline'))
+        else request.mockResolvedValue({
+          ...offer, enabled: mode !== 'disabled', eligible: mode !== 'ineligible', claimed: mode === 'claimed'
+        })
+        const wrapper = mountHome({ compact_home_enabled: compact })
+        await flushPromises()
+        expect(wrapper.find(entry).exists()).toBe(false)
+        if (['guest', 'admin', 'simple', 'backend'].includes(mode)) expect(request).not.toHaveBeenCalled()
+        if (mode === 'offline') expect(hasRedeemLink(wrapper)).toBe(true)
+        wrapper.unmount()
+      }
+    )
   })
 
   it('renders custom HTML ahead of compact mode', () => {

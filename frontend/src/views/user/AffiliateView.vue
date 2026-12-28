@@ -54,9 +54,11 @@
           </h2>
           <div v-if="boosts?.enabled" class="mt-2 space-y-1 text-sm leading-relaxed text-gray-600 dark:text-dark-300">
             <p class="font-medium text-primary-700 dark:text-primary-300">
-              {{ t('affiliate.boost.reward', { count: boosts.card_count, amount: formatCurrency(boosts.min_amount_usd) }) }}
+              {{ t('affiliate.boost.reward', { count: boosts.card_count }) }}
             </p>
-            <p>{{ t('affiliate.boost.eligible') }}</p>
+            <p>{{ t('affiliate.boost.eligible', {
+              monthly: formatCurrency(boosts.min_amount_usd), trial: formatCurrency(boosts.trial_amount_usd)
+            }) }}</p>
             <p>{{ t('affiliate.boost.excluded') }}</p>
           </div>
 

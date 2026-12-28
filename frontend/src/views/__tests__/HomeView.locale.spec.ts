@@ -1,4 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
 import { i18n, loadLocaleMessages } from '@/i18n'
@@ -42,7 +43,7 @@ async function mountHome(settings: HomeProducts) {
   })
   const wrapper = mount(HomeView, {
     global: {
-      plugins: [i18n],
+      plugins: [createPinia(), i18n],
       stubs: { RouterLink: RouterLinkStub, LocaleSwitcher: true, Icon: true }
     }
   })

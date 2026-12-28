@@ -92,7 +92,7 @@ beforeEach(() => {
   trial.getFreeTrialSettings.mockResolvedValue({ enabled: false, quota_usd: 5, group_id: 0, validity_days: 7 })
   trial.updateFreeTrialSettings.mockImplementation(async settings => settings)
   toast.cachedPublicSettings.invite_boost_enabled = false
-  inviteBoost.getSettings.mockResolvedValue({ enabled: false, card_count: 2, min_amount_usd: 50 })
+  inviteBoost.getSettings.mockResolvedValue({ enabled: false, card_count: 2, min_amount_usd: 50, trial_amount_usd: 30 })
   inviteBoost.updateSettings.mockImplementation(async settings => settings)
   payment.getPlans.mockResolvedValue({ data: [termPlan] })
 })
@@ -564,11 +564,13 @@ describe('ProductConfigView', () => {
 
 
 describe('referral boost settings', () => {
-  it('validates count and minimum credit independently and never enables cash rebates', async () => {
+  it('validates each pass amount independently and never enables cash rebates', async () => {
     const view = mount(ProductConfigView, { global: { stubs } })
     await flushPromises()
     const count = view.get('#pc-invite-boost-count')
     const amount = view.get('#pc-invite-boost-min')
+    const trialAmount = view.get<HTMLInputElement>('#pc-invite-boost-trial')
+    expect(trialAmount.element.value).toBe('30')
     const form = view.get('form:has(#pc-invite-boost-count)')
     await view.get('#pc-invite-boost-enabled').trigger('click')
     for (const value of ['', '1', '2.5', '101']) {
@@ -580,14 +582,34 @@ describe('referral boost settings', () => {
       await amount.setValue(value)
       await form.trigger('submit')
     }
-    expect(inviteBoost.updateSettings).not.toHaveBeenCalled()
     await amount.setValue('50.25')
+    expect(trialAmount.element.value).toBe('30')
+    for (const value of ['', '0', '-1', '0.001', '12.345', '1000000.01']) {
+      await trialAmount.setValue(value)
+      await form.trigger('submit')
+    }
+    expect(inviteBoost.updateSettings).not.toHaveBeenCalled()
+    expect(toast.showError).toHaveBeenLastCalledWith('admin.productConfig.inviteBoost.invalidTrialAmount')
+    await trialAmount.setValue('24.50')
     await form.trigger('submit')
     await flushPromises()
-    expect(inviteBoost.updateSettings).toHaveBeenCalledWith({ enabled: true, card_count: 3, min_amount_usd: 50.25 })
+    expect(inviteBoost.updateSettings).toHaveBeenCalledWith({
+      enabled: true, card_count: 3, min_amount_usd: 50.25, trial_amount_usd: 24.5
+    })
     expect(toast.cachedPublicSettings).toEqual({ affiliate_enabled: false, invite_boost_enabled: true })
     expect(trial.updateFreeTrialSettings).not.toHaveBeenCalled()
     expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
+  })
+
+  it.each([0.01, 1000000])('allows a trial reward of %s without changing the monthly minimum', async value => {
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    await view.get('#pc-invite-boost-trial').setValue(String(value))
+    await view.get('form:has(#pc-invite-boost-count)').trigger('submit')
+    await flushPromises()
+    expect(inviteBoost.updateSettings).toHaveBeenCalledWith({
+      enabled: false, card_count: 2, min_amount_usd: 50, trial_amount_usd: value
+    })
   })
 
   it('keeps the rest of product configuration available if rewards fail to load', async () => {

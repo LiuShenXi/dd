@@ -89,7 +89,9 @@ func TestUserInviteBoostHandler(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(list.Body.Bytes(), &detail))
 	require.False(t, detail.Data.Enabled)
+	require.Equal(t, 30.0, detail.Data.TrialAmountUSD)
 	require.Len(t, detail.Data.Cards, 1)
+	require.Equal(t, 50.0, detail.Data.Cards[0].AmountUSD)
 	require.Equal(t, "available", detail.Data.Cards[0].Status)
 
 	claim := request(http.MethodPost, "/17/claim", true, http.StatusOK)

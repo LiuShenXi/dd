@@ -16,20 +16,38 @@ const SettingKeyInviteBoost = "invite_boost"
 var ErrInviteBoostUnavailable = infraerrors.Conflict("INVITE_BOOST_UNAVAILABLE", "This card is unavailable or has expired")
 
 type InviteBoostSettings struct {
-	Enabled      bool    `json:"enabled"`
-	CardCount    int     `json:"card_count"`
-	MinAmountUSD float64 `json:"min_amount_usd"`
+	Enabled        bool    `json:"enabled"`
+	CardCount      int     `json:"card_count"`
+	MinAmountUSD   float64 `json:"min_amount_usd"`
+	TrialAmountUSD float64 `json:"trial_amount_usd"`
 }
 
 func (c InviteBoostSettings) valid() bool {
-	return c.CardCount >= 2 && c.CardCount <= 100 && c.MinAmountUSD >= 50 && c.MinAmountUSD <= 1_000_000 &&
-		math.Round(c.MinAmountUSD*100)/100 == c.MinAmountUSD
+	validAmount := func(amount, minimum float64) bool {
+		return amount >= minimum && amount <= 1_000_000 && math.Round(amount*100)/100 == amount
+	}
+	return c.CardCount >= 2 && c.CardCount <= 100 &&
+		validAmount(c.MinAmountUSD, 50) && validAmount(c.TrialAmountUSD, 0.01)
 }
 
 func parseInviteBoostSettings(raw string) InviteBoostSettings {
-	var c InviteBoostSettings
-	if raw == "" || json.Unmarshal([]byte(raw), &c) != nil || !c.valid() {
-		return InviteBoostSettings{CardCount: 2, MinAmountUSD: 50}
+	defaults := InviteBoostSettings{CardCount: 2, MinAmountUSD: 50, TrialAmountUSD: 30}
+	var stored struct {
+		InviteBoostSettings
+		TrialAmountUSD json.RawMessage `json:"trial_amount_usd"`
+	}
+	if raw == "" || json.Unmarshal([]byte(raw), &stored) != nil {
+		return defaults
+	}
+	c := stored.InviteBoostSettings
+	// Legacy campaigns used the same per-card amount for trial and paid subscriptions.
+	if stored.TrialAmountUSD == nil {
+		c.TrialAmountUSD = c.MinAmountUSD
+	} else if err := json.Unmarshal(stored.TrialAmountUSD, &c.TrialAmountUSD); err != nil {
+		return defaults
+	}
+	if !c.valid() {
+		return defaults
 	}
 	return c
 }
@@ -44,7 +62,7 @@ func (s *SettingService) GetInviteBoostSettings(ctx context.Context) (InviteBoos
 
 func (s *SettingService) SetInviteBoostSettings(ctx context.Context, c InviteBoostSettings) error {
 	if !c.valid() {
-		return infraerrors.BadRequest("INVALID_INVITE_BOOST_SETTINGS", "Enter 2 to 100 cards and 50 to 1000000 USD per card with at most two decimal places")
+		return infraerrors.BadRequest("INVALID_INVITE_BOOST_SETTINGS", "Enter 2 to 100 cards, 50 to 1000000 USD per paid subscription card and 0.01 to 1000000 USD per trial card, with at most two decimal places")
 	}
 	data, err := json.Marshal(c)
 	if err != nil {

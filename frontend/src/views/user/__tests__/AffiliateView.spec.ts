@@ -65,7 +65,7 @@ describe('AffiliateView', () => {
     id: 12, amount_usd: 75, remaining_usd: 75, status: 'available', group_name: 'GPT',
     created_at: '2026-12-01T00:00:00Z', expires_at: '2027-01-01T00:00:00Z', claimed_at: null
   }
-  const overview = { enabled: true, card_count: 2, min_amount_usd: 50, cards: [card] }
+  const overview = { enabled: true, card_count: 2, min_amount_usd: 50, trial_amount_usd: 30, cards: [card] }
   const claim = '[data-testid="boost-card-12"] button'
 
   beforeEach(() => {
@@ -147,7 +147,9 @@ describe('AffiliateView', () => {
     await flushPromises()
     expect(view.text()).toContain('/register?aff=' + affiliateCode)
     expect(view.text()).toContain('affiliate.boost.reward')
-    expect(view.text()).toContain('50.00')
+    expect(view.text()).toContain('"monthly":"$50.00"')
+    expect(view.text()).toContain('"trial":"$30.00"')
+    expect(view.get('[data-testid="boost-card-12"]').text()).toContain('$75.00')
     expect(view.text()).not.toMatch(/affiliate\.(stats|tips|transfer)/)
     expect(view.get('[data-testid="boost-card-13"]').text()).toContain('affiliate.boost.used')
     expect(view.get('[data-testid="boost-card-14"]').text()).toContain('affiliate.boost.expired')

@@ -59,10 +59,13 @@ const useFreeTrialStore = defineStore('free-trial', () => {
   return { offer, available, quota, load, claim, dismiss }
 })
 
-export function useFreeTrial(auth: Pick<ReturnType<typeof useAuthStore>, 'isAdmin' | 'isSimpleMode' | 'user'>) {
+export function useFreeTrial(
+  auth: Pick<ReturnType<typeof useAuthStore>, 'isAdmin' | 'isSimpleMode' | 'user'>,
+  enabled: () => boolean = () => true
+) {
   const trial = useFreeTrialStore()
   watch(
-    () => auth.isSimpleMode || auth.isAdmin ? undefined : auth.user?.id,
+    () => !enabled() || auth.isSimpleMode || auth.isAdmin ? undefined : auth.user?.id,
     id => { void trial.load(id) },
     { immediate: true, flush: 'sync' }
   )

@@ -20,7 +20,7 @@
       <p class="mt-1 text-sm leading-relaxed text-gray-500 dark:text-dark-400">
         {{ t('admin.productConfig.inviteBoost.hint') }}
       </p>
-      <fieldset :disabled="saving" class="mt-5 grid min-w-0 gap-4 sm:grid-cols-2">
+      <fieldset :disabled="saving" class="mt-5 grid min-w-0 items-end gap-4 sm:grid-cols-3">
         <div>
           <label class="input-label" for="pc-invite-boost-count">{{ t('admin.productConfig.inviteBoost.count') }}</label>
           <input
@@ -33,6 +33,13 @@
           <input
             id="pc-invite-boost-min" v-model.number="settings.min_amount_usd" type="number"
             inputmode="decimal" class="input" min="50" max="1000000" step="0.01"
+          />
+        </div>
+        <div>
+          <label class="input-label" for="pc-invite-boost-trial">{{ t('admin.productConfig.inviteBoost.trialAmount') }}</label>
+          <input
+            id="pc-invite-boost-trial" v-model.number="settings.trial_amount_usd" type="number"
+            inputmode="decimal" class="input" min="0.01" max="1000000" step="0.01"
           />
         </div>
       </fieldset>
@@ -70,15 +77,23 @@ async function load() {
   }
 }
 
+function validAmount(amount: number, minimum: number) {
+  return Number.isFinite(amount) && amount >= minimum && amount <= 1000000 && Number(amount.toFixed(2)) === amount
+}
+
 async function save() {
   if (!settings.value || saving.value) return
-  const { card_count: count, min_amount_usd: amount } = settings.value
+  const { card_count: count, min_amount_usd: amount, trial_amount_usd: trialAmount } = settings.value
   if (!Number.isInteger(count) || count < 2 || count > 100) {
     appStore.showError(t('admin.productConfig.inviteBoost.invalidCount'))
     return
   }
-  if (!Number.isFinite(amount) || amount < 50 || amount > 1000000 || Number(amount.toFixed(2)) !== amount) {
+  if (!validAmount(amount, 50)) {
     appStore.showError(t('admin.productConfig.inviteBoost.invalidAmount'))
+    return
+  }
+  if (!validAmount(trialAmount, 0.01)) {
+    appStore.showError(t('admin.productConfig.inviteBoost.invalidTrialAmount'))
     return
   }
   saving.value = true
