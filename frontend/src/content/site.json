@@ -1,0 +1,37 @@
+{
+  "origin": "https://seatrainapi.com",
+  "brand": "海上列车",
+  "image": "/water-train-logo.png",
+  "pages": [
+    {
+      "path": "/", "kind": "home",
+      "title": "海上列车｜AI大模型拼车中转站｜GPT、Gemini、Claude 拼车",
+      "description": "在海上列车比较 GPT 与 Codex 拼车、Gemini 拼车、双拼套餐和 Claude 周卡。查看各档价格、额度重置规则与并发限制，按教程配置客户端并核对用量。",
+      "related": ["/pricing", "/guides", "/faq", "/about", "/updates"]
+    },
+    {
+      "path": "/plans/gpt-carpool", "kind": "plan",
+      "title": "GPT 与 Codex 拼车价格、周额度和并发说明",
+      "description": "比较海上列车 GPT 拼车各档售价、每周可用额度与并发数，了解 Codex 如何接入、额度何时重置以及加油规则。",
+      "related": ["/pricing", "/guides/codex-pricing", "/guides/gpt-quota-reset", "/guides/codex-setup"]
+    },
+    {
+      "path": "/plans/gemini-carpool", "kind": "plan",
+      "title": "Gemini 拼车价格、支持的客户端和使用限制",
+      "description": "查看海上列车 Gemini 拼车的适用客户端、各档价格、并发和每周额度。使用前先确认 AGY CLI 接入要求及分组。",
+      "related": ["/pricing", "/guides/gemini-clients", "/guides/dual-quota"]
+    },
+    {
+      "path": "/plans/dual-carpool", "kind": "plan",
+      "title": "GPT 和 Gemini 双拼价格、额度与并发怎么算",
+      "description": "了解 GPT 与 Gemini 双拼的分侧额度、并发限制和客户端要求。通过同一天的使用示例，核对两侧各自剩余的额度。",
+      "related": ["/pricing", "/guides/dual-quota", "/guides/gemini-clients"]
+    },
+    {
+      "path": "/plans/claude-weekly", "kind": "plan",
+      "title": "Claude 周卡价格、有效期和 Claude Code 扣费说明",
+      "description": "查看海上列车 Claude 周卡的价格和可用额度，了解如何绑定周卡分组、接入 Claude Code，并排查开通后仍在扣普通余额的原因。",
+      "related": ["/pricing", "/guides/claude-code-setup", "/guides/claude-weekly-billing"]
+    }
+  ]
+}

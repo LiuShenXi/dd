@@ -63,10 +63,7 @@ async function bootstrap() {
   const appStore = useAppStore()
   appStore.initFromInjectedConfig()
 
-  // Set document title immediately after config and language are loaded.
-  if (appStore.siteName) {
-    document.title = `${appStore.siteName} - AI API Gateway`
-  }
+  // Preserve the server-rendered page title until navigation resolves.
   updateFavicon(appStore.siteLogo)
 
   app.use(router)

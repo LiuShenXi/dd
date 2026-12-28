@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { getHomeProducts } from '@/api/homeProducts'
 import zh from '@/i18n/locales/zh/landing'
+import common from '@/i18n/locales/zh/common'
 import PlanRulesView from '../PlanRulesView.vue'
 
 vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn() }))
+vi.mock('@/stores/app', () => ({ useAppStore: () => ({ cachedPublicSettings: { site_name: '海上列车' } }) }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { productId: 'claude-weekly' } }) }))
 
 async function mountRules(hidden = false, markdown?: string) {
@@ -30,7 +32,7 @@ async function mountRules(hidden = false, markdown?: string) {
   })
   const wrapper = mount(PlanRulesView, {
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })],
+      plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh: { ...zh, ...common } } })],
       stubs: { RouterLink: RouterLinkStub, Icon: true, LocaleSwitcher: true }
     }
   })
@@ -70,6 +72,10 @@ describe('PlanRulesView', () => {
     const wrapper = await mountRules()
     expect(wrapper.get('h1').text()).toBe('体验周卡')
     expect(wrapper.text()).toContain('限时开放')
+    expect(wrapper.text()).toContain('¥99')
+    expect(wrapper.text()).toContain('7 天')
+    const links = wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))
+    expect(links).toEqual(expect.arrayContaining(['/', '/pricing', '/guides/claude-weekly-billing']))
     expect(wrapper.findAll('li').map((item) => item.text())).toEqual(['每周 $120 额度', '0.2 倍率'])
   })
 

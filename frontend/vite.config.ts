@@ -1,4 +1,6 @@
 import { defineConfig, loadEnv, Plugin } from 'vite'
+import { catalog } from './src/content/catalog'
+import { searchHead } from './src/content/searchHead'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
 import { resolve } from 'path'
@@ -86,6 +88,23 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       vue(),
+      {
+        name: 'public-search-catalog',
+        apply: 'build',
+        generateBundle() {
+          const urls = new Set(catalog.map(page => page.path))
+          if (urls.size !== catalog.length || catalog.some(page =>
+            !/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(page.path) ||
+            page.related.some(path => !urls.has(path)))) {
+            throw new Error('Duplicate, invalid or unlinked URL in search catalog')
+          }
+          this.emitFile({
+            type: 'asset',
+            fileName: 'search-catalog.json',
+            source: JSON.stringify(catalog.map(page => ({ ...page, head: searchHead(page) }))),
+          })
+        },
+      },
       checker({
         vueTsc: true
       }),

@@ -93,6 +93,9 @@ func SetupRouter(
 				frontendServer.InvalidateCache()
 				refreshFrameOrigins()
 			})
+			if handlers != nil && handlers.HomeProducts != nil {
+				frontendServer.SetProductReader(handlers.HomeProducts.SearchProducts)
+			}
 			r.Use(frontendServer.Middleware())
 		}
 	} else {

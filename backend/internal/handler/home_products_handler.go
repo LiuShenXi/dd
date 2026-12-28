@@ -3,11 +3,14 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"strconv"
+	"strings"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/Wei-Shaw/sub2api/internal/web"
 	"github.com/gin-gonic/gin"
 	"github.com/shopspring/decimal"
 )
@@ -81,14 +84,19 @@ type homeProductsResponse struct {
 // GetHomeProducts 返回首页车次卡片数据。
 // GET /api/v1/home/products
 func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
-	ctx := c.Request.Context()
+	products, err := h.homeProducts(c.Request.Context(), c.Query("include_rules") == "true")
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, products)
+	}
+}
+
+func (h *HomeProductsHandler) homeProducts(ctx context.Context, includeRules bool) (homeProductsResponse, error) {
 	settings, err := h.settingService.GetHomeProductsSettings(ctx)
-	if response.ErrorFrom(c, err) {
-		return
+	if err != nil {
+		return homeProductsResponse{}, err
 	}
 	// Only the details page needs the long-form documents. Disabled cards
 	// never publish their contents, even when explicitly requested.
-	includeRules := c.Query("include_rules") == "true"
 	for _, card := range []*service.HomeProductGPTCarpool{&settings.GPTCarpool, &settings.GeminiCarpool, &settings.DualCarpool} {
 		if !includeRules || !card.Enabled {
 			card.RulesMarkdown = ""
@@ -98,19 +106,19 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 		settings.ClaudeWeekly.RulesMarkdown = ""
 	}
 	plans, err := h.carpoolService.Plans(ctx)
-	if response.ErrorFrom(c, err) {
-		return
+	if err != nil {
+		return homeProductsResponse{}, err
 	}
 
 	gemini, err := h.carpoolService.Plans(domain.WithCarpoolScope(ctx, domain.CarpoolGeminiScopeID))
-	if response.ErrorFrom(c, err) {
-		return
+	if err != nil {
+		return homeProductsResponse{}, err
 	}
 	dual, err := h.carpoolService.Plans(domain.WithCarpoolScope(ctx, domain.CarpoolDualScopeID))
-	if response.ErrorFrom(c, err) {
-		return
+	if err != nil {
+		return homeProductsResponse{}, err
 	}
-	response.Success(c, homeProductsResponse{
+	return homeProductsResponse{
 		Copy:          settings.Copy,
 		InviteBoost:   h.inviteBoost(ctx, settings, plans, gemini, dual),
 		GPTCarpool:    homeCarpoolCard(domain.CarpoolGlobalScopeID, settings.GPTCarpool, plans),
@@ -119,7 +127,51 @@ func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
 		ClaudeWeekly:  h.claudeWeekly(ctx, settings.ClaudeWeekly),
 		Contact:       settings.Contact,
 		HideContact:   settings.HideContact,
-	})
+	}, nil
+}
+
+// SearchProducts shares the storefront's sale, quota and visibility rules.
+// No contact, invitation, user or configuration data enters the page renderer.
+func (h *HomeProductsHandler) SearchProducts(ctx context.Context) (web.PublicProducts, error) {
+	data, err := h.homeProducts(ctx, true)
+	if err != nil {
+		return nil, err
+	}
+	products := make(web.PublicProducts)
+	rules := func(hidden bool, doc string, lines []string) string {
+		if hidden {
+			return ""
+		}
+		if strings.TrimSpace(doc) != "" {
+			return doc
+		}
+		return strings.Join(lines, "\n")
+	}
+	for slug, card := range map[string]homeGPTCarpool{"gpt-carpool": data.GPTCarpool, "gemini-carpool": data.GeminiCarpool, "dual-carpool": data.DualCarpool} {
+		if !card.Enabled {
+			continue
+		}
+		p := web.PublicProduct{Status: card.Status, Rules: rules(card.HideRules, card.RulesMarkdown, card.Rules)}
+		for _, tier := range card.Tiers {
+			quota := tier.WeeklyQuotaUSD.String()
+			if slug == "dual-carpool" {
+				quota += " × 2（两侧独立）"
+			}
+			p.Tiers = append(p.Tiers, web.PublicTier{Name: tier.Name, Price: tier.PriceCNY.String(), Quota: quota, Days: tier.DurationDays, Cycle: tier.CycleDays, Concurrency: tier.DefaultConcurrency})
+		}
+		products["/plans/"+slug] = p
+	}
+	card := data.ClaudeWeekly
+	if card.Enabled {
+		p := web.PublicProduct{Status: card.Status, Rules: rules(card.HideRules, card.RulesMarkdown, card.Rules)}
+		if card.PriceCNY != nil && card.QuotaUSD != nil {
+			if quota, err := decimal.NewFromString(*card.QuotaUSD); err == nil {
+				p.Tiers = []web.PublicTier{{Name: card.PlanName, Price: strconv.FormatFloat(*card.PriceCNY, 'f', -1, 64), Quota: quota.String(), Days: card.DurationDays}}
+			}
+		}
+		products["/plans/claude-weekly"] = p
+	}
+	return products, nil
 }
 
 // 首页按当前在售、试运营月卡估算单次邀请奖励。已开通的拼车月卡仍按会员快照结算。

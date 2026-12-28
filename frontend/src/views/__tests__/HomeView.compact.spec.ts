@@ -323,6 +323,18 @@ describe('HomeView compact mode', () => {
     expect(compactDestination(mountHome({ compact_home_enabled: true }))).toBe('/login')
   })
 
+  it('links public resources only on the standard Sea Train homepage', () => {
+    const home = mountHome({ site_name: '海上列车' })
+    const paths = home.findAllComponents(RouterLinkStub).map(link => link.props('to'))
+    expect(paths).toEqual(expect.arrayContaining(['/guides', '/pricing', '/faq', '/about', '/updates']))
+    home.unmount()
+    for (const settings of [{ site_name: 'Custom' }, { site_name: '海上列车', compact_home_enabled: true }]) {
+      const other = mountHome(settings)
+      expect(other.findAllComponents(RouterLinkStub).map(link => link.props('to'))).not.toContain('/guides')
+      other.unmount()
+    }
+  })
+
   it('links authenticated users to their dashboard', () => {
     authStore.isAuthenticated = true
 

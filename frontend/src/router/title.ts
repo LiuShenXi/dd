@@ -1,3 +1,4 @@
+import { pageForPath, pageTitle } from '@/content/catalog'
 import { i18n } from '@/i18n'
 import { resolveSiteName } from '@/utils/branding'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
@@ -68,11 +69,13 @@ export function resolveRouteMetaKeys(
 }
 
 export function resolveRouteDocumentTitle(
-  route: Pick<RouteLocationNormalizedLoaded, 'name' | 'params' | 'meta'>,
+  route: Pick<RouteLocationNormalizedLoaded, 'name' | 'params' | 'meta'> & { path?: string },
   siteName: string | undefined,
   customMenuItems: CustomMenuItem[] = [],
   options: RouteTitleOptions = {},
 ): string {
+  const page = route.path && pageForPath(route.path)
+  if (page && (!siteName || ['海上列车', 'Sea Train', '水上列车'].includes(siteName))) return pageTitle(page)
   const id = typeof route.params.id === 'string' ? route.params.id : ''
   const menuItem = route.name === 'CustomPage' && id
     ? customMenuItems.find((item) => item.id === id)

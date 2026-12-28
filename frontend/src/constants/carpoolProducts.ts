@@ -11,6 +11,9 @@ export interface CarpoolProductTier {
   name: string
   priceCny: number
   weeklyQuotaUsd: number
+  durationDays?: number
+  cycleDays?: number
+  defaultConcurrency?: number
 }
 
 export interface CarpoolProduct {
@@ -22,6 +25,7 @@ export interface CarpoolProduct {
   quotaFormat?: 'single' | 'dual'
   // 起售价，null 表示价格待定
   priceCny: number | null
+  durationDays?: number
   tiers?: CarpoolProductTier[]
   // 卡片亮点文案的插值参数，缺失时使用 home.products.<i18nKey>.highlightPending
   highlight?: Record<string, string | number>
@@ -125,7 +129,10 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
         key: tier.code,
         name: tier.name,
         priceCny: plain(num(tier.price_cny) ?? 0),
-        weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0)
+        weeklyQuotaUsd: plain(num(tier.weekly_quota_usd) ?? 0),
+        durationDays: tier.duration_days,
+        cycleDays: tier.cycle_days,
+        defaultConcurrency: tier.default_concurrency
       }))
       .sort((a, b) => a.priceCny - b.priceCny)
     const first = card.tiers[0]
@@ -166,6 +173,7 @@ export function buildCarpoolProducts(data: HomeProducts | null): CarpoolProduct[
       copy: w.copy,
       hideRules: w.hide_rules,
       status: w.status,
+      durationDays: w.duration_days,
       priceCny: priced ? plain(w.price_cny as number) : null,
       highlight: priced ? { quota: plain(quota as number), rate } : undefined,
       customRules: w.rules,

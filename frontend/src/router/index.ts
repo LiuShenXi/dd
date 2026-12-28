@@ -12,6 +12,7 @@ import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
 import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
+import { isSeaTrainPublicSite, pages } from '@/content/catalog'
 import { resolveRouteDocumentTitle } from './title'
 
 /**
@@ -32,6 +33,7 @@ const routes: RouteRecordRaw[] = [
   // ==================== Public Routes ====================
   {
     path: '/home',
+    alias: ['/', '/index.html'],
     name: 'Home',
     component: () => import('@/views/HomeView.vue'),
     meta: {
@@ -47,6 +49,19 @@ const routes: RouteRecordRaw[] = [
       requiresAuth: false,
       title: 'Plan Rules'
     }
+  },
+  ...pages.map(page => ({
+    path: page.path,
+    name: `public:${page.path}`,
+    component: () => import('@/views/public/PublicPageView.vue'),
+    meta: { requiresAuth: false, title: page.title }
+  })),
+  {
+    path: '/guides/:pathMatch(.*)*',
+    alias: '/plans/:pathMatch(.*)*',
+    name: 'PublicPageNotFound',
+    component: () => import('@/views/public/PublicPageView.vue'),
+    meta: { requiresAuth: false, title: '404 Not Found' }
   },
   {
     path: '/login',
@@ -196,10 +211,6 @@ const routes: RouteRecordRaw[] = [
   },
 
   // ==================== User Routes ====================
-  {
-    path: '/',
-    redirect: '/home'
-  },
   {
     path: '/dashboard',
     name: 'Dashboard',
@@ -911,6 +922,17 @@ router.beforeEach(async (to, _from, next) => {
 
   // If route doesn't require auth, allow access
   if (!requiresAuth) {
+    if (typeof to.name === 'string' && to.name.startsWith('public:')) {
+      // Embedded settings are normally ready before navigation. In a static build
+      // wait for them before showing site-specific copy on a branded deployment.
+      if (appStore.publicSettingsLoaded === false) {
+        await appStore.fetchPublicSettings()
+      }
+      if (appStore.backendModeEnabled || !isSeaTrainPublicSite(appStore.cachedPublicSettings)) {
+        next(appStore.backendModeEnabled ? '/login' : '/')
+        return
+      }
+    }
     // If already authenticated and trying to access login/register, redirect to appropriate dashboard
     if (authStore.isAuthenticated && (to.path === '/login' || to.path === '/register')) {
       // In backend mode, non-admin users should NOT be redirected away from login

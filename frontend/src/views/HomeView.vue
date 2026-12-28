@@ -228,6 +228,7 @@
             :label="heroButton"
             :show-redeem="showRedeem"
           />
+          <PublicLinks v-if="showResources" class="mt-4 lg:justify-start" />
         </div>
 
         <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" class="lg:order-last" />
@@ -272,7 +273,8 @@
         <p class="text-sm text-gray-500 dark:text-dark-400">
           &copy; {{ currentYear }} {{ siteName }}. {{ t('home.footer.allRightsReserved') }}
         </p>
-        <div class="flex items-center gap-4">
+        <div class="flex flex-wrap items-center justify-center gap-4">
+          <PublicLinks v-if="showResources" footer />
           <a
             v-if="docUrl"
             :href="docUrl"
@@ -308,11 +310,13 @@ import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import CarpoolProductCard from '@/components/home/CarpoolProductCard.vue'
 import HomeActions from '@/components/home/HomeActions.vue'
+import PublicLinks from '@/components/home/PublicLinks.vue'
 import HomeInviteBoost from '@/components/home/HomeInviteBoost.vue'
 import HomeModelEstimates from '@/components/home/HomeModelEstimates.vue'
 import { localizedHomeCopy } from '@/i18n/homeCopy'
 import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import { useHomeProducts } from '@/composables/useHomeProducts'
+import { isSeaTrainPublicSite } from '@/content/catalog'
 
 const { t, locale } = useI18n()
 
@@ -327,6 +331,7 @@ const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_
 const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''))
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
+const showResources = computed(() => isSeaTrainPublicSite(appStore.cachedPublicSettings))
 const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
 

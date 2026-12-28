@@ -5,12 +5,15 @@ package web
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"strings"
 	"sync"
 )
 
 // HTMLCache manages the cached index.html with injected settings
 type HTMLCache struct {
 	mu              sync.RWMutex
+	searchEnabled   bool
 	cachedHTML      []byte
 	etag            string
 	baseHTMLHash    string // Hash of the original index.html (immutable after build)
@@ -19,8 +22,9 @@ type HTMLCache struct {
 
 // CachedHTML represents the cache state
 type CachedHTML struct {
-	Content []byte
-	ETag    string
+	SearchEnabled bool
+	Content       []byte
+	ETag          string
 }
 
 // NewHTMLCache creates a new HTML cache instance
@@ -56,8 +60,8 @@ func (c *HTMLCache) Get() *CachedHTML {
 		return nil
 	}
 	return &CachedHTML{
-		Content: c.cachedHTML,
-		ETag:    c.etag,
+		Content: c.cachedHTML, SearchEnabled: c.searchEnabled,
+		ETag: c.etag,
 	}
 }
 
@@ -66,6 +70,13 @@ func (c *HTMLCache) Set(html []byte, settingsJSON []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	var cfg struct {
+		Brand       string `json:"site_name"`
+		BackendOnly bool   `json:"backend_mode_enabled"`
+		Compact     bool   `json:"compact_home_enabled"`
+		HomeContent string `json:"home_content"`
+	}
+	c.searchEnabled = json.Unmarshal(settingsJSON, &cfg) == nil && cfg.Brand == "海上列车" && !cfg.BackendOnly && !cfg.Compact && strings.TrimSpace(cfg.HomeContent) == ""
 	c.cachedHTML = html
 	c.etag = c.generateETag(settingsJSON)
 }
