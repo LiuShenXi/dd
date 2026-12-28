@@ -2,8 +2,11 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
+	"entgo.io/ent/dialect"
+	"entgo.io/ent/dialect/sql"
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/predicate"
@@ -20,6 +23,24 @@ type userSubscriptionRepository struct {
 
 func NewUserSubscriptionRepository(client *dbent.Client) service.UserSubscriptionRepository {
 	return &userSubscriptionRepository{client: client}
+}
+
+// Read counters and claimed cards in the same snapshot. Ent's order options
+// can append runtime-selected fields without changing the persisted schema.
+func selectInviteBoost(s *sql.Selector) {
+	if s.Dialect() != dialect.Postgres {
+		return
+	}
+	s.AppendSelectExprAs(sql.Expr(`
+		SELECT json_build_array(sum(c.amount_usd), sum(c.remaining_usd))::text
+		FROM invite_boost_cards c
+		WHERE c.subscription_id = user_subscriptions.id
+			AND c.inviter_id = user_subscriptions.user_id
+			AND c.starts_at = user_subscriptions.starts_at
+			AND c.claimed_at <= statement_timestamp() AND c.expires_at > statement_timestamp()
+			AND user_subscriptions.status = 'active' AND user_subscriptions.deleted_at IS NULL
+			AND user_subscriptions.starts_at <= statement_timestamp() AND user_subscriptions.expires_at > statement_timestamp()
+		HAVING count(*) > 0`), "invite_boost")
 }
 
 func (r *userSubscriptionRepository) Create(ctx context.Context, sub *service.UserSubscription) error {
@@ -66,6 +87,7 @@ func (r *userSubscriptionRepository) GetByID(ctx context.Context, id int64) (*se
 	client := clientFromContext(ctx, r.client)
 	m, err := client.UserSubscription.Query().
 		Where(usersubscription.IDEQ(id)).
+		Order(selectInviteBoost).
 		WithUser().
 		WithGroup().
 		WithAssignedByUser().
@@ -124,6 +146,7 @@ func (r *userSubscriptionRepository) GetActiveByUserIDAndGroupID(ctx context.Con
 			usersubscription.StatusEQ(service.SubscriptionStatusActive),
 			usersubscription.ExpiresAtGT(time.Now()),
 		).
+		Order(selectInviteBoost).
 		WithGroup().
 		Only(ctx)
 	if err != nil {
@@ -195,7 +218,7 @@ func (r *userSubscriptionRepository) ListByUserID(ctx context.Context, userID in
 	subs, err := client.UserSubscription.Query().
 		Where(usersubscription.UserIDEQ(userID)).
 		WithGroup().
-		Order(dbent.Desc(usersubscription.FieldCreatedAt)).
+		Order(selectInviteBoost, dbent.Desc(usersubscription.FieldCreatedAt)).
 		All(ctx)
 	if err != nil {
 		return nil, err
@@ -212,7 +235,7 @@ func (r *userSubscriptionRepository) ListActiveByUserID(ctx context.Context, use
 			usersubscription.ExpiresAtGT(time.Now()),
 		).
 		WithGroup().
-		Order(dbent.Desc(usersubscription.FieldCreatedAt)).
+		Order(selectInviteBoost, dbent.Desc(usersubscription.FieldCreatedAt)).
 		All(ctx)
 	if err != nil {
 		return nil, err
@@ -232,7 +255,7 @@ func (r *userSubscriptionRepository) ListByGroupID(ctx context.Context, groupID 
 	subs, err := q.
 		WithUser().
 		WithGroup().
-		Order(dbent.Desc(usersubscription.FieldCreatedAt)).
+		Order(selectInviteBoost, dbent.Desc(usersubscription.FieldCreatedAt)).
 		Offset(params.Offset()).
 		Limit(params.Limit()).
 		All(ctx)
@@ -324,6 +347,7 @@ func (r *userSubscriptionRepository) List(ctx context.Context, params pagination
 	}
 
 	subs, err := q.
+		Order(selectInviteBoost).
 		Offset(params.Offset()).
 		Limit(params.Limit()).
 		All(queryCtx)
@@ -679,6 +703,12 @@ func userSubscriptionEntityToServiceWithStatusMapping(m *dbent.UserSubscription,
 	}
 	if m.Edges.User != nil {
 		out.User = userEntityToService(m.Edges.User)
+	}
+	if raw, err := m.Value("invite_boost"); err == nil && raw != nil {
+		var totals [2]float64
+		if data, ok := raw.(string); ok && json.Unmarshal([]byte(data), &totals) == nil {
+			out.InviteBoostTotalUSD, out.InviteBoostRemainingUSD = totals[0], totals[1]
+		}
 	}
 	if m.Edges.Group != nil {
 		out.Group = out.BillingGroup(groupEntityToService(m.Edges.Group))

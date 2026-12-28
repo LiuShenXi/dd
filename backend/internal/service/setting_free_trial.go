@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -26,8 +27,8 @@ func (c *FreeTrialWeekCard) validate() error {
 	if c.QuotaUSD < 0.01 || c.QuotaUSD > 1_000_000 || math.Round(c.QuotaUSD*100)/100 != c.QuotaUSD {
 		return infraerrors.BadRequest("FREE_TRIAL_INVALID_QUOTA", "Enter a quota from 0.01 to 1000000 USD with at most two decimal places")
 	}
-	if c.ValidityDays < 1 || c.ValidityDays > 7 {
-		return infraerrors.BadRequest("FREE_TRIAL_INVALID_DAYS", "Validity must be between 1 and 7 days")
+	if c.ValidityDays < 1 || c.ValidityDays > MaxValidityDays {
+		return infraerrors.BadRequest("FREE_TRIAL_INVALID_DAYS", fmt.Sprintf("Validity must be between 1 and %d days", MaxValidityDays))
 	}
 	return nil
 }
@@ -46,7 +47,7 @@ func (c FreeTrialWeekCard) ValidGroup(g *Group) bool {
 func parseFreeTrialSettings(raw string) *FreeTrialWeekCard {
 	var card FreeTrialWeekCard
 	if raw == "" || json.Unmarshal([]byte(raw), &card) != nil || card.validate() != nil {
-		return &FreeTrialWeekCard{QuotaUSD: 5, ValidityDays: 7}
+		return &FreeTrialWeekCard{QuotaUSD: 5, ValidityDays: 28}
 	}
 	return &card
 }

@@ -161,8 +161,8 @@ func reserveInflightBalanceCtx(
 	if billing == nil || estimator == nil || apiKey == nil || apiKey.User == nil || !billing.InflightReservationEnabled() {
 		return ctx, inflightNoop, nil
 	}
-	trial := subscription != nil && subscription.TrialQuotaUSD != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
-	if !trial && !apiKey.Group.UsesWalletForInflightReservation(subscription) {
+	reserveSubscription := subscription.UsesSubscriptionReservation() && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
+	if !reserveSubscription && !apiKey.Group.UsesWalletForInflightReservation(subscription) {
 		return ctx, inflightNoop, nil
 	}
 	estimate, priced := estimator.EstimateInflightReservation(ctx, apiKey, req)

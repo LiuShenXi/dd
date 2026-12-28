@@ -44,7 +44,7 @@ func (h *RedeemHandler) ClaimFreeTrial(c *gin.Context) {
 		return
 	}
 	var expected service.FreeTrialExpectation
-	if err := c.ShouldBindJSON(&expected); err != nil {
+	if err := c.ShouldBindJSON(&expected); err != nil || expected.ValidityDays > service.MaxValidityDays {
 		response.BadRequest(c, "Invalid trial confirmation")
 		return
 	}

@@ -139,6 +139,9 @@ func TestFreeTrialClaimOnce(t *testing.T) {
 	require.Equal(t, &sub.GroupID, history.GroupID)
 	require.Equal(t, f.expected.ValidityDays, history.ValidityDays)
 	require.Equal(t, f.expected.AmountUSD, history.Value)
+	require.NotNil(t, history.Notes)
+	require.Equal(t, "GPT 体验卡", *history.Notes)
+	require.Equal(t, history.Notes, sub.Notes)
 
 	for _, revoke := range []bool{false, true} {
 		if revoke {
@@ -192,7 +195,7 @@ func TestFreeTrialSubscriptionHistory(t *testing.T) {
 	}
 }
 
-func TestFreeTrialQuotaChangeOnlyAffectsFutureClaims(t *testing.T) {
+func TestFreeTrialSettingsChangeOnlyAffectsFutureClaims(t *testing.T) {
 	ctx := t.Context()
 	f := newTrialFixture(t)
 	oldUser := f.client.User.Create().SetEmail("older@example.test").SetPasswordHash("hash").
@@ -205,7 +208,7 @@ func TestFreeTrialQuotaChangeOnlyAffectsFutureClaims(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, offer.Eligible)
 	require.Equal(t, f.expected.AmountUSD, offer.AmountUSD)
-	updated := FreeTrialWeekCard{Enabled: true, QuotaUSD: 5, GroupID: offer.GroupID, ValidityDays: 7}
+	updated := FreeTrialWeekCard{Enabled: true, QuotaUSD: 5, GroupID: offer.GroupID, ValidityDays: 28}
 	raw, err := json.Marshal(updated)
 	require.NoError(t, err)
 	f.client.Setting.Update().SetValue(string(raw)).ExecX(ctx)
@@ -215,12 +218,23 @@ func TestFreeTrialQuotaChangeOnlyAffectsFutureClaims(t *testing.T) {
 	newOffer, err := f.svc.GetFreeTrialOffer(ctx, oldUser.ID)
 	require.NoError(t, err)
 	require.Equal(t, updated.QuotaUSD, newOffer.AmountUSD)
+	require.Equal(t, 28, newOffer.ValidityDays)
+	stale := newOffer.FreeTrialExpectation
+	stale.ValidityDays = offer.ValidityDays
+	_, err = f.svc.ClaimFreeTrial(ctx, oldUser.ID, stale)
+	require.ErrorIs(t, err, ErrFreeTrialChanged)
 	second, err := f.svc.ClaimFreeTrial(ctx, oldUser.ID, FreeTrialExpectation{
 		AmountUSD: newOffer.AmountUSD, GroupID: newOffer.GroupID, ValidityDays: newOffer.ValidityDays,
 	})
 	require.NoError(t, err)
-	require.Equal(t, &f.expected.AmountUSD, f.client.UserSubscription.GetX(ctx, first.SubscriptionID).TrialQuotaUsd)
-	require.Equal(t, &updated.QuotaUSD, f.client.UserSubscription.GetX(ctx, second.SubscriptionID).TrialQuotaUsd)
+	original := f.client.UserSubscription.GetX(ctx, first.SubscriptionID)
+	current := f.client.UserSubscription.GetX(ctx, second.SubscriptionID)
+	require.Equal(t, &f.expected.AmountUSD, original.TrialQuotaUsd)
+	require.Equal(t, &updated.QuotaUSD, current.TrialQuotaUsd)
+	require.Equal(t, 7*24*time.Hour, original.ExpiresAt.Sub(original.StartsAt))
+	require.Equal(t, 28*24*time.Hour, current.ExpiresAt.Sub(current.StartsAt))
+	require.True(t, current.ExpiresAt.Equal(second.ExpiresAt))
+	require.Equal(t, 28, second.ValidityDays)
 	require.Equal(t, 2, f.client.RedeemCode.Query().CountX(ctx))
 }
 

@@ -33,15 +33,17 @@ func TestFreeTrialSettingsHandler(t *testing.T) {
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 		return body.Data
 	}
-	require.Equal(t, service.FreeTrialWeekCard{QuotaUSD: 5, ValidityDays: 7}, request(http.MethodGet, "", http.StatusOK))
-	saved := request(http.MethodPut, `{"enabled":false,"group_id":0,"quota_usd":2.75,"validity_days":3}`, http.StatusOK)
-	require.Equal(t, service.FreeTrialWeekCard{QuotaUSD: 2.75, ValidityDays: 3}, saved)
+	require.Equal(t, service.FreeTrialWeekCard{QuotaUSD: 5, ValidityDays: 28}, request(http.MethodGet, "", http.StatusOK))
+	saved := request(http.MethodPut, `{"enabled":false,"group_id":0,"quota_usd":2.75,"validity_days":28}`, http.StatusOK)
+	require.Equal(t, service.FreeTrialWeekCard{QuotaUSD: 2.75, ValidityDays: 28}, saved)
 	for _, invalid := range []string{
 		`{"enabled":true,"group_id":0,"quota_usd":1,"validity_days":7}`,
 		`{"quota_usd":1,"validity_days":7}`,
 		`{"enabled":false,"quota_usd":1.011,"validity_days":7}`,
 		`{"enabled":false,"quota_usd":"5","validity_days":7}`,
-		`{"enabled":false,"quota_usd":1,"validity_days":8}`,
+		`{"enabled":false,"quota_usd":1,"validity_days":0}`,
+		`{"enabled":false,"quota_usd":1,"validity_days":1.5}`,
+		`{"enabled":false,"quota_usd":1,"validity_days":36501}`,
 	} {
 		request(http.MethodPut, invalid, http.StatusBadRequest)
 	}

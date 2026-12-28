@@ -50,8 +50,19 @@ func TestSubscriptionQuotaLegacyDTOWindowsRetainsOriginalZeroFields(t *testing.T
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(data, &out))
 	require.Equal(t, "windows", out["quota_mode"])
+	require.NotContains(t, out, "is_trial")
 	require.Equal(t, float64(0), out["daily_usage_usd"])
 	require.Equal(t, float64(5), out["weekly_usage_usd"])
 	require.Contains(t, out, "daily_window_start")
 	require.Nil(t, out["quota_summary"])
+}
+
+func TestFreeTrialSubscriptionDTO(t *testing.T) {
+	quota := 5.0
+	sub := &service.UserSubscription{TrialQuotaUSD: &quota}
+	for _, value := range []any{UserSubscriptionFromService(sub), UserSubscriptionFromServiceAdmin(sub)} {
+		data, err := json.Marshal(value)
+		require.NoError(t, err)
+		require.Contains(t, string(data), `"is_trial":true`)
+	}
 }

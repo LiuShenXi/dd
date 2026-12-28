@@ -287,6 +287,7 @@ export interface PublicSettings {
   plugin_management_enabled: boolean
   service_quota_enabled: boolean
   affiliate_enabled: boolean
+  invite_boost_enabled?: boolean
   allow_user_view_error_requests?: boolean
   /** True when the deployment configures MCP_PUBLIC_URL; MCP is disabled otherwise. */
   mcp_enabled?: boolean
@@ -2218,6 +2219,10 @@ export interface ChangePasswordRequest {
 // ==================== User Subscription Types ====================
 
 export interface UserSubscription {
+  // Trial subscriptions use the weekly counters for the entire pass.
+  is_trial?: boolean
+  invite_boost_remaining_usd?: number
+  invite_boost_total_usd?: number
   quota_mode?: 'windows' | 'term'
   quota_summary?: import('./subscriptionQuota').SubscriptionQuotaSummary | null
   id: number

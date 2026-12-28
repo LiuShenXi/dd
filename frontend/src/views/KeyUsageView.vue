@@ -670,7 +670,7 @@ const ringItems = computed<RingItem[]>(() => {
       const sub = data.subscription
       const limits = [
         { label: t('keyUsage.limitDaily'), usage: sub.daily_usage_usd, limit: sub.daily_limit_usd },
-        { label: t('keyUsage.limitWeekly'), usage: sub.weekly_usage_usd, limit: sub.weekly_limit_usd },
+        { label: t(sub.is_trial ? 'keyUsage.totalQuota' : 'keyUsage.limitWeekly'), usage: sub.weekly_usage_usd, limit: sub.weekly_limit_usd },
         { label: t('keyUsage.limitMonthly'), usage: sub.monthly_usage_usd, limit: sub.monthly_limit_usd },
       ]
       for (const l of limits) {
@@ -785,7 +785,8 @@ const detailRows = computed<DetailRow[]>(() => {
         const pct = (sub.weekly_usage_usd / sub.weekly_limit_usd) * 100
         rows.push({
           iconBg: 'bg-indigo-500/10', iconColor: 'text-indigo-500', iconSvg: ICON_DOLLAR,
-          label: `${t('keyUsage.usedQuota')} (${locale.value === 'zh' ? '周' : 'W'})`, value: `${usd(sub.weekly_usage_usd)} / ${usd(sub.weekly_limit_usd)}`, valueClass: getUsageColor(pct),
+          label: sub.is_trial ? t('keyUsage.usedQuota') : `${t('keyUsage.usedQuota')} (${locale.value === 'zh' ? '周' : 'W'})`,
+          value: `${usd(sub.weekly_usage_usd)} / ${usd(sub.weekly_limit_usd)}`, valueClass: getUsageColor(pct),
         })
       }
       if (sub.monthly_limit_usd > 0) {
@@ -793,6 +794,13 @@ const detailRows = computed<DetailRow[]>(() => {
         rows.push({
           iconBg: 'bg-emerald-500/10', iconColor: 'text-emerald-500', iconSvg: ICON_DOLLAR,
           label: `${t('keyUsage.usedQuota')} (${locale.value === 'zh' ? '月' : 'M'})`, value: `${usd(sub.monthly_usage_usd)} / ${usd(sub.monthly_limit_usd)}`, valueClass: getUsageColor(pct),
+        })
+      }
+      if (sub.invite_boost_total_usd > 0) {
+        rows.push({
+          iconBg: 'bg-primary-500/10', iconColor: 'text-primary-500', iconSvg: ICON_DOLLAR,
+          label: t(sub.is_trial ? 'affiliate.boost.includedBalance' : 'affiliate.boost.balance'),
+          value: usd(sub.invite_boost_remaining_usd ?? 0), valueClass: ''
         })
       }
       if (sub.expires_at) {

@@ -40,6 +40,27 @@ func TestFreeTrialQuotaSharedByOverlappingRequests(t *testing.T) {
 	require.Nil(t, group.WeeklyLimitUSD)
 }
 
+func TestFreeTrialUsageDoesNotResetDuringLongerTerms(t *testing.T) {
+	start := time.Now().UTC()
+	quota := 5.0
+	sub := &UserSubscription{
+		StartsAt: start, ExpiresAt: start.Add(45 * 24 * time.Hour), TrialQuotaUSD: &quota,
+		WeeklyWindowStart: &start, MonthlyWindowStart: &start,
+		WeeklyUsageUSD: quota, MonthlyUsageUSD: quota,
+	}
+	for _, days := range []int{7, 27, 30, 44} {
+		now := start.Add(time.Duration(days) * 24 * time.Hour)
+		normalizeSubscriptionWindowsAt(sub, now)
+		require.False(t, sub.NeedsWeeklyResetAt(now))
+		require.False(t, sub.NeedsMonthlyResetAt(now))
+		require.Equal(t, &sub.ExpiresAt, sub.WeeklyResetTime())
+		require.Equal(t, &sub.ExpiresAt, sub.MonthlyResetTime())
+		require.Equal(t, quota, sub.WeeklyUsageUSD)
+		require.Equal(t, quota, sub.MonthlyUsageUSD)
+		require.False(t, sub.CheckWeeklyLimit(&Group{}, 0))
+	}
+}
+
 func TestFreeTrialGroupVisibilityIsPerMember(t *testing.T) {
 	now := time.Now()
 	trialUSD, groupUSD := 5.25, 100.0

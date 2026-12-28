@@ -100,6 +100,18 @@ export function storeOAuthAffiliateCode(value?: unknown): void {
   }
 }
 
+// Registration supplies the editable field, even when a user cleared it.
+// Sign-in has no field and can fall back to the link or a saved referral.
+export function prepareOAuthReferralCode(field: string | undefined, ...query: unknown[]): string {
+  const code = field === undefined ? resolveAffiliateReferralCode(...query) : normalizeOAuthAffiliateCode(field)
+  if (field !== undefined) {
+    if (code) storeAffiliateReferralCode(code)
+    else clearAffiliateReferralCode()
+  }
+  storeOAuthAffiliateCode(code)
+  return code
+}
+
 export function loadOAuthAffiliateCode(): string {
   if (typeof window === 'undefined') {
     return ''

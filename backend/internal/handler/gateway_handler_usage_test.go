@@ -123,6 +123,63 @@ func TestUsageQuotaLimitedCarpoolReturnsOnlyKeyQuota(t *testing.T) {
 	require.NotContains(t, recorder.Body.String(), "9999")
 }
 
+func TestUsageUnrestrictedFreeTrialQuota(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/usage", nil)
+	quota := 5.0
+	c.Set(string(middleware.ContextKeySubscription), &service.UserSubscription{
+		TrialQuotaUSD: &quota, WeeklyUsageUSD: 2,
+	})
+	h := &GatewayHandler{}
+	h.usageUnrestricted(c, c.Request.Context(), &service.APIKey{
+		Group: &service.Group{SubscriptionType: service.SubscriptionTypeSubscription},
+	}, middleware.AuthSubject{}, nil, nil, nil)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var body struct {
+		Remaining    float64 `json:"remaining"`
+		Subscription struct {
+			IsTrial        bool    `json:"is_trial"`
+			WeeklyLimitUSD float64 `json:"weekly_limit_usd"`
+		} `json:"subscription"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.True(t, body.Subscription.IsTrial)
+	require.Equal(t, quota, body.Subscription.WeeklyLimitUSD)
+	require.Equal(t, 3.0, body.Remaining)
+}
+
+func TestInviteBoostUsageIncludesRemainingOnce(t *testing.T) {
+	limit := 5.0
+	group := &service.Group{
+		SubscriptionType: service.SubscriptionTypeSubscription,
+		DailyLimitUSD:    &limit, WeeklyLimitUSD: &limit, MonthlyLimitUSD: &limit,
+	}
+	sub := &service.UserSubscription{
+		TrialQuotaUSD: &limit, DailyUsageUSD: 5, WeeklyUsageUSD: 5, MonthlyUsageUSD: 5,
+		InviteBoostTotalUSD: 100, InviteBoostRemainingUSD: 80,
+	}
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/usage", nil)
+	c.Set(string(middleware.ContextKeySubscription), sub)
+	h := &GatewayHandler{}
+	h.usageUnrestricted(c, c.Request.Context(), &service.APIKey{Group: group}, middleware.AuthSubject{}, nil, nil, nil)
+	require.Equal(t, http.StatusOK, recorder.Code)
+	var body struct {
+		Remaining    float64        `json:"remaining"`
+		Subscription map[string]any `json:"subscription"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
+	require.Equal(t, 80.0, body.Remaining)
+	require.Equal(t, 105.0, body.Subscription["weekly_limit_usd"])
+	require.Equal(t, 25.0, body.Subscription["weekly_usage_usd"])
+	require.Equal(t, 80.0, body.Subscription["invite_boost_remaining_usd"])
+	require.Equal(t, 5.0, sub.WeeklyUsageUSD)
+	require.Equal(t, 5.0, *group.WeeklyLimitUSD)
+}
+
 func TestUsageUnrestrictedIncludesWeeklyWindowStart(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	recorder := httptest.NewRecorder()

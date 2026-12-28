@@ -35,7 +35,7 @@ vi.mock('@/utils/featureFlags', async importOriginal => ({
   isFeatureFlagEnabled: () => false
 }))
 
-const offer = { enabled: true, eligible: true, claimed: false, amount_usd: 7.25, validity_days: 6, group_id: 12, group_name: 'GPT trial' }
+const offer = { enabled: true, eligible: true, claimed: false, amount_usd: 7.25, validity_days: 28, group_id: 12, group_name: 'GPT trial' }
 const receipt = { ...offer, eligible: false, claimed: true, subscription_id: 5, expires_at: '2027-01-01T00:00:00Z' }
 const link = '[data-testid="header-free-trial"]'
 const claim = '[data-testid="free-trial-claim"]'
@@ -78,8 +78,10 @@ describe('Free GPT trial', () => {
     expect(mock.getFreeTrialOffer).toHaveBeenCalledOnce()
     expect(view.get(link).text()).toContain('免费领 $7.25')
     expect(view.getComponent(RouterLinkStub).props('to')).toBe('/redeem')
-    expect(view.get('[data-testid="free-trial-card"]').text()).toContain('6 天')
+    expect(view.get('#free-trial-title').text()).toBe('免费 GPT 体验卡')
+    expect(view.get('[data-testid="free-trial-card"]').text()).toContain('28 天有效')
     await view.get(claim).trigger('click')
+    expect(view.get('[data-testid="free-trial-card"]').text()).toContain('28 天后到期')
     await view.get('[data-testid="free-trial-cancel"]').trigger('click')
     expect(mock.claimFreeTrial).not.toHaveBeenCalled()
     await view.get(claim).trigger('click')
@@ -91,7 +93,7 @@ describe('Free GPT trial', () => {
     expect(view.find(claim).exists()).toBe(false)
     expect(view.get('[data-testid="free-trial-receipt"]').text()).toContain('GPT trial')
     expect(view.getComponent(RouterLinkStub).props('to')).toBe('/keys')
-    expect(mock.showSuccess).toHaveBeenCalledWith('GPT 体验周卡已开通')
+    expect(mock.showSuccess).toHaveBeenCalledWith('GPT 体验卡已开通')
     expect(mock.getHistory).toHaveBeenCalledTimes(2)
     expect(mock.fetchActiveSubscriptions).toHaveBeenCalledWith(true)
   })

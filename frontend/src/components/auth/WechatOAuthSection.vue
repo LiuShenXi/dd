@@ -33,7 +33,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { resolveWeChatOAuthStart, type OAuthLoginStart } from '@/api/auth'
 import { useAppStore } from '@/stores'
-import { resolveAffiliateReferralCode, storeOAuthAffiliateCode } from '@/utils/oauthAffiliate'
+import { prepareOAuthReferralCode } from '@/utils/oauthAffiliate'
 
 const props = withDefaults(defineProps<{
   disabled?: boolean
@@ -89,7 +89,7 @@ function startLogin(): void {
     return
   }
   const redirectTo = (route.query.redirect as string) || '/home'
-  storeOAuthAffiliateCode(resolveAffiliateReferralCode(props.affCode, route.query.aff, route.query.aff_code))
+  prepareOAuthReferralCode(props.affCode, route.query.aff, route.query.aff_code)
   const mode = resolvedStart.value.mode
   emit('start', {
     provider: 'wechat',

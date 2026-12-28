@@ -291,7 +291,7 @@
               <!-- Weekly Usage -->
               <div v-if="row.group?.weekly_limit_usd" class="usage-row">
                 <div class="flex items-center gap-2">
-                  <span class="usage-label">{{ t('admin.subscriptions.weekly') }}</span>
+                  <span class="usage-label">{{ t(row.is_trial ? 'common.total' : 'admin.subscriptions.weekly') }}</span>
                   <div class="h-1.5 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
                     <div
                       class="h-1.5 rounded-full transition-all"
@@ -307,7 +307,7 @@
                     ${{ row.group?.weekly_limit_usd?.toFixed(2) }}
                   </span>
                 </div>
-                <div class="reset-info" v-if="row.weekly_window_start">
+                <div class="reset-info" v-if="!row.is_trial && row.weekly_window_start">
                   <svg
                     class="h-3 w-3"
                     fill="none"
@@ -344,7 +344,7 @@
                     ${{ row.group?.monthly_limit_usd?.toFixed(2) }}
                   </span>
                 </div>
-                <div class="reset-info" v-if="row.monthly_window_start">
+                <div class="reset-info" v-if="!row.is_trial && row.monthly_window_start">
                   <svg
                     class="h-3 w-3"
                     fill="none"

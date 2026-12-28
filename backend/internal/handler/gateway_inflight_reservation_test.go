@@ -68,6 +68,12 @@ func TestReserveInflightBalance_SkipsWhenDisabledOrSubscription(t *testing.T) {
 	require.NoError(t, err)
 	done()
 	require.Equal(t, 1, est.calls, "trial requests must be estimated before admission")
+
+	paid := &service.UserSubscription{InviteBoostTotalUSD: 100, InviteBoostRemainingUSD: 85}
+	done, err = reserveInflightBalance(newInflightTestGinContext(), billing, est, apiKey, paid, tokenInflightEstimate("m", nil))
+	require.NoError(t, err)
+	done()
+	require.Equal(t, 2, est.calls, "paid subscriptions with claimed cards also need reservations")
 }
 
 func TestReserveInflightBalance_UnpricedFailOpenByDefaultFailClosedOptIn(t *testing.T) {

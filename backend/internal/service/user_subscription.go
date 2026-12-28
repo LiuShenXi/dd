@@ -1,6 +1,7 @@
 package service
 
 import (
+	"math"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -29,6 +30,10 @@ type UserSubscription struct {
 	DailyUsageUSD   float64
 	WeeklyUsageUSD  float64
 	MonthlyUsageUSD float64
+
+	// Claimed cards are separate from the rolling window counters.
+	InviteBoostTotalUSD     float64
+	InviteBoostRemainingUSD float64
 
 	AssignedBy *int64
 	AssignedAt time.Time
@@ -93,7 +98,7 @@ func (s *UserSubscription) NeedsWeeklyReset() bool {
 }
 
 func (s *UserSubscription) NeedsWeeklyResetAt(now time.Time) bool {
-	if s.WeeklyWindowStart == nil {
+	if s.WeeklyWindowStart == nil || s.TrialQuotaUSD != nil {
 		return false
 	}
 	return !now.Before(s.WeeklyWindowStart.Add(7 * 24 * time.Hour))
@@ -104,7 +109,7 @@ func (s *UserSubscription) NeedsMonthlyReset() bool {
 }
 
 func (s *UserSubscription) NeedsMonthlyResetAt(now time.Time) bool {
-	if s.MonthlyWindowStart == nil {
+	if s.MonthlyWindowStart == nil || s.TrialQuotaUSD != nil {
 		return false
 	}
 	return !now.Before(s.MonthlyWindowStart.Add(30 * 24 * time.Hour))
@@ -208,15 +213,34 @@ func (s *UserSubscription) MonthlyResetTime() *time.Time {
 	if s.MonthlyWindowStart == nil {
 		return nil
 	}
+	if s.TrialQuotaUSD != nil {
+		return &s.ExpiresAt
+	}
 	t := s.windowResetAnchor(*s.MonthlyWindowStart).Add(30 * 24 * time.Hour)
 	return &t
+}
+
+// UsesSubscriptionReservation identifies subscriptions with a one-time
+// budget. Their remaining credit must come from the database, not Redis.
+func (s *UserSubscription) UsesSubscriptionReservation() bool {
+	return s != nil && (s.TrialQuotaUSD != nil || s.InviteBoostTotalUSD > 0)
+}
+
+// A charge first spends the smallest remaining window, then the same pool
+// of card credit covers the excess in every window. Past overruns cannot
+// retroactively consume credit claimed after the charge.
+func windowCoversCharge(limit, used, pending, boost float64) bool {
+	if boost > 0 {
+		return pending <= math.Max(0, limit-used)+boost
+	}
+	return used+pending <= limit
 }
 
 func (s *UserSubscription) CheckDailyLimit(group *Group, additionalCost float64) bool {
 	if !group.HasDailyLimit() {
 		return true
 	}
-	return s.DailyUsageUSD+additionalCost <= *group.DailyLimitUSD
+	return windowCoversCharge(*group.DailyLimitUSD, s.DailyUsageUSD, additionalCost, s.InviteBoostRemainingUSD)
 }
 
 // BillingGroup applies a one-time trial cap without changing shared groups or
@@ -231,22 +255,37 @@ func (s *UserSubscription) BillingGroup(group *Group) *Group {
 	return &effective
 }
 
+// ForDisplay combines the lifetime trial counter and claimed credit on a
+// copy. Regular subscriptions keep their rolling window and card balances
+// separate. Never persist this projection or use it for admission.
+func (s UserSubscription) ForDisplay(group *Group) UserSubscription {
+	s.Group = s.BillingGroup(group)
+	if s.Group != nil && s.TrialQuotaUSD != nil && s.InviteBoostTotalUSD > 0 {
+		display := *s.Group
+		total := *display.WeeklyLimitUSD + s.InviteBoostTotalUSD
+		display.WeeklyLimitUSD = &total
+		s.WeeklyUsageUSD += s.InviteBoostTotalUSD - s.InviteBoostRemainingUSD
+		s.Group = &display
+	}
+	return s
+}
+
 func (s *UserSubscription) CheckWeeklyLimit(group *Group, additionalCost float64) bool {
 	group = s.BillingGroup(group)
 	if !group.HasWeeklyLimit() {
 		return true
 	}
-	if s.TrialQuotaUSD != nil && s.WeeklyUsageUSD >= *group.WeeklyLimitUSD {
+	if s.UsesSubscriptionReservation() && s.InviteBoostRemainingUSD <= 0 && s.WeeklyUsageUSD >= *group.WeeklyLimitUSD {
 		return false
 	}
-	return s.WeeklyUsageUSD+additionalCost <= *group.WeeklyLimitUSD
+	return windowCoversCharge(*group.WeeklyLimitUSD, s.WeeklyUsageUSD, additionalCost, s.InviteBoostRemainingUSD)
 }
 
 func (s *UserSubscription) CheckMonthlyLimit(group *Group, additionalCost float64) bool {
 	if !group.HasMonthlyLimit() {
 		return true
 	}
-	return s.MonthlyUsageUSD+additionalCost <= *group.MonthlyLimitUSD
+	return windowCoversCharge(*group.MonthlyLimitUSD, s.MonthlyUsageUSD, additionalCost, s.InviteBoostRemainingUSD)
 }
 
 func (s *UserSubscription) CheckAllLimits(group *Group, additionalCost float64) (daily, weekly, monthly bool) {

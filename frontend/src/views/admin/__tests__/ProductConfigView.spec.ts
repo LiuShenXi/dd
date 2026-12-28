@@ -9,6 +9,7 @@ const carpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn
 const geminiCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
 const dualCarpool = vi.hoisted(() => ({ listPlans: vi.fn(), createPlanVersion: vi.fn(), createPlan: vi.fn(), deletePlan: vi.fn() }))
 const trial = vi.hoisted(() => ({ getFreeTrialSettings: vi.fn(), updateFreeTrialSettings: vi.fn() }))
+const inviteBoost = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
 const homeProducts = vi.hoisted(() => ({
@@ -16,8 +17,12 @@ const homeProducts = vi.hoisted(() => ({
   getHomeEstimateSettings: vi.fn(), getHomeEstimateHistory: vi.fn(),
   getHomeEstimateModels: vi.fn(), updateHomeEstimateSettings: vi.fn()
 }))
-const toast = vi.hoisted(() => ({ showSuccess: vi.fn(), showError: vi.fn() }))
+const toast = vi.hoisted(() => ({
+  showSuccess: vi.fn(), showError: vi.fn(),
+  cachedPublicSettings: { affiliate_enabled: false, invite_boost_enabled: false }
+}))
 
+vi.mock('@/api/inviteBoost', () => ({ inviteBoostAPI: inviteBoost }))
 vi.mock('@/api/redeem', () => ({ redeemAPI: trial }))
 vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, dualCarpool, groups } }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: payment }))
@@ -86,6 +91,9 @@ beforeEach(() => {
   groups.getAll.mockResolvedValue([termGroup])
   trial.getFreeTrialSettings.mockResolvedValue({ enabled: false, quota_usd: 5, group_id: 0, validity_days: 7 })
   trial.updateFreeTrialSettings.mockImplementation(async settings => settings)
+  toast.cachedPublicSettings.invite_boost_enabled = false
+  inviteBoost.getSettings.mockResolvedValue({ enabled: false, card_count: 2, min_amount_usd: 50 })
+  inviteBoost.updateSettings.mockImplementation(async settings => settings)
   payment.getPlans.mockResolvedValue({ data: [termPlan] })
 })
 
@@ -555,6 +563,45 @@ describe('ProductConfigView', () => {
 })
 
 
+describe('referral boost settings', () => {
+  it('validates count and minimum credit independently and never enables cash rebates', async () => {
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    const count = view.get('#pc-invite-boost-count')
+    const amount = view.get('#pc-invite-boost-min')
+    const form = view.get('form:has(#pc-invite-boost-count)')
+    await view.get('#pc-invite-boost-enabled').trigger('click')
+    for (const value of ['', '1', '2.5', '101']) {
+      await count.setValue(value)
+      await form.trigger('submit')
+    }
+    await count.setValue('3')
+    for (const value of ['', '49.99', '50.001', '1000000.01']) {
+      await amount.setValue(value)
+      await form.trigger('submit')
+    }
+    expect(inviteBoost.updateSettings).not.toHaveBeenCalled()
+    await amount.setValue('50.25')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(inviteBoost.updateSettings).toHaveBeenCalledWith({ enabled: true, card_count: 3, min_amount_usd: 50.25 })
+    expect(toast.cachedPublicSettings).toEqual({ affiliate_enabled: false, invite_boost_enabled: true })
+    expect(trial.updateFreeTrialSettings).not.toHaveBeenCalled()
+    expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
+  })
+
+  it('keeps the rest of product configuration available if rewards fail to load', async () => {
+    inviteBoost.getSettings.mockRejectedValueOnce(new Error('offline'))
+    const view = mount(ProductConfigView, { global: { stubs } })
+    await flushPromises()
+    expect(view.find('[data-testid="pc-invite-boost-save"]').exists()).toBe(false)
+    expect(view.find('[data-testid="pc-free-trial-save"]').exists()).toBe(true)
+    await view.get('section[aria-labelledby="pc-invite-boost-title"] button').trigger('click')
+    await flushPromises()
+    expect(view.get('#pc-invite-boost-enabled').attributes('aria-checked')).toBe('false')
+  })
+})
+
 describe('GPT trial settings', () => {
   const group = {
     id: 3, platform: 'openai', name: 'GPT', status: 'active',
@@ -575,12 +622,16 @@ describe('GPT trial settings', () => {
     expect(trial.updateFreeTrialSettings).not.toHaveBeenCalled()
     await view.get('#pc-free-trial-group').setValue('3')
     await view.get('#pc-free-trial-quota').setValue('15.09')
-    await view.get('#pc-free-trial-days').setValue('2')
+    const days = view.get<HTMLInputElement>('#pc-free-trial-days')
+    expect(days.element.value).toBe('7')
+    await days.setValue('28')
+    expect(days.element.checkValidity()).toBe(true)
     await view.get(save).trigger('click')
     await flushPromises()
     expect(trial.updateFreeTrialSettings).toHaveBeenCalledWith({
-      enabled: true, group_id: 3, quota_usd: 15.09, validity_days: 2
+      enabled: true, group_id: 3, quota_usd: 15.09, validity_days: 28
     })
+    expect(days.element.value).toBe('28')
     expect(homeProducts.updateHomeProductsSettings).not.toHaveBeenCalled()
     expect(groups.update).not.toHaveBeenCalled()
   })
@@ -608,16 +659,20 @@ describe('GPT trial settings', () => {
       await view.get(save).trigger('click')
     }
     await view.get('#pc-free-trial-quota').setValue('0.01')
-    for (const days of ['0', '1.5', '8']) {
+    for (const days of ['', '-1', '0', '1.5', '36501']) {
       await view.get('#pc-free-trial-days').setValue(days)
       await view.get(save).trigger('click')
+      expect(toast.showError).toHaveBeenLastCalledWith('admin.productConfig.errors.FREE_TRIAL_INVALID_DAYS')
     }
     expect(trial.updateFreeTrialSettings).not.toHaveBeenCalled()
-    await view.get('#pc-free-trial-days').setValue('1')
-    await view.get(save).trigger('click')
-    expect(trial.updateFreeTrialSettings).toHaveBeenCalledWith({
-      enabled: false, group_id: 0, quota_usd: 0.01, validity_days: 1
-    })
+    for (const days of [1, 8, 45, 36500]) {
+      await view.get('#pc-free-trial-days').setValue(String(days))
+      await view.get(save).trigger('click')
+      await flushPromises()
+      expect(trial.updateFreeTrialSettings).toHaveBeenLastCalledWith({
+        enabled: false, group_id: 0, quota_usd: 0.01, validity_days: days
+      })
+    }
   })
 
   it('does not overwrite saved settings with defaults if only trial loading fails', async () => {

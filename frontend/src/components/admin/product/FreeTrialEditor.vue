@@ -44,7 +44,7 @@
           <label class="input-label" for="pc-free-trial-days">{{ t('admin.productConfig.freeTrialDays') }}</label>
           <input
             id="pc-free-trial-days" v-model.number="card.validity_days" type="number" inputmode="numeric"
-            min="1" max="7" step="1" class="input"
+            min="1" :max="maxValidityDays" step="1" class="input"
           />
         </div>
       </fieldset>
@@ -79,6 +79,7 @@ import type { AdminGroup } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
 
 const props = defineProps<{ groups: AdminGroup[] }>()
+const maxValidityDays = 36500
 const { t } = useI18n()
 const appStore = useAppStore()
 const card = ref<FreeTrialSettings | null>(null)
@@ -117,9 +118,12 @@ async function save() {
     appStore.showError(t('admin.productConfig.freeTrialSelectGroup'))
     return
   }
-  if (!Number.isFinite(quota) || quota < 0.01 || quota > 1000000 || Number(quota.toFixed(2)) !== quota ||
-      !Number.isInteger(days) || days < 1 || days > 7) {
-    appStore.showError(t('admin.productConfig.invalidFreeTrial'))
+  if (!Number.isFinite(quota) || quota < 0.01 || quota > 1000000 || Number(quota.toFixed(2)) !== quota) {
+    appStore.showError(t('admin.productConfig.errors.FREE_TRIAL_INVALID_QUOTA'))
+    return
+  }
+  if (!Number.isInteger(days) || days < 1 || days > maxValidityDays) {
+    appStore.showError(t('admin.productConfig.errors.FREE_TRIAL_INVALID_DAYS'))
     return
   }
   saving.value = true

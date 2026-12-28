@@ -28,6 +28,13 @@ func ProvideGrokOAuthService(proxyRepo ProxyRepository, oauthClient GrokOAuthCli
 	return svc
 }
 
+func ProvideAffiliateService(repo AffiliateRepository, settings *SettingService, invalidator APIKeyAuthCacheInvalidator,
+	billing *BillingCacheService, subscriptions *SubscriptionService) *AffiliateService {
+	svc := NewAffiliateService(repo, settings, invalidator, billing)
+	svc.subscriptionService = subscriptions
+	return svc
+}
+
 func ProvideRedeemService(codes RedeemCodeRepository, users UserRepository, subscriptions *SubscriptionService,
 	cache RedeemCache, billing *BillingCacheService, client *dbent.Client, invalidator APIKeyAuthCacheInvalidator,
 	affiliate *AffiliateService, settings *SettingService) *RedeemService {
@@ -1088,7 +1095,7 @@ var ProviderSet = wire.NewSet(
 	NewModelPricingResolver,
 	NewModelPlazaService,
 	NewContentModerationService,
-	NewAffiliateService,
+	ProvideAffiliateService,
 	ProvidePaymentConfigService,
 	ProvidePaymentService,
 	ProvidePaymentOrderExpiryService,

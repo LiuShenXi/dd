@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RegisterView from '@/views/auth/RegisterView.vue'
 
+const query = vi.hoisted(() => ({ aff: '' }))
+
 const {
   getPublicSettingsMock,
   registerMock,
@@ -42,7 +44,7 @@ const publicSettings = {
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: pushMock }),
-  useRoute: () => ({ query: {} })
+  useRoute: () => ({ query })
 }))
 
 vi.mock('vue-i18n', () => ({
@@ -69,7 +71,8 @@ vi.mock('@/api/auth', async () => {
   const actual = await vi.importActual<typeof import('@/api/auth')>('@/api/auth')
   return {
     ...actual,
-    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args)
+    getPublicSettings: (...args: unknown[]) => getPublicSettingsMock(...args),
+    validateInvitationCode: vi.fn().mockResolvedValue({ valid: true })
   }
 })
 
@@ -104,6 +107,8 @@ describe('RegisterView', () => {
     verifyActionMock.mockReset()
     appStoreMock.cachedPublicSettings = null
     sessionStorage.removeItem('register_data')
+    localStorage.removeItem('affiliate_referral_code')
+    query.aff = ''
     verifyActionMock.mockResolvedValue({ token: 'ticket', randstr: 'randstr' })
     getPublicSettingsMock.mockResolvedValue(publicSettings)
     registerMock.mockResolvedValue({})
@@ -223,17 +228,50 @@ describe('RegisterView', () => {
     ).toBeTruthy()
   })
 
-  it('uses the mandatory invitation field without duplicating the affiliate field', async () => {
+  it.each([true, false])('keeps referral and required access codes separate (email verification=%s)', async verify => {
+    query.aff = 'LINK123'
     getPublicSettingsMock.mockResolvedValueOnce({
       ...publicSettings,
-      invitation_code_enabled: true
+      turnstile_enabled: false, invitation_code_enabled: true, email_verify_enabled: verify,
+      affiliate_enabled: false, invite_boost_enabled: true
     })
 
     const wrapper = mountRegister()
     await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('#affiliate_code').element.value).toBe('LINK123')
+    expect(wrapper.get<HTMLInputElement>('#invitation_code').element.value).toBe('')
+    await wrapper.get('#email').setValue('user@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('#invitation_code').setValue('ACCESS')
+    await wrapper.get('#affiliate_code').setValue(' FRIEND ')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    const submission = verify ? JSON.parse(sessionStorage.getItem('register_data')!) : registerMock.mock.calls[0][0]
+    expect(submission).toMatchObject({ invitation_code: 'ACCESS', aff_code: 'FRIEND' })
+    wrapper.unmount()
+  })
 
-    expect(wrapper.find('[data-testid="affiliate-invitation-field"]').exists()).toBe(false)
-    expect(wrapper.get('#invitation_code').exists()).toBe(true)
+  it('respects clearing a referral from the invite link', async () => {
+    query.aff = 'LINK123'
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, turnstile_enabled: false })
+    const wrapper = mountRegister()
+    await flushPromises()
+    await wrapper.get('#affiliate_code').setValue('')
+    await wrapper.get('#email').setValue('user@example.com')
+    await wrapper.get('#password').setValue('secret-123')
+    await wrapper.get('#confirmPassword').setValue('secret-123')
+    await wrapper.get('form').trigger('submit.prevent')
+    await flushPromises()
+    expect(registerMock.mock.calls[0][0]).not.toHaveProperty('aff_code')
+    expect(localStorage.getItem('affiliate_referral_code')).toBeNull()
+  })
+
+  it('hides the optional field when both promotions are off', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, affiliate_enabled: false })
+    const wrapper = mountRegister()
+    await flushPromises()
+    expect(wrapper.find('#affiliate_code').exists()).toBe(false)
   })
 
   it('submits a non-whitelist email domain so the backend can enforce its registration quota', async () => {

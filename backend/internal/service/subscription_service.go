@@ -796,8 +796,8 @@ func (s *SubscriptionService) GetActiveSubscription(ctx context.Context, userID,
 		if err != nil {
 			return nil, err // 直接透传 repo 已翻译的错误（NotFound → ErrSubscriptionNotFound，其他错误原样返回）
 		}
-		// 写入 L1 缓存
-		if s.subCacheL1 != nil {
+		// Claimed balances can change independently of the window counters.
+		if s.subCacheL1 != nil && sub != nil && sub.InviteBoostTotalUSD == 0 {
 			_ = s.subCacheL1.SetWithTTL(key, sub, 1, s.jitteredTTL(s.subCacheTTL))
 		}
 		return sub, nil
@@ -1164,6 +1164,9 @@ type SubscriptionProgress struct {
 	Monthly       *UsageWindowProgress             `json:"monthly,omitempty"`
 	QuotaMode     string                           `json:"quota_mode"`
 	QuotaSummary  *domain.SubscriptionQuotaSummary `json:"quota_summary"`
+
+	InviteBoostTotalUSD     float64 `json:"invite_boost_total_usd,omitempty"`
+	InviteBoostRemainingUSD float64 `json:"invite_boost_remaining_usd,omitempty"`
 }
 
 // UsageWindowProgress 使用窗口进度
@@ -1218,13 +1221,17 @@ func (s *SubscriptionService) ProgressForSubscription(ctx context.Context, sub *
 
 // calculateProgress 根据已加载的订阅和分组数据计算使用进度（纯内存计算，无 DB 查询）
 func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Group) *SubscriptionProgress {
-	group = sub.BillingGroup(group)
+	display := sub.ForDisplay(group)
+	sub, group = &display, display.Group
 	progress := &SubscriptionProgress{
 		ID:            sub.ID,
 		GroupName:     group.Name,
 		ExpiresAt:     sub.ExpiresAt,
 		ExpiresInDays: sub.DaysRemaining(),
 		QuotaMode:     "windows",
+
+		InviteBoostTotalUSD:     sub.InviteBoostTotalUSD,
+		InviteBoostRemainingUSD: sub.InviteBoostRemainingUSD,
 	}
 	if group.HasTermQuotaMode() {
 		progress.QuotaMode, progress.QuotaSummary = "term", sub.QuotaSummary

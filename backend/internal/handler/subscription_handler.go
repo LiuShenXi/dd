@@ -24,6 +24,9 @@ type SubscriptionSummaryItem struct {
 	ExpiresAt       *string                       `json:"expires_at,omitempty"`
 	QuotaMode       string                        `json:"quota_mode"`
 	QuotaSummary    *dto.SubscriptionQuotaSummary `json:"quota_summary"`
+
+	InviteBoostTotalUSD     float64 `json:"invite_boost_total_usd,omitempty"`
+	InviteBoostRemainingUSD float64 `json:"invite_boost_remaining_usd,omitempty"`
 }
 
 // SubscriptionProgressInfo represents subscription with progress info
@@ -148,6 +151,7 @@ func (h *SubscriptionHandler) GetSummary(c *gin.Context) {
 	items := make([]SubscriptionSummaryItem, 0, len(subscriptions))
 
 	for _, sub := range subscriptions {
+		sub = sub.ForDisplay(sub.Group)
 		item := SubscriptionSummaryItem{
 			ID:             sub.ID,
 			GroupID:        sub.GroupID,
@@ -157,6 +161,9 @@ func (h *SubscriptionHandler) GetSummary(c *gin.Context) {
 			DailyUsedUSD:   sub.DailyUsageUSD,
 			WeeklyUsedUSD:  sub.WeeklyUsageUSD,
 			MonthlyUsedUSD: sub.MonthlyUsageUSD,
+
+			InviteBoostTotalUSD:     sub.InviteBoostTotalUSD,
+			InviteBoostRemainingUSD: sub.InviteBoostRemainingUSD,
 		}
 
 		// Add group info if preloaded

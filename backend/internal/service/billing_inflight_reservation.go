@@ -266,7 +266,7 @@ func (s *BillingCacheService) ReserveInflightBalance(ctx context.Context, user *
 func (s *BillingCacheService) ReserveInflight(ctx context.Context, user *User, group *Group, subscription *UserSubscription, estimate float64) (*InflightReservation, error) {
 	// Share the subscription reservation with fixed charges. The estimate
 	// only gates admission, the actual token usage is still billed once.
-	if subscription != nil && subscription.TrialQuotaUSD != nil && group != nil && group.IsSubscriptionType() && s.InflightReservationEnabled() {
+	if subscription.UsesSubscriptionReservation() && group != nil && group.IsSubscriptionType() && s.InflightReservationEnabled() {
 		return s.ReserveFixedCharge(ctx, user, nil, group, subscription, estimate)
 	}
 	return s.reserveInflight(ctx, user, group, subscription, estimate, true, true)

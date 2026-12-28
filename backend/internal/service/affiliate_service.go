@@ -100,6 +100,7 @@ type AffiliateDetail struct {
 }
 
 type AffiliateRepository interface {
+	InviteBoostRepository
 	EnsureUserAffiliate(ctx context.Context, userID int64) (*AffiliateSummary, error)
 	GetAffiliateByCode(ctx context.Context, code string) (*AffiliateSummary, error)
 	BindInviter(ctx context.Context, userID, inviterID int64) (bool, error)
@@ -229,6 +230,7 @@ type AffiliateUserOverview struct {
 }
 
 type AffiliateService struct {
+	subscriptionService  *SubscriptionService
 	repo                 AffiliateRepository
 	settingService       *SettingService
 	authCacheInvalidator APIKeyAuthCacheInvalidator
@@ -298,9 +300,15 @@ func (s *AffiliateService) BindInviterByCode(ctx context.Context, userID int64, 
 	if s == nil || s.repo == nil {
 		return infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "affiliate service unavailable")
 	}
-	// 总开关关闭时，注册阶段静默忽略 aff 参数（不报错，避免阻断注册流程）
+	// Referral binding is shared, but card issuance never turns on cash rebates.
 	if !s.IsEnabled(ctx) {
-		return nil
+		if s.settingService == nil {
+			return nil
+		}
+		campaign, err := s.settingService.GetInviteBoostSettings(ctx)
+		if err != nil || !campaign.Enabled {
+			return err
+		}
 	}
 	if !isValidAffiliateCodeFormat(code) {
 		return ErrAffiliateCodeInvalid

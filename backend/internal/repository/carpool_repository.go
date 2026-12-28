@@ -872,7 +872,14 @@ func (r *CarpoolRepository) admitOnce(ctx context.Context, userID, apiKeyID, gro
 		return nil, service.ErrCarpoolUnavailable
 	}
 	if !cycle.AvailableUSD().IsPositive() {
-		return nil, service.ErrCarpoolQuotaExhausted
+		// Only the exhausted path needs the term-level invitation balance.
+		available, err := carpoolAvailableAt(ctx, tx, termID, cycle.ID, admittedAt)
+		if err != nil {
+			return nil, err
+		}
+		if !available.IsPositive() {
+			return nil, service.ErrCarpoolQuotaExhausted
+		}
 	}
 	s := &domain.CarpoolBillingSnapshot{RequestID: requestID, UserID: userID, APIKeyID: apiKeyID, GroupID: groupID, TermID: termID, CycleID: cycle.ID, AdmittedAt: admittedAt}
 	err = tx.QueryRowContext(ctx, `INSERT INTO carpool_billing_requests(request_id,api_key_id,user_id,group_id,term_id,cycle_id,admitted_at,status,request_fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,'admitted',$8) RETURNING id,admitted_at`, requestID, apiKeyID, userID, groupID, termID, cycle.ID, admittedAt, fingerprint).Scan(&s.BillingRequestID, &s.AdmittedAt)
@@ -1052,6 +1059,20 @@ func (r *CarpoolRepository) ApplyUsageDebitTx(ctx context.Context, tx *sql.Tx, d
 	remaining = remaining.Sub(takeBoost)
 	takeManual := decimal.Min(decimal.Max(cycle.ManualBalanceUSD, decimal.Zero), remaining)
 	remaining = remaining.Sub(takeManual)
+	// Unspent invitation credit belongs to the term, never to a cycle. Draw
+	// only this request's shortfall using its durable admission timestamp,
+	// including when a late receipt settles after the term has ended.
+	invite := decimal.Zero
+	if remaining.IsPositive() {
+		if err = tx.QueryRowContext(ctx, `SELECT invite_boost_consume($1,$2,NULL,NULL,$3,$4)::text`,
+			userID, termID, admittedAt, remaining.StringFixed(8)).Scan(&invite); err != nil {
+			return nil, err
+		}
+		if invite.IsNegative() || invite.GreaterThan(remaining) {
+			return nil, fmt.Errorf("invalid invitation credit applied to carpool debit")
+		}
+		remaining = remaining.Sub(invite)
+	}
 	baseDelta := takeBase.Add(remaining).Neg()
 	boostDelta := takeBoost.Neg()
 	manualDelta := takeManual.Neg()
@@ -1065,10 +1086,20 @@ func (r *CarpoolRepository) ApplyUsageDebitTx(ctx context.Context, tx *sql.Tx, d
 		eventPrefix = fmt.Sprintf("usage:%d", debit.Snapshot.BillingRequestID)
 	}
 	var entries []domain.CarpoolLedgerEntry
+	// Book the transfer and its matching spend in the original cycle. Their
+	// net is zero, so neither an ordinary boost slot nor a weekly reset can
+	// duplicate or expire the card's remaining balance.
+	if invite.IsPositive() {
+		key := eventPrefix + ":invite_boost"
+		if err = insertLedgerTx(ctx, tx, userID, termID, cycleID, "invite_boost", domain.CarpoolBucketBoost, invite, key, &requestID, &apiKeyID, nil, nil, debit.ActorID, nil, "invite boost applied to gateway usage", admittedAt); err != nil {
+			return nil, err
+		}
+		entries = append(entries, domain.CarpoolLedgerEntry{UserID: userID, TermID: termID, CycleID: cycleID, EventType: "invite_boost", Bucket: domain.CarpoolBucketBoost, DeltaUSD: invite, EventKey: key, RequestID: &requestID, EffectiveAt: admittedAt})
+	}
 	for _, part := range []struct {
 		bucket string
 		delta  decimal.Decimal
-	}{{domain.CarpoolBucketBase, baseDelta}, {domain.CarpoolBucketBoost, boostDelta}, {domain.CarpoolBucketManual, manualDelta}} {
+	}{{domain.CarpoolBucketBase, baseDelta}, {domain.CarpoolBucketBoost, boostDelta.Sub(invite)}, {domain.CarpoolBucketManual, manualDelta}} {
 		if part.delta.IsZero() {
 			continue
 		}

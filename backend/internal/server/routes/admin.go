@@ -689,6 +689,8 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 面板 API 限流配置
 		adminSettings.GET("/panel-rate-limit", h.Admin.Setting.GetPanelRateLimitSettings)
 		adminSettings.PUT("/panel-rate-limit", h.Admin.Setting.UpdatePanelRateLimitSettings)
+		adminSettings.GET("/invite-boost", h.Admin.Setting.GetInviteBoostSettings)
+		adminSettings.PUT("/invite-boost", h.Admin.Setting.UpdateInviteBoostSettings)
 		adminSettings.GET("/free-trial", h.Admin.Setting.GetFreeTrialSettings)
 		adminSettings.PUT("/free-trial", h.Admin.Setting.UpdateFreeTrialSettings)
 		// 首页车次卡片配置

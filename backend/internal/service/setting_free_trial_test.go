@@ -13,19 +13,26 @@ func TestFreeTrialSettingsDefaultsAndStorage(t *testing.T) {
 	ctx := context.Background()
 	repo := &panelRateLimitSettingRepo{values: map[string]string{SettingKeyHomeProductsSettings: "existing"}}
 	svc := NewSettingService(repo, nil)
-	for _, raw := range []string{"", "{", `{"enabled":true,"group_id":12,"validity_days":7}`, `{"enabled":true,"group_id":12,"quota_usd":5,"validity_days":8}`} {
+	for _, raw := range []string{"", "{", `{"enabled":true,"group_id":12,"validity_days":7}`, `{"enabled":true,"group_id":12,"quota_usd":5,"validity_days":0}`} {
 		if raw != "" {
 			require.NoError(t, repo.Set(ctx, SettingKeyFreeTrialWeekCard, raw))
 		}
 		got, err := svc.GetFreeTrialSettings(ctx)
 		require.NoError(t, err)
-		require.Equal(t, &FreeTrialWeekCard{QuotaUSD: 5, ValidityDays: 7}, got)
+		require.Equal(t, &FreeTrialWeekCard{QuotaUSD: 5, ValidityDays: 28}, got)
 	}
 	g := &Group{ID: 12, Platform: PlatformOpenAI, SubscriptionType: SubscriptionTypeSubscription, Status: StatusActive}
 	svc.SetDefaultSubscriptionGroupReader(&subscriptionGroupRepoStub{group: g})
 	card := FreeTrialWeekCard{Enabled: true, GroupID: 12, QuotaUSD: 4.56, ValidityDays: 7}
 	for _, quota := range []float64{0.01, 0.29, 4.56, 1_000_000} {
 		card.QuotaUSD = quota
+		require.NoError(t, svc.SetFreeTrialSettings(ctx, &card))
+		got, err := svc.GetFreeTrialSettings(ctx)
+		require.NoError(t, err)
+		require.Equal(t, card, *got)
+	}
+	for _, days := range []int{1, 7, 8, 28, 45, MaxValidityDays} {
+		card.ValidityDays = days
 		require.NoError(t, svc.SetFreeTrialSettings(ctx, &card))
 		got, err := svc.GetFreeTrialSettings(ctx)
 		require.NoError(t, err)
@@ -60,7 +67,7 @@ func TestFreeTrialSettingsRejectInvalidValuesAndGroups(t *testing.T) {
 		bad.QuotaUSD = quota
 		require.Error(t, svc.SetFreeTrialSettings(ctx, &bad))
 	}
-	for _, days := range []int{-1, 0, 8} {
+	for _, days := range []int{-1, 0, MaxValidityDays + 1} {
 		bad := card
 		bad.ValidityDays = days
 		require.Error(t, svc.SetFreeTrialSettings(ctx, &bad))

@@ -47,6 +47,8 @@ type subscriptionCacheData struct {
 	WeeklyUsage  float64
 	MonthlyUsage float64
 	Version      int64
+	// Read only from the same DB snapshot as usage. Never cache card balances.
+	InviteBoostRemainingUSD float64
 }
 
 // 缓存写入任务类型
@@ -432,6 +434,9 @@ func (s *BillingCacheService) GetSubscriptionStatus(ctx context.Context, userID,
 	if err != nil {
 		return nil, err
 	}
+	if data.InviteBoostRemainingUSD > 0 {
+		return data, nil
+	}
 
 	// 异步建立缓存
 	_ = s.enqueueCacheWrite(cacheWriteTask{
@@ -480,6 +485,8 @@ func (s *BillingCacheService) getSubscriptionFromDB(ctx context.Context, userID,
 		WeeklyUsage:  sub.WeeklyUsageUSD,
 		MonthlyUsage: sub.MonthlyUsageUSD,
 		Version:      sub.UpdatedAt.Unix(),
+
+		InviteBoostRemainingUSD: sub.InviteBoostRemainingUSD,
 	}, nil
 }
 
@@ -876,13 +883,14 @@ func (s *BillingCacheService) checkFixedChargeSubscription(ctx context.Context, 
 	if err != nil {
 		return ErrBillingServiceUnavailable.WithCause(err)
 	}
-	if group.HasDailyLimit() && subData.DailyUsage+pending > *group.DailyLimitUSD {
+	boost := subData.InviteBoostRemainingUSD
+	if group.HasDailyLimit() && !windowCoversCharge(*group.DailyLimitUSD, subData.DailyUsage, pending, boost) {
 		return ErrDailyLimitExceeded
 	}
-	if group.HasWeeklyLimit() && subData.WeeklyUsage+pending > *group.WeeklyLimitUSD {
+	if group.HasWeeklyLimit() && !windowCoversCharge(*group.WeeklyLimitUSD, subData.WeeklyUsage, pending, boost) {
 		return ErrWeeklyLimitExceeded
 	}
-	if group.HasMonthlyLimit() && subData.MonthlyUsage+pending > *group.MonthlyLimitUSD {
+	if group.HasMonthlyLimit() && !windowCoversCharge(*group.MonthlyLimitUSD, subData.MonthlyUsage, pending, boost) {
 		return ErrMonthlyLimitExceeded
 	}
 	return nil
@@ -1073,10 +1081,9 @@ func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userI
 // checkSubscriptionEligibility 检查订阅模式资格
 func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, userID int64, group *Group, subscription *UserSubscription) error {
 	group = subscription.BillingGroup(group)
-	// Trial budgets are small. Do not admit a new request on a stale Redis
-	// balance while the previous charge is still propagating to the cache.
+	// Trial and invite budgets must never rely on a stale Redis balance.
 	read := s.GetSubscriptionStatus
-	if subscription != nil && subscription.TrialQuotaUSD != nil && s.subRepo != nil {
+	if subscription.UsesSubscriptionReservation() && s.subRepo != nil {
 		read = s.getSubscriptionFromDB
 	}
 	subData, err := read(ctx, userID, group.ID)
@@ -1099,6 +1106,12 @@ func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, 
 	// 检查是否过期
 	if time.Now().After(subData.ExpiresAt) {
 		return ErrSubscriptionInvalid
+	}
+
+	// Active card credit covers any window exhausted by base usage. The
+	// fixed charge and inflight checks also compare against pending costs.
+	if subData.InviteBoostRemainingUSD > 0 {
+		return nil
 	}
 
 	// 检查限额（使用传入的Group限额配置）

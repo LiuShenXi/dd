@@ -547,7 +547,13 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 		// Ledger balances are authoritative; there is no ordinary balance cache.
 	} else if p.IsSubscriptionBill {
 		if p.Cost.ActualCost > 0 && p.User != nil && p.APIKey != nil && p.APIKey.GroupID != nil {
-			deps.billingCacheService.QueueUpdateSubscriptionUsage(p.User.ID, *p.APIKey.GroupID, p.Cost.ActualCost)
+			if p.Subscription != nil && p.Subscription.InviteBoostTotalUSD > 0 {
+				// SQL may have charged part of this request to a card. Adding
+				// the full cost to Redis would inflate all three base counters.
+				_ = deps.billingCacheService.InvalidateSubscription(ctx, p.User.ID, *p.APIKey.GroupID)
+			} else {
+				deps.billingCacheService.QueueUpdateSubscriptionUsage(p.User.ID, *p.APIKey.GroupID, p.Cost.ActualCost)
+			}
 		}
 	} else if p.Cost.ActualCost > 0 && p.User != nil {
 		syncBalanceCacheAfterDeduction(ctx, p, deps, result)

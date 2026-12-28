@@ -786,6 +786,7 @@ type UserSubscription struct {
 	StartsAt     time.Time                 `json:"starts_at"`
 	ExpiresAt    time.Time                 `json:"expires_at"`
 	Status       string                    `json:"status"`
+	IsTrial      bool                      `json:"is_trial,omitempty"`
 	QuotaMode    string                    `json:"quota_mode"`
 	QuotaSummary *SubscriptionQuotaSummary `json:"quota_summary"`
 
@@ -796,6 +797,9 @@ type UserSubscription struct {
 	DailyUsageUSD   float64 `json:"daily_usage_usd"`
 	WeeklyUsageUSD  float64 `json:"weekly_usage_usd"`
 	MonthlyUsageUSD float64 `json:"monthly_usage_usd"`
+
+	InviteBoostTotalUSD     float64 `json:"invite_boost_total_usd,omitempty"`
+	InviteBoostRemainingUSD float64 `json:"invite_boost_remaining_usd,omitempty"`
 
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`

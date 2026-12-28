@@ -17,6 +17,27 @@ import (
 
 const ledgerSelect = `SELECT id,user_id,term_id,cycle_id,event_type,bucket,delta_usd::text,event_key,request_id,api_key_id,reset_batch_id,boost_slot,actor_id,reverses_ledger_id,reason,effective_at,recorded_at,COALESCE((SELECT u.email FROM users u WHERE u.id=carpool_ledger.user_id),'') FROM carpool_ledger`
 
+// Read weekly buckets and claimed term credit in the same statement so a
+// settlement cannot expose a mixture of pre- and post-debit balances. Only
+// the currently covered cycle may display the term-level balance.
+const carpoolAvailableSQL = `(GREATEST(0,c.base_balance_usd+c.boost_balance_usd+c.manual_balance_usd)
+	+ CASE WHEN c.state='active' AND c.starts_at<=stamp.at AND stamp.at<c.ends_at
+		AND t.status='active' AND t.starts_at<=stamp.at AND stamp.at<t.expires_at
+	THEN (SELECT COALESCE(SUM(card.remaining_usd),0) FROM invite_boost_cards card
+		WHERE card.carpool_term_id=t.id AND card.inviter_id=t.user_id
+		  AND card.starts_at<=stamp.at AND card.claimed_at<=stamp.at
+		  AND stamp.at<card.expires_at AND card.remaining_usd>0)
+	ELSE 0 END)::text`
+
+func carpoolAvailableAt(ctx context.Context, q sqlQueryer, termID, cycleID int64, at time.Time) (decimal.Decimal, error) {
+	var available decimal.Decimal
+	err := scanSingleRow(ctx, q, `SELECT `+carpoolAvailableSQL+`
+		FROM carpool_cycles c JOIN carpool_terms t ON t.id=c.term_id
+		CROSS JOIN (SELECT $3::timestamptz AS at) stamp WHERE t.id=$1 AND c.id=$2`,
+		[]any{termID, cycleID, at}, &available)
+	return available, err
+}
+
 func scanLedgerRows(rows *sql.Rows) ([]domain.CarpoolLedgerEntry, error) {
 	out := make([]domain.CarpoolLedgerEntry, 0)
 	for rows.Next() {
@@ -134,8 +155,11 @@ func (r *CarpoolRepository) GetUserDetails(ctx context.Context, userID int64) (*
 		if effectiveStatus == domain.CarpoolTermActive && cycle.State == domain.CarpoolCycleActive && !details.ServerNow.Before(cycle.StartsAt) && details.ServerNow.Before(cycle.EndsAt) {
 			n := cycle.CycleNo
 			userTerm.CurrentCycleNo = &n
-			available := cycle.AvailableUSD()
-			details.Quota = &domain.CarpoolUserQuota{AvailableUSD: available, RemainingPercent: carpoolBaseRemainingPercent(cycle, available)}
+			available, err := carpoolAvailableAt(ctx, r.db, term.ID, cycle.ID, details.ServerNow)
+			if err != nil {
+				return nil, err
+			}
+			details.Quota = &domain.CarpoolUserQuota{AvailableUSD: available, RemainingPercent: carpoolBaseRemainingPercent(cycle, cycle.AvailableUSD())}
 		}
 	}
 	resetRows, err := r.db.QueryContext(ctx, `
@@ -424,7 +448,7 @@ func (r *CarpoolRepository) ListAdminCycles(ctx context.Context, filters domain.
 		return nil, 0, err
 	}
 	args = append(args, filters.PageSize, (filters.Page-1)*filters.PageSize)
-	rows, err := r.db.QueryContext(ctx, `SELECT c.id,c.term_id,t.user_id,c.cycle_no,c.starts_at,c.ends_at,c.base_quota_usd::text,c.base_balance_usd::text,c.boost_balance_usd::text,c.manual_balance_usd::text,GREATEST(0,c.base_balance_usd+c.boost_balance_usd+c.manual_balance_usd)::text,a.initial_granted_usd::text,a.reset_granted_usd::text,a.boost_granted_usd::text,a.adjustment_net_usd::text,a.used_usd::text,a.expired_usd::text,c.state,c.revision,COALESCE((SELECT u.email FROM users u WHERE u.id=t.user_id),'') FROM carpool_cycles c JOIN carpool_terms t ON t.id=c.term_id LEFT JOIN LATERAL (SELECT COALESCE(SUM(CASE WHEN l.event_type IN ('cycle_initial','takeover_opening','takeover_transfer_funded') AND l.delta_usd > 0 THEN l.delta_usd ELSE 0 END),0) AS initial_granted_usd,COALESCE(SUM(CASE WHEN l.event_type='reset' AND l.delta_usd > 0 THEN l.delta_usd ELSE 0 END),0) AS reset_granted_usd,COALESCE(SUM(CASE WHEN l.event_type='boost' AND l.delta_usd > 0 THEN l.delta_usd ELSE 0 END),0) AS boost_granted_usd,COALESCE(SUM(CASE WHEN l.event_type IN ('adjustment','reset_carry') THEN l.delta_usd ELSE 0 END),0) AS adjustment_net_usd,COALESCE(SUM(CASE WHEN l.event_type='usage' AND l.delta_usd < 0 THEN -l.delta_usd WHEN l.reverses_ledger_id IS NOT NULL AND l.delta_usd > 0 AND reversed.event_type='usage' AND reversed.delta_usd < 0 THEN -l.delta_usd ELSE 0 END),0) AS used_usd,COALESCE(SUM(CASE WHEN l.event_type='expiry' AND l.delta_usd < 0 THEN -l.delta_usd ELSE 0 END),0) AS expired_usd FROM carpool_ledger l LEFT JOIN carpool_ledger reversed ON reversed.id=l.reverses_ledger_id WHERE l.cycle_id=c.id) a ON TRUE WHERE `+predicate+fmt.Sprintf(` ORDER BY c.starts_at DESC,c.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
+	rows, err := r.db.QueryContext(ctx, `SELECT c.id,c.term_id,t.user_id,c.cycle_no,c.starts_at,c.ends_at,c.base_quota_usd::text,c.base_balance_usd::text,c.boost_balance_usd::text,c.manual_balance_usd::text,`+carpoolAvailableSQL+`,a.initial_granted_usd::text,a.reset_granted_usd::text,a.boost_granted_usd::text,a.adjustment_net_usd::text,a.used_usd::text,a.expired_usd::text,c.state,c.revision,COALESCE((SELECT u.email FROM users u WHERE u.id=t.user_id),'') FROM carpool_cycles c JOIN carpool_terms t ON t.id=c.term_id CROSS JOIN (SELECT statement_timestamp() AS at) stamp LEFT JOIN LATERAL (SELECT COALESCE(SUM(CASE WHEN l.event_type IN ('cycle_initial','takeover_opening','takeover_transfer_funded') AND l.delta_usd > 0 THEN l.delta_usd ELSE 0 END),0) AS initial_granted_usd,COALESCE(SUM(CASE WHEN l.event_type='reset' AND l.delta_usd > 0 THEN l.delta_usd ELSE 0 END),0) AS reset_granted_usd,COALESCE(SUM(CASE WHEN l.event_type IN ('boost','invite_boost') AND l.delta_usd > 0 THEN l.delta_usd ELSE 0 END),0) AS boost_granted_usd,COALESCE(SUM(CASE WHEN l.event_type IN ('adjustment','reset_carry') THEN l.delta_usd ELSE 0 END),0) AS adjustment_net_usd,COALESCE(SUM(CASE WHEN l.event_type='usage' AND l.delta_usd < 0 THEN -l.delta_usd WHEN l.reverses_ledger_id IS NOT NULL AND l.delta_usd > 0 AND reversed.event_type='usage' AND reversed.delta_usd < 0 THEN -l.delta_usd ELSE 0 END),0) AS used_usd,COALESCE(SUM(CASE WHEN l.event_type='expiry' AND l.delta_usd < 0 THEN -l.delta_usd ELSE 0 END),0) AS expired_usd FROM carpool_ledger l LEFT JOIN carpool_ledger reversed ON reversed.id=l.reverses_ledger_id WHERE l.cycle_id=c.id) a ON TRUE WHERE `+predicate+fmt.Sprintf(` ORDER BY c.starts_at DESC,c.id DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args)), args...)
 	if err != nil {
 		return nil, 0, err
 	}

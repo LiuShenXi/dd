@@ -1,0 +1,57 @@
+package admin
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+func TestInviteBoostSettingsHandler(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := newTestSettingRepo()
+	repo.values[service.SettingKeyAffiliateEnabled] = "false"
+	h := &SettingHandler{settingService: service.NewSettingService(repo, nil)}
+	r := gin.New()
+	const path = "/api/v1/admin/settings/invite-boost"
+	r.GET(path, h.GetInviteBoostSettings)
+	r.PUT(path, h.UpdateInviteBoostSettings)
+	request := func(method, payload string, status int) service.InviteBoostSettings {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, path, strings.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(rec, req)
+		require.Equal(t, status, rec.Code, "payload %s, response %s", payload, rec.Body.String())
+		var body struct {
+			Data service.InviteBoostSettings `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+		return body.Data
+	}
+
+	require.Equal(t, service.InviteBoostSettings{CardCount: 2, MinAmountUSD: 50}, request(http.MethodGet, "", http.StatusOK))
+	saved := request(http.MethodPut, `{"enabled":true,"card_count":3,"min_amount_usd":57.25}`, http.StatusOK)
+	require.Equal(t, service.InviteBoostSettings{Enabled: true, CardCount: 3, MinAmountUSD: 57.25}, saved)
+	require.Equal(t, "false", repo.values[service.SettingKeyAffiliateEnabled])
+	for _, invalid := range []string{
+		`{"card_count":2,"min_amount_usd":50}`,
+		`{"enabled":true,"card_count":1,"min_amount_usd":100}`,
+		`{"enabled":true,"card_count":2.5,"min_amount_usd":50}`,
+		`{"enabled":true,"card_count":101,"min_amount_usd":50}`,
+		`{"enabled":true,"card_count":3,"min_amount_usd":49.99}`,
+		`{"enabled":true,"card_count":2,"min_amount_usd":50.001}`,
+		`{"enabled":false,"card_count":2,"min_amount_usd":1000000.01}`,
+	} {
+		request(http.MethodPut, invalid, http.StatusBadRequest)
+	}
+	require.Equal(t, saved, request(http.MethodGet, "", http.StatusOK))
+	disabled := request(http.MethodPut, `{"enabled":false,"card_count":100,"min_amount_usd":1000000}`, http.StatusOK)
+	require.Equal(t, service.InviteBoostSettings{CardCount: 100, MinAmountUSD: 1_000_000}, disabled)
+	require.Equal(t, disabled, request(http.MethodGet, "", http.StatusOK))
+}

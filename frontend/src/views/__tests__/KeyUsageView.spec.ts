@@ -368,6 +368,27 @@ describe('KeyUsageView subscription feature flag', () => {
     return wrapper
   }
 
+  it.each([true, false])('labels subscription usage in the ring and detail row for is_trial=%s', async trial => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        mode: 'unrestricted', isValid: true, planName: 'GPT',
+        subscription: {
+          is_trial: trial, weekly_usage_usd: 2, weekly_limit_usd: 5,
+          invite_boost_total_usd: 50, invite_boost_remaining_usd: 12.75
+        }
+      })
+    }))
+    const wrapper = await mountAndQuery()
+    expect(wrapper.text()).toContain(trial ? 'Total Quota' : 'Weekly Limit')
+    expect(wrapper.text()).toContain('Used Quota')
+    expect(wrapper.text().includes('Used Quota (W)')).toBe(!trial)
+    expect(wrapper.text()).toContain('$2.00 / $5.00')
+    expect(wrapper.text()).toContain(trial ? 'affiliate.boost.includedBalance' : 'affiliate.boost.balance')
+    expect(wrapper.text()).toContain('$12.75')
+    wrapper.unmount()
+  })
+
   it('labels the wallet row "Subscription Type" while subscriptions are enabled', async () => {
     const wrapper = await mountAndQuery()
 

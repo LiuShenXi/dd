@@ -167,9 +167,9 @@
         </div>
 
         <!-- Affiliate Invitation Code Input (Optional) -->
-        <div v-else-if="affiliateEnabled" data-testid="affiliate-invitation-field">
+        <div v-if="referralEnabled" data-testid="affiliate-invitation-field">
           <label for="affiliate_code" class="input-label">
-            {{ t('auth.invitationCodeLabel') }}
+            {{ t('auth.referralCodeLabel') }}
             <span class="ml-1 text-xs font-normal text-gray-400 dark:text-dark-500">({{ t('common.optional') }})</span>
           </label>
           <div class="relative">
@@ -182,7 +182,8 @@
               type="text"
               :disabled="registrationActionDisabled"
               class="input pl-11"
-              :placeholder="t('auth.invitationCodePlaceholder')"
+              :placeholder="t('auth.referralCodePlaceholder')"
+              @input="onReferralInput"
             />
           </div>
         </div>
@@ -397,7 +398,6 @@ import {
 } from '@/utils/registrationEmailPolicy'
 import {
   clearAffiliateReferralCode,
-  loadAffiliateReferralCode,
   resolveAffiliateReferralCode
 } from '@/utils/oauthAffiliate'
 import type { LoginAgreementDocument } from '@/types'
@@ -432,7 +432,9 @@ const promoCodeEnabled = ref<boolean>(
   appStore.cachedPublicSettings?.promo_code_enabled === true
 )
 const invitationCodeEnabled = ref<boolean>(false)
-const affiliateEnabled = ref<boolean>(false)
+const referralEnabled = ref(
+  appStore.cachedPublicSettings?.affiliate_enabled === true || appStore.cachedPublicSettings?.invite_boost_enabled === true
+)
 const turnstileEnabled = ref<boolean>(false)
 const turnstileSiteKey = ref<string>('')
 const tencentCaptchaEnabled = ref<boolean>(false)
@@ -558,6 +560,10 @@ function syncAffiliateReferralCode(): string {
   return code
 }
 
+function onReferralInput() {
+  if (!formData.aff_code.trim()) clearAffiliateReferralCode()
+}
+
 // ==================== Lifecycle ====================
 
 onMounted(async () => {
@@ -569,7 +575,7 @@ onMounted(async () => {
     emailVerifyEnabled.value = settings.email_verify_enabled
     promoCodeEnabled.value = settings.promo_code_enabled
     invitationCodeEnabled.value = settings.invitation_code_enabled
-    affiliateEnabled.value = settings.affiliate_enabled
+    referralEnabled.value = settings.affiliate_enabled || settings.invite_boost_enabled === true
     turnstileEnabled.value = settings.turnstile_enabled
     turnstileSiteKey.value = settings.turnstile_site_key || ''
     tencentCaptchaEnabled.value = settings.tencent_captcha_enabled === true
@@ -601,7 +607,6 @@ onMounted(async () => {
         await validatePromoCodeDebounced(promoParam)
       }
     }
-    syncAffiliateReferralCode()
   } catch (error) {
     console.error('Failed to load public settings:', error)
     loginAgreementEnabled.value = false
@@ -1047,10 +1052,7 @@ async function handleRegister(): Promise<void> {
 
   try {
     if (!(await acquireActionProof())) return
-    const affCode = formData.aff_code.trim() || loadAffiliateReferralCode()
-    if (affCode) {
-      formData.aff_code = affCode
-    }
+    const affCode = formData.aff_code.trim()
 
     // If email verification is enabled, redirect to verification page
     if (emailVerifyEnabled.value) {

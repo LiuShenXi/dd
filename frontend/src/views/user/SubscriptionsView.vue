@@ -147,7 +147,7 @@
             <div v-if="subscription.group?.weekly_limit_usd" class="space-y-2">
               <div class="flex items-center justify-between">
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t('userSubscriptions.weekly') }}
+                  {{ t(subscription.is_trial ? 'keyUsage.totalQuota' : 'userSubscriptions.weekly') }}
                 </span>
                 <span class="text-sm text-gray-500 dark:text-dark-400">
                   ${{ (subscription.weekly_usage_usd || 0).toFixed(2) }} / ${{
@@ -173,7 +173,7 @@
                 ></div>
               </div>
               <p
-                v-if="subscription.weekly_window_start"
+                v-if="!subscription.is_trial && subscription.weekly_window_start"
                 class="text-xs text-gray-500 dark:text-dark-400"
               >
                 {{
@@ -182,6 +182,15 @@
                   })
                 }}
               </p>
+            </div>
+
+            <div v-if="subscription.invite_boost_total_usd" class="flex items-center justify-between gap-3 text-sm">
+              <span class="text-gray-500 dark:text-dark-400">
+                {{ t(subscription.is_trial ? 'affiliate.boost.includedBalance' : 'affiliate.boost.balance') }}
+              </span>
+              <span class="font-medium tabular-nums text-primary-700 dark:text-primary-300">
+                {{ formatCurrency(subscription.invite_boost_remaining_usd) }}
+              </span>
             </div>
 
             <!-- Monthly Usage -->
@@ -214,7 +223,7 @@
                 ></div>
               </div>
               <p
-                v-if="subscription.monthly_window_start"
+                v-if="!subscription.is_trial && subscription.monthly_window_start"
                 class="text-xs text-gray-500 dark:text-dark-400"
               >
                 {{
@@ -268,7 +277,7 @@ import type { UserSubscription } from '@/types'
 import type { NormalizedUserSubscription, SubscriptionQuotaSummary } from '@/types/subscriptionQuota'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { formatDateTimeToMinute } from '@/utils/format'
+import { formatCurrency, formatDateTimeToMinute } from '@/utils/format'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
 import { platformBorderClass, platformBadgeClass, platformButtonClass, platformLabel } from '@/utils/platformColors'
 import {

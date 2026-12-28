@@ -952,7 +952,8 @@ func UserSubscriptionFromServiceAdmin(sub *service.UserSubscription) *AdminUserS
 }
 
 func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscription {
-	group := GroupFromServiceShallow(sub.Group)
+	display := sub.ForDisplay(sub.Group)
+	group := GroupFromServiceShallow(display.Group)
 	if userSubscriptionQuotaMode(sub) == "term" && group != nil {
 		group.DailyLimitUSD, group.WeeklyLimitUSD, group.MonthlyLimitUSD = nil, nil, nil
 	}
@@ -963,19 +964,23 @@ func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscrip
 		StartsAt:           sub.StartsAt,
 		ExpiresAt:          sub.ExpiresAt,
 		Status:             sub.Status,
+		IsTrial:            sub.TrialQuotaUSD != nil,
 		QuotaMode:          userSubscriptionQuotaMode(sub),
 		QuotaSummary:       SubscriptionQuotaSummaryFromDomain(sub.QuotaSummary),
 		DailyWindowStart:   sub.DailyWindowStart,
 		WeeklyWindowStart:  sub.WeeklyWindowStart,
 		MonthlyWindowStart: sub.MonthlyWindowStart,
 		DailyUsageUSD:      sub.DailyUsageUSD,
-		WeeklyUsageUSD:     sub.WeeklyUsageUSD,
+		WeeklyUsageUSD:     display.WeeklyUsageUSD,
 		MonthlyUsageUSD:    sub.MonthlyUsageUSD,
 		CreatedAt:          sub.CreatedAt,
 		UpdatedAt:          sub.UpdatedAt,
 		RevokedAt:          sub.DeletedAt,
 		User:               UserFromServiceShallow(sub.User),
 		Group:              group,
+
+		InviteBoostTotalUSD:     sub.InviteBoostTotalUSD,
+		InviteBoostRemainingUSD: sub.InviteBoostRemainingUSD,
 	}
 }
 

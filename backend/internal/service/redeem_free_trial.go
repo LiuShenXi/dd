@@ -30,7 +30,7 @@ var (
 // The confirmation is an optimistic check. The grant always uses the locked settings.
 type FreeTrialExpectation struct {
 	AmountUSD    float64 `json:"amount_usd" binding:"required,gt=0"`
-	ValidityDays int     `json:"validity_days" binding:"required,min=1,max=7"`
+	ValidityDays int     `json:"validity_days" binding:"required,gt=0"`
 	GroupID      int64   `json:"group_id" binding:"required,gt=0"`
 }
 
@@ -160,8 +160,8 @@ func (s *RedeemService) ClaimFreeTrial(ctx context.Context, userID int64, expect
 	}
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	expires := now.Add(time.Duration(card.ValidityDays) * 24 * time.Hour)
-	const note = "GPT 体验周卡"
+	expires := now.Add(time.Duration(card.ValidityDays) * subscriptionDayDuration)
+	const note = "GPT 体验卡"
 	// Create only. Never extend a paid subscription or modify the group's limits.
 	sub, err := tx.UserSubscription.Create().SetUserID(userID).SetGroupID(card.GroupID).
 		SetStartsAt(now).SetExpiresAt(expires).SetAssignedAt(now).SetStatus(SubscriptionStatusActive).

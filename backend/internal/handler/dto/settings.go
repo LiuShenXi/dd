@@ -446,7 +446,8 @@ type PublicSettings struct {
 	ModelPlazaRequireAuth   bool `json:"model_plaza_require_auth"`
 	PluginManagementEnabled bool `json:"plugin_management_enabled"`
 
-	AffiliateEnabled bool `json:"affiliate_enabled"`
+	AffiliateEnabled   bool `json:"affiliate_enabled"`
+	InviteBoostEnabled bool `json:"invite_boost_enabled"`
 
 	RiskControlEnabled bool `json:"risk_control_enabled"`
 

@@ -11,7 +11,17 @@ vi.mock('vue-i18n', async (importOriginal) => ({
 enableAutoUnmount(afterEach)
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 8, 22, 12)) })
 afterEach(() => vi.useRealTimers())
-describe('subscription expiry calendar labels', () => {
+describe('subscription progress', () => {
+  it.each([true, false])('labels the quota counter for is_trial=%s', async trial => {
+    store.activeSubscriptions = [{
+      id: 1, is_trial: trial, weekly_usage_usd: 2, group: { weekly_limit_usd: 5 }
+    }]
+    const w = mount(SubscriptionProgressMini, { global: { stubs: { Icon: true, RouterLink: true } } })
+    await w.get('button').trigger('click')
+    expect(w.text()).toContain(trial ? 'common.total' : 'subscriptionProgress.weekly')
+    expect(w.text()).toContain('$2.00/$5.00')
+  })
+
   it.each([
     [new Date(2026, 8, 22, 18), 'expiresToday'],
     [new Date(2026, 8, 23, 18), 'expiresTomorrow'],

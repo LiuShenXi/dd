@@ -1176,7 +1176,7 @@ func (s *APIKeyService) GetAvailableGroups(ctx context.Context, userID int64) ([
 		}
 		if s.canUserBindGroupInternal(user, &group, subscribedGroupIDs) {
 			if trial != nil && trial.GroupID == group.ID {
-				group = *trial.BillingGroup(&group)
+				group = *trial.ForDisplay(&group).Group
 			}
 			availableGroups = append(availableGroups, group)
 		}

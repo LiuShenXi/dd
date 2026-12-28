@@ -2281,16 +2281,25 @@ func (h *GatewayHandler) usageUnrestricted(c *gin.Context, ctx context.Context, 
 			group := subscription.BillingGroup(apiKey.Group)
 			remaining := h.calculateSubscriptionRemaining(group, subscription)
 			resp["remaining"] = remaining
-			resp["subscription"] = gin.H{
+			display := subscription.ForDisplay(group)
+			usage := gin.H{
 				"daily_usage_usd":     subscription.DailyUsageUSD,
-				"weekly_usage_usd":    subscription.WeeklyUsageUSD,
+				"weekly_usage_usd":    display.WeeklyUsageUSD,
 				"monthly_usage_usd":   subscription.MonthlyUsageUSD,
 				"daily_limit_usd":     apiKey.Group.DailyLimitUSD,
-				"weekly_limit_usd":    group.WeeklyLimitUSD,
+				"weekly_limit_usd":    display.Group.WeeklyLimitUSD,
 				"monthly_limit_usd":   apiKey.Group.MonthlyLimitUSD,
 				"weekly_window_start": subscription.WeeklyWindowStart,
 				"expires_at":          subscription.ExpiresAt,
 			}
+			if subscription.TrialQuotaUSD != nil {
+				usage["is_trial"] = true
+			}
+			if subscription.InviteBoostTotalUSD > 0 {
+				usage["invite_boost_total_usd"] = subscription.InviteBoostTotalUSD
+				usage["invite_boost_remaining_usd"] = subscription.InviteBoostRemainingUSD
+			}
+			resp["subscription"] = usage
 		}
 
 		if usageData != nil {
@@ -2388,37 +2397,26 @@ func (h *GatewayHandler) usageCarpool(c *gin.Context, ctx context.Context, apiKe
 	c.JSON(http.StatusOK, resp)
 }
 
-// calculateSubscriptionRemaining 计算订阅剩余可用额度
-// 逻辑：
-// 1. 如果日/周/月任一限额达到100%，返回0
-// 2. 否则返回所有已配置周期中剩余额度的最小值
+// calculateSubscriptionRemaining adds the shared card balance once, after
+// finding the smallest remaining allowance among the three base windows.
 func (h *GatewayHandler) calculateSubscriptionRemaining(group *service.Group, sub *service.UserSubscription) float64 {
 	var remainingValues []float64
 
 	// 检查日限额
 	if group.HasDailyLimit() {
 		remaining := *group.DailyLimitUSD - sub.DailyUsageUSD
-		if remaining <= 0 {
-			return 0
-		}
 		remainingValues = append(remainingValues, remaining)
 	}
 
 	// 检查周限额
 	if group.HasWeeklyLimit() {
 		remaining := *group.WeeklyLimitUSD - sub.WeeklyUsageUSD
-		if remaining <= 0 {
-			return 0
-		}
 		remainingValues = append(remainingValues, remaining)
 	}
 
 	// 检查月限额
 	if group.HasMonthlyLimit() {
 		remaining := *group.MonthlyLimitUSD - sub.MonthlyUsageUSD
-		if remaining <= 0 {
-			return 0
-		}
 		remainingValues = append(remainingValues, remaining)
 	}
 
@@ -2434,7 +2432,7 @@ func (h *GatewayHandler) calculateSubscriptionRemaining(group *service.Group, su
 			min = v
 		}
 	}
-	return min
+	return max(0, min) + sub.InviteBoostRemainingUSD
 }
 
 // handleConcurrencyError handles concurrency-related acquire errors.

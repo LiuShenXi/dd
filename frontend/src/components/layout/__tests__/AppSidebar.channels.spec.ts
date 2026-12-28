@@ -78,4 +78,19 @@ describe('channel navigation', () => {
       expect(links().filter((link) => link === path)).toHaveLength(1)
     }
   })
+
+  it('exposes the referral page for boost cards or rebates without coupling the flags', async () => {
+    auth.isAdmin = false
+    auth.isSimpleMode = false
+    const links = renderLinks()
+    expect(links()).not.toContain('/affiliate')
+    for (const [invite_boost_enabled, affiliate_enabled] of [[true, false], [false, true], [true, true]]) {
+      Object.assign(app.cachedPublicSettings, { invite_boost_enabled, affiliate_enabled })
+      await nextTick()
+      expect(links().filter(link => link === '/affiliate')).toHaveLength(1)
+    }
+    auth.isSimpleMode = true
+    await nextTick()
+    expect(links()).not.toContain('/affiliate')
+  })
 })

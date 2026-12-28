@@ -157,6 +157,7 @@ docs/operations/*
 !docs/operations/static-isp-onboarding.md
 !docs/operations/carpool-shop.md
 !docs/operations/gpt-trial-week-card.md
+!docs/operations/invite-boost.md
 !docs/codex-credits.md
 !docs/legal/
 !docs/legal/*.md

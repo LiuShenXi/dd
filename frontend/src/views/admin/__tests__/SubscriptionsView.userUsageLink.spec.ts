@@ -46,6 +46,7 @@ const DataTableStub = {
     <div>
       <div v-for="row in data" :key="row.id">
         <slot name="cell-user" :row="row" />
+        <slot name="cell-usage" :row="row" />
       </div>
     </div>
   `
@@ -213,6 +214,24 @@ describe('admin subscription users', () => {
       wrapper.unmount()
       vi.useRealTimers()
     }
+  })
+
+  it.each([true, false])('renders the correct quota label and reset times for is_trial=%s', async trial => {
+    const start = '2026-12-01T00:00:00Z'
+    listSubscriptions.mockResolvedValue({
+      items: [{
+        id: 9, user_id: 42, group_id: 3, is_trial: trial,
+        group: { weekly_limit_usd: 5, monthly_limit_usd: 100 },
+        weekly_usage_usd: 2, weekly_window_start: start, monthly_window_start: start
+      }],
+      total: 1, pages: 1
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    expect(wrapper.get('.usage-label').text()).toBe(trial ? 'common.total' : 'admin.subscriptions.weekly')
+    expect(wrapper.get('.usage-amount').text()).toContain('$2.00 / $5.00')
+    expect(wrapper.findAll('.reset-info')).toHaveLength(trial ? 0 : 2)
+    wrapper.unmount()
   })
 
   it('renders the user email as a link to that user filtered usage records', async () => {

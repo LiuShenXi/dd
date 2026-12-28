@@ -22,7 +22,8 @@ type historyRepo struct {
 }
 
 func TestFreeTrialEndpointsRequireUserAndConfirmation(t *testing.T) {
-	h := NewRedeemHandler(nil)
+	// Valid confirmations reach the service, which has no offer configured.
+	h := NewRedeemHandler(&service.RedeemService{})
 	for _, tc := range []struct {
 		name, method, body string
 		authenticated      bool
@@ -35,6 +36,9 @@ func TestFreeTrialEndpointsRequireUserAndConfirmation(t *testing.T) {
 		{"missing amount", "POST", `{"group_id":12,"validity_days":7}`, true, 400},
 		{"missing group", "POST", `{"amount_usd":5,"validity_days":7}`, true, 400},
 		{"missing duration", "POST", `{"amount_usd":5,"group_id":12}`, true, 400},
+		{"fractional duration", "POST", `{"amount_usd":5,"group_id":12,"validity_days":1.5}`, true, 400},
+		{"oversized duration", "POST", `{"amount_usd":5,"group_id":12,"validity_days":36501}`, true, 400},
+		{"28 day confirmation", "POST", `{"amount_usd":5,"group_id":12,"validity_days":28}`, true, 404},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()

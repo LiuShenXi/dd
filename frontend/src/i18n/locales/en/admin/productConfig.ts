@@ -71,20 +71,32 @@ export default {
     displayTitle: 'Homepage text and display',
     contact: 'Sign-up contact',
     displayHint: 'Edit the defaults or clear a field to hide it. Custom text applies to all languages. Reset to follow visitor language. Promotional text does not change billing.',
-    freeTrialTitle: 'Free GPT trial pass',
+    freeTrialTitle: 'Trial pass',
     freeTrialHint: 'New and existing users who have never had a subscription or carpool pass may claim once. Changes only apply to future claims.',
     freeTrialEnabled: 'Allow claims',
+    inviteBoost: {
+      title: 'Referral boost cards',
+      enabled: 'Enable rewards',
+      hint: 'Referrers with an active monthly or trial pass earn cards when a friend signs up through their referral and activates their first paid monthly pass. Claude weekly passes, free trials, renewals and top-ups do not qualify. Turning this off preserves issued cards.',
+      count: 'Cards per friend',
+      minimum: 'Minimum credit per card (USD)',
+      amountHint: 'Standard monthly and trial passes receive the minimum. Carpool passes receive their plan’s boost value or the minimum, whichever is higher.',
+      invalidCount: 'Enter a whole number from 2 to 100.',
+      invalidAmount: 'Enter $50 to $1,000,000 with up to two decimal places.',
+      save: 'Save referral rewards',
+      loadFailed: 'Could not load referral reward settings.',
+      saveFailed: 'Could not save referral rewards. Please try again.'
+    },
     freeTrialGroup: 'Trial group',
     freeTrialQuota: 'Total credit (USD)',
-    freeTrialDays: 'Days valid (1–7)',
+    freeTrialDays: 'Days valid',
     saveFreeTrial: 'Save trial pass',
     freeTrialGroupHint: 'Select or create a dedicated OpenAI subscription group with window limits and link active accounts.',
     freeTrialManageGroups: 'Manage groups',
-    freeTrialLoadFailed: 'Could not load the GPT trial settings.',
+    freeTrialLoadFailed: 'Could not load the trial pass settings.',
     freeTrialMissingGroup: 'Group unavailable',
     freeTrialSelectGroup: 'Select an active OpenAI subscription group before enabling claims.',
     freeTrialLimitExceeded: 'Credit exceeds a daily, weekly or monthly limit. Lower the credit or choose another group.',
-    invalidFreeTrial: 'Enter $0.01 to $1,000,000 with up to two decimal places and 1 to 7 whole days.',
     resetCopy: 'Reset to default',
     hiddenCopy: 'Hidden. Type to show again.',
     hiddenCard: 'Hidden',
@@ -127,7 +139,7 @@ export default {
     errors: {
       FREE_TRIAL_INVALID_GROUP: 'Select an active OpenAI subscription group and check its daily, weekly and monthly limits.',
       FREE_TRIAL_INVALID_QUOTA: 'Enter $0.01 to $1,000,000 with up to two decimal places.',
-      FREE_TRIAL_INVALID_DAYS: 'Enter 1 to 7 whole days.'
+      FREE_TRIAL_INVALID_DAYS: 'Enter a whole number of days from 1 to 36,500.'
     }
   }
 }

@@ -1,0 +1,257 @@
+//go:build integration
+
+package repository
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
+)
+
+func enableInviteBoost(t *testing.T) (*service.AffiliateService, *service.SettingService) {
+	t.Helper()
+	client := testEntClient(t)
+	repo := NewSettingRepository(client)
+	for _, key := range []string{service.SettingKeyInviteBoost, service.SettingKeyAffiliateEnabled} {
+		old, err := repo.GetValue(t.Context(), key)
+		missing := errors.Is(err, service.ErrSettingNotFound)
+		if !missing {
+			require.NoError(t, err)
+		}
+		t.Cleanup(func() {
+			if missing {
+				require.NoError(t, repo.Delete(context.Background(), key))
+			} else {
+				require.NoError(t, repo.Set(context.Background(), key, old))
+			}
+		})
+	}
+	require.NoError(t, repo.Set(t.Context(), service.SettingKeyAffiliateEnabled, "false"))
+	settings := service.NewSettingService(repo, nil)
+	require.NoError(t, settings.SetInviteBoostSettings(t.Context(), service.InviteBoostSettings{Enabled: true, CardCount: 2, MinAmountUSD: 50}))
+	aff := service.NewAffiliateService(NewAffiliateRepository(client, integrationDB), settings, nil, nil)
+	require.False(t, aff.IsEnabled(t.Context()))
+	return aff, settings
+}
+
+func bindBoostFriend(t *testing.T, aff *service.AffiliateService, owner, friend int64) {
+	t.Helper()
+	ctx := t.Context()
+	inviter, err := aff.EnsureUserAffiliate(ctx, owner)
+	require.NoError(t, err)
+	require.NoError(t, aff.BindInviterByCode(ctx, friend, inviter.AffCode))
+	bound, err := aff.EnsureUserAffiliate(ctx, friend)
+	require.NoError(t, err)
+	require.Equal(t, &owner, bound.InviterID)
+}
+
+func inviteTestOrder(friend int64, kind string, days int, amount float64) error {
+	_, err := integrationDB.Exec(`INSERT INTO payment_orders
+		(user_id,out_trade_no,order_type,subscription_days,amount,pay_amount,paid_at,completed_at,status,expires_at)
+		VALUES ($1,$2,$3,$4,$5,$5,now(),now(),'COMPLETED',now()+interval '1 hour')`,
+		friend, uuid.NewString(), kind, days, amount)
+	return err
+}
+
+func TestInviteBoostTrialAndShopFirstOpening(t *testing.T) {
+	ctx := t.Context()
+	aff, settings := enableInviteBoost(t)
+	f := newVoucherFixture(t)
+	client := testEntClient(t)
+	owner := mustCreateUser(t, client, &service.User{})
+	group := client.Group.Create().SetName(uuid.NewString()).SetPlatform(service.PlatformOpenAI).
+		SetSubscriptionType(service.SubscriptionTypeSubscription).SetWeeklyLimitUsd(5).SaveX(ctx)
+	start := time.Now().UTC().Add(-8 * 24 * time.Hour).Truncate(time.Microsecond)
+	sub := client.UserSubscription.Create().SetUserID(owner.ID).SetGroupID(group.ID).
+		SetStartsAt(start).SetExpiresAt(start.Add(28 * 24 * time.Hour)).SetTrialQuotaUsd(5).SaveX(ctx)
+	bindBoostFriend(t, aff, owner.ID, f.user)
+	require.NoError(t, inviteTestOrder(f.user, "balance", 28, 10))
+	require.NoError(t, inviteTestOrder(f.user, "subscription", 7, 100))
+	require.NoError(t, inviteTestOrder(f.user, "subscription", 28, 0))
+	detail, err := aff.GetInviteBoosts(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Empty(t, detail.Cards)
+
+	code := f.issue(t, f.plan, f.gpt, 0)
+	for _, voucher := range []string{code, code, f.issue(t, f.plan, f.gpt, 0)} {
+		_, err = f.repo.RedeemCarpoolVoucher(ctx, f.user, voucher)
+		require.NoError(t, err)
+	}
+	require.NoError(t, inviteTestOrder(f.user, "subscription", 30, 20))
+	detail, err = aff.GetInviteBoosts(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Len(t, detail.Cards, 2)
+	for _, card := range detail.Cards {
+		require.Equal(t, 50.0, card.AmountUSD)
+		require.Equal(t, "available", card.Status)
+		require.Equal(t, group.Name, card.GroupName)
+		require.True(t, card.ExpiresAt.Equal(sub.ExpiresAt))
+	}
+	_, err = aff.ClaimInviteBoost(ctx, f.user, detail.Cards[0].ID)
+	require.ErrorIs(t, err, service.ErrInviteBoostUnavailable)
+	require.NoError(t, settings.SetInviteBoostSettings(ctx, service.InviteBoostSettings{Enabled: false, CardCount: 3, MinAmountUSD: 90}))
+	results := make(chan error, 8)
+	for range 8 {
+		go func() {
+			_, claimErr := aff.ClaimInviteBoost(ctx, owner.ID, detail.Cards[0].ID)
+			results <- claimErr
+		}()
+	}
+	for range 8 {
+		require.NoError(t, <-results)
+	}
+	_, err = aff.ClaimInviteBoost(ctx, owner.ID, detail.Cards[1].ID)
+	require.NoError(t, err)
+	subs := NewUserSubscriptionRepository(client)
+	got, err := subs.GetActiveByUserIDAndGroupID(ctx, owner.ID, group.ID)
+	require.NoError(t, err)
+	require.Equal(t, 100.0, got.InviteBoostRemainingUSD)
+	require.Equal(t, 105.0, *got.ForDisplay(got.Group).Group.WeeklyLimitUSD)
+	require.NoError(t, subs.IncrementUsage(ctx, sub.ID, 65))
+	got, err = subs.GetActiveByUserIDAndGroupID(ctx, owner.ID, group.ID)
+	require.NoError(t, err)
+	require.Equal(t, 40.0, got.InviteBoostRemainingUSD)
+	require.Zero(t, client.User.GetX(ctx, owner.ID).Balance)
+
+	client.UserSubscription.UpdateOneID(sub.ID).SetStartsAt(time.Now()).ClearTrialQuotaUsd().ExecX(ctx)
+	_, err = aff.ClaimInviteBoost(ctx, owner.ID, detail.Cards[0].ID)
+	require.ErrorIs(t, err, service.ErrInviteBoostUnavailable)
+	got, err = subs.GetActiveByUserIDAndGroupID(ctx, owner.ID, group.ID)
+	require.NoError(t, err)
+	require.Zero(t, got.InviteBoostRemainingUSD)
+}
+
+func TestInviteBoostPaidMonthOnceAcrossChannels(t *testing.T) {
+	ctx := t.Context()
+	aff, _ := enableInviteBoost(t)
+	repo, owner, group, plan := newSyntheticCarpoolTermDependencies(t)
+	friend := mustCreateUser(t, testEntClient(t), &service.User{})
+	bindBoostFriend(t, aff, owner, friend.ID)
+	term, _, err := repo.CreateTerm(ctx, domain.CreateCarpoolTermParams{
+		UserID: owner, GroupID: group, PlanID: plan, ActorID: owner, Mode: "new",
+		Operation: carpoolTestOperation("open_term", owner),
+	})
+	require.NoError(t, err)
+	// Both first checkouts may finish together. Only a single pair is granted.
+	done := make(chan error, 2)
+	for _, days := range []int{28, 30} {
+		go func() { done <- inviteTestOrder(friend.ID, "subscription", days, 100) }()
+	}
+	for range 2 {
+		require.NoError(t, <-done)
+	}
+	detail, err := aff.GetInviteBoosts(ctx, owner)
+	require.NoError(t, err)
+	require.Len(t, detail.Cards, 2)
+	require.Equal(t, decimal.Max(decimal.NewFromInt(50), term.PlanSnapshot.BoostAmountUSD).InexactFloat64(), detail.Cards[0].AmountUSD)
+	require.True(t, detail.Cards[0].ExpiresAt.Equal(term.ExpiresAt))
+	claimed, err := aff.ClaimInviteBoost(ctx, owner, detail.Cards[0].ID)
+	require.NoError(t, err)
+	require.Equal(t, "active", claimed.Status)
+
+	// An administrative opening with no payment is not a qualifying purchase.
+	otherRepo, other, otherGroup, otherPlan := newSyntheticCarpoolTermDependencies(t)
+	bindBoostFriend(t, aff, owner, other)
+	otherTerm, _, err := otherRepo.CreateTerm(ctx, domain.CreateCarpoolTermParams{
+		UserID: other, GroupID: otherGroup, PlanID: otherPlan, ActorID: other, Mode: "new",
+		Operation: carpoolTestOperation("open_term", other),
+	})
+	require.NoError(t, err)
+	detail, err = aff.GetInviteBoosts(ctx, owner)
+	require.NoError(t, err)
+	require.Len(t, detail.Cards, 2)
+	_, err = otherRepo.RecordPayment(ctx, otherTerm.ID, other, domain.CarpoolPaymentInput{
+		PaymentKind: "payment", PaidAt: time.Now(), Channel: "offline", AmountCNY: decimal.NewFromInt(100),
+	}, carpoolTestOperation("payment", other))
+	require.NoError(t, err)
+	detail, err = aff.GetInviteBoosts(ctx, owner)
+	require.NoError(t, err)
+	require.Len(t, detail.Cards, 4)
+}
+
+func TestInviteBoostNoEligibleInviterAtFirstPurchase(t *testing.T) {
+	ctx := t.Context()
+	aff, _ := enableInviteBoost(t)
+	client := testEntClient(t)
+	owner := mustCreateUser(t, client, &service.User{})
+	friend := mustCreateUser(t, client, &service.User{})
+	bindBoostFriend(t, aff, owner.ID, friend.ID)
+	group := client.Group.Create().SetName(uuid.NewString()).SetPlatform(service.PlatformAnthropic).
+		SetSubscriptionType(service.SubscriptionTypeSubscription).SaveX(ctx)
+	sub := client.UserSubscription.Create().SetUserID(owner.ID).SetGroupID(group.ID).
+		SetStartsAt(time.Now().Add(-time.Hour)).SetExpiresAt(time.Now().Add(7 * 24 * time.Hour)).SaveX(ctx)
+	require.NoError(t, inviteTestOrder(friend.ID, "subscription", 28, 50))
+	client.UserSubscription.UpdateOneID(sub.ID).SetExpiresAt(time.Now().Add(28 * 24 * time.Hour)).ExecX(ctx)
+	require.NoError(t, inviteTestOrder(friend.ID, "subscription", 28, 50))
+	detail, err := aff.GetInviteBoosts(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Empty(t, detail.Cards)
+}
+
+func TestInviteBoostCheckoutTransitionAndRollback(t *testing.T) {
+	ctx := t.Context()
+	aff, settings := enableInviteBoost(t)
+	client := testEntClient(t)
+	owner := mustCreateUser(t, client, &service.User{})
+	friend := mustCreateUser(t, client, &service.User{})
+	group := client.Group.Create().SetName(uuid.NewString()).SetPlatform(service.PlatformOpenAI).
+		SetSubscriptionType(service.SubscriptionTypeSubscription).SetWeeklyLimitUsd(25).SaveX(ctx)
+	start := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
+	sub := client.UserSubscription.Create().SetUserID(owner.ID).SetGroupID(group.ID).
+		SetStartsAt(start).SetExpiresAt(start.Add(30 * 24 * time.Hour)).SaveX(ctx)
+	bindBoostFriend(t, aff, owner.ID, friend.ID)
+	require.NoError(t, settings.SetInviteBoostSettings(ctx, service.InviteBoostSettings{Enabled: true, CardCount: 3, MinAmountUSD: 60.25}))
+
+	// Claude term snapshots never qualify, even if a legacy plan has inconsistent days.
+	_, err := integrationDB.ExecContext(ctx, `INSERT INTO payment_orders
+		(user_id,out_trade_no,order_type,subscription_days,amount,pay_amount,paid_at,completed_at,status,expires_at,subscription_quota_snapshot)
+		VALUES ($1,$2,'subscription',30,99,99,now(),now(),'COMPLETED',now()+interval '1 hour','{"mode":"term","platform":"anthropic","duration_seconds":604800}')`,
+		friend.ID, uuid.NewString())
+	require.NoError(t, err)
+	var id int64
+	require.NoError(t, integrationDB.QueryRowContext(ctx, `INSERT INTO payment_orders
+		(user_id,out_trade_no,order_type,subscription_days,amount,pay_amount,paid_at,status,expires_at)
+		VALUES ($1,$2,'subscription',30,99,99,now(),'RECHARGING',now()+interval '1 hour') RETURNING id`,
+		friend.ID, uuid.NewString()).Scan(&id))
+	requireInviteBoostCount(t, aff, owner.ID, 0)
+
+	const complete = `UPDATE payment_orders SET status='COMPLETED',completed_at=now() WHERE id=$1`
+	tx, err := integrationDB.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, complete, id)
+	require.NoError(t, err)
+	var granted int
+	require.NoError(t, tx.QueryRowContext(ctx, `SELECT count(*) FROM invite_boost_cards WHERE invitee_id=$1`, friend.ID).Scan(&granted))
+	require.Equal(t, 3, granted)
+	require.NoError(t, tx.Rollback())
+	requireInviteBoostCount(t, aff, owner.ID, 0)
+	_, err = integrationDB.ExecContext(ctx, complete, id)
+	require.NoError(t, err)
+	detail, err := aff.GetInviteBoosts(ctx, owner.ID)
+	require.NoError(t, err)
+	require.Len(t, detail.Cards, 3)
+	for _, card := range detail.Cards {
+		require.Equal(t, 60.25, card.AmountUSD)
+		require.True(t, sub.ExpiresAt.Equal(card.ExpiresAt))
+	}
+
+	// An old order can return to COMPLETED after a refund fails. It is
+	// still the same historical purchase and cannot earn a new grant.
+	previous := mustCreateUser(t, client, &service.User{})
+	require.NoError(t, inviteTestOrder(previous.ID, "subscription", 28, 99))
+	bindBoostFriend(t, aff, owner.ID, previous.ID)
+	for _, status := range []string{"REFUNDING", "COMPLETED"} {
+		_, err = integrationDB.ExecContext(ctx, `UPDATE payment_orders SET status=$1 WHERE user_id=$2`, status, previous.ID)
+		require.NoError(t, err)
+	}
+	require.NoError(t, inviteTestOrder(previous.ID, "subscription", 28, 99))
+	requireInviteBoostCount(t, aff, owner.ID, 3)
+}

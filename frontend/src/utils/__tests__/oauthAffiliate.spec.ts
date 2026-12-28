@@ -4,6 +4,7 @@ import {
   clearOAuthAffiliateCode,
   loadAffiliateReferralCode,
   loadOAuthAffiliateCode,
+  prepareOAuthReferralCode,
   resolveAffiliateReferralCode,
   storeAffiliateReferralCode,
   storeOAuthAffiliateCode
@@ -20,6 +21,15 @@ describe('oauthAffiliate', () => {
     expect(resolveAffiliateReferralCode(' 5579J7CFG9PF ')).toBe('5579J7CFG9PF')
     expect(loadAffiliateReferralCode()).toBe('5579J7CFG9PF')
     expect(resolveAffiliateReferralCode()).toBe('5579J7CFG9PF')
+  })
+
+  it('uses the edited registration field for OAuth, even when cleared', () => {
+    expect(prepareOAuthReferralCode(undefined, 'LINK123')).toBe('LINK123')
+    expect(prepareOAuthReferralCode(' FRIEND ', 'LINK123')).toBe('FRIEND')
+    expect(loadOAuthAffiliateCode()).toBe('FRIEND')
+    expect(prepareOAuthReferralCode('', 'LINK123')).toBe('')
+    expect(loadAffiliateReferralCode()).toBe('')
+    expect(loadOAuthAffiliateCode()).toBe('')
   })
 
   it('expires stale affiliate referral code', () => {
