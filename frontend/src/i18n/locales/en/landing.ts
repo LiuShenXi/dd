@@ -42,10 +42,7 @@ export default {
       previousMonth: 'Resets last month',
       currentMonth: 'Resets this month',
       count: '{count}',
-      rateLabel: 'Full-use rate as low as',
-      rateScenario: '2-seat example · 5 extra resets + 3 weekly refills',
-      rateBasis: 'Using ¥1 per $1 of credit as the baseline, the initial $1,000 plus 8 full refills and two $100 boosts total $9,200 over 28 days.',
-      rateTiming: 'Extra resets vary. Each restarts the 7-day clock. This example assumes you use every allowance in full before it resets or expires.'
+      rateLabel: 'Full-use rate as low as'
     },
     inviteBoost: {
       newUser: 'New user offer',

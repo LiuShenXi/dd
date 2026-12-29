@@ -74,7 +74,7 @@ describe('HomeView locale', () => {
     expect(note.findAll('dd').map(row => row.text())).toEqual(['8 次', '0 次'])
   })
 
-  it('explains the full-use rate for the two-seat offer independently of observed resets', async () => {
+  it('shows a single non-interactive full-use rate line in each locale', async () => {
     const home = await mountHome({
       ...products, gpt_reset_counts: { previous_month: 0, current_month: 9 },
       gpt_carpool: {
@@ -85,15 +85,12 @@ describe('HomeView locale', () => {
         }]
       }
     })
-    const details = home.get('[data-testid="home-gpt-resets"] details')
-    expect(details.get('summary').text()).toContain('Full-use rate as low as')
-    expect(details.get('strong').text()).toBe('0.075')
-    expect(details.text()).toContain('¥690 ÷ $9,200 = 0.075')
+    const note = home.get('[data-testid="home-gpt-resets"]')
+    expect(note.find('details, summary, button').exists()).toBe(false)
+    expect(note.get('p').text()).toBe('Full-use rate as low as 0.075')
     i18n.global.locale.value = 'zh'
     await flushPromises()
-    expect(details.get('summary').text()).toContain('满额使用折算倍率低至')
-    expect(details.text()).toContain('5 次额外重置 + 3 次自然补额')
-    expect(details.text()).toContain('额外重置次数不固定')
+    expect(note.get('p').text()).toBe('满额使用折算倍率低至 0.075')
   })
 
   it('points new visitors to self-service activation and explains when to redeem', async () => {

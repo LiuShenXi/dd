@@ -15,21 +15,12 @@
         <dd>{{ t('home.resets.count', { count: counts.current_month }) }}</dd>
       </dl>
     </div>
-    <details v-if="showRateExample" class="group bg-primary-900 text-white">
-      <summary class="cursor-pointer list-none px-3 py-3 hover:bg-primary-800 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary-300 sm:px-4 [&::-webkit-details-marker]:hidden">
-        <span class="flex items-center justify-between gap-1">
-          <span class="text-balance font-semibold min-[375px]:text-base">{{ t('home.resets.rateLabel') }}</span>
-          <strong class="text-2xl font-extrabold tracking-tight text-primary-200 min-[375px]:text-[1.75rem]">0.075</strong>
-          <Icon name="chevronDown" size="sm" aria-hidden="true" class="shrink-0 text-primary-100 group-open:rotate-180" />
-        </span>
-        <span class="mt-1 block text-xs leading-5 text-primary-100">{{ t('home.resets.rateScenario') }}</span>
-      </summary>
-      <div class="mx-3 border-t border-white/20 py-3 text-xs leading-5 sm:mx-4">
-        <p class="mb-1 text-base font-bold tabular-nums text-primary-200">¥690 ÷ $9,200 = 0.075</p>
-        <p>{{ t('home.resets.rateBasis') }}</p>
-        <p class="mt-1 text-primary-100">{{ t('home.resets.rateTiming') }}</p>
-      </div>
-    </details>
+    <p
+      v-if="showRate"
+      class="flex items-center justify-center gap-3 bg-primary-900 px-3 py-2.5 font-semibold text-white min-[375px]:text-base"
+    >
+      {{ t('home.resets.rateLabel') }} <strong class="text-2xl font-extrabold tracking-tight text-primary-200 min-[375px]:text-[1.75rem]">0.075</strong>
+    </p>
   </aside>
 </template>
 
@@ -38,7 +29,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { HomeProducts } from '@/api/homeProducts'
 import ModelIcon from '@/components/common/ModelIcon.vue'
-import Icon from '@/components/icons/Icon.vue'
 
 const props = defineProps<{
   counts: NonNullable<HomeProducts['gpt_reset_counts']>
@@ -46,9 +36,8 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 
-// The illustration assumes a specific offer. Monthly site-wide reset counts
-// do not determine how many resets an individual pass will receive.
-const showRateExample = computed(() =>
+// Hide the headline if the offer behind the advertised rate changes.
+const showRate = computed(() =>
   props.product?.enabled && props.product.status === 'available' &&
   props.product.tiers?.some(tier =>
     tier.seats === 2 && tier.duration_days === 28 && tier.cycle_days === 7 &&
