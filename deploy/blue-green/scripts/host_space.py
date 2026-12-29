@@ -10,8 +10,10 @@ from pathlib import Path
 import re
 import stat
 import subprocess
+import sys
 import tarfile
 import time
+import zlib
 
 
 ROOT = Path('/opt/sub2api2/releases')
@@ -112,56 +114,94 @@ def archives(root):
                 yield archive, runtime
 
 
+def verify_checksums(root, archive):
+    # Keep the identities of every checked input until the pair is removed.
+    checked = {archive: archive.stat()}
+    manifest = archive.parent / 'archive.sha256'
+    if archive.name != 'runtime.tar.gz' or not os.path.lexists(manifest):
+        return checked
+    require(safe_file(manifest, root), 'Invalid checksum file')
+    checked[manifest] = manifest.stat()
+    require(checked[manifest].st_size <= 1024, 'Oversized checksum file')
+    sums = {}
+    for line in manifest.read_text(encoding='ascii').splitlines():
+        # sha256sum separates the digest and name with a space and mode flag.
+        match = re.fullmatch(r'([a-fA-F0-9]{64}) [ *](runtime\.tar\.gz|inputs\.json|srcsha)', line)
+        require(match and match[2] not in sums, 'Invalid or duplicate checksum entry')
+        sums[match[2]] = match[1].lower()
+    require(set(sums) in ({archive.name}, {archive.name, 'inputs.json', 'srcsha'}),
+            'Incomplete checksum file')
+    for name, expected in sums.items():
+        path = archive.parent / name
+        require(safe_file(path, root), 'Unsafe or missing checksum target: ' + name)
+        checked.setdefault(path, path.stat())
+        with path.open('rb') as raw:
+            require(digest(raw) == expected, 'Checksum mismatch: ' + name)
+    return checked
+
+
+def duplicate_pair(root, archive, runtime, pins, now):
+    if now - archive.stat().st_mtime < DAY:
+        return
+    candidate = archive.parent / 'candidate-image-id'
+    if os.path.lexists(candidate):
+        if not safe_file(candidate, root) or candidate.read_text().strip() in pins:
+            return
+    if any(rev in str(runtime) for rev in pins):
+        return
+    if not all(safe_file(runtime / name, root) for name in BINS):
+        return
+    checked = verify_checksums(root, archive)
+    sums = {}
+    with gzip.open(archive, 'rb') as source:
+        with tarfile.open(fileobj=source, mode='r|') as tf:
+            for member in tf:
+                name = member.name.removeprefix('./')
+                if name not in BINS:
+                    continue
+                require(name not in sums and member.isfile(), 'Ambiguous archived binary')
+                with tf.extractfile(member) as stream:
+                    sums[name] = digest(stream)
+        # Consume the gzip trailer too, including CRC for older releases.
+        while source.read(1024 * 1024):
+            pass
+    require(unchanged(archive, checked[archive]), 'Archive changed')
+    if set(sums) != set(BINS):
+        return
+    pair = []
+    for name in BINS:
+        path = runtime / name
+        info = path.stat()
+        with path.open('rb') as f:
+            if digest(f) != sums[name]:
+                return
+        pair.append((path, info, sums[name]))
+    return archive, checked, pair
+
+
+def report_error(archive, error):
+    print(json.dumps(dict(archive=str(archive), error=str(error))), file=sys.stderr, flush=True)
+
+
 def duplicates(root, pins, now):
     # Archive mtime survives cleanup of the extracted files. Keep the newest
     # three distinct releases even if the active and retired slots are older.
     entries = sorted(archives(root), key=lambda e: e[0].stat().st_mtime_ns, reverse=True)
     keep = list(dict.fromkeys(a.parent for a, _ in entries))[:3]
+    failures = 0
     for archive, runtime in entries:
-        folder = archive.parent
-        if folder in keep or now - archive.stat().st_mtime < DAY:
+        if archive.parent in keep:
             continue
-        candidate = folder / 'candidate-image-id'
-        if candidate.exists():
-            if not safe_file(candidate, root) or candidate.read_text().strip() in pins:
-                continue
-        if any(rev in str(runtime) for rev in pins):
+        try:
+            group = duplicate_pair(root, archive, runtime, pins, now)
+        except (OSError, RuntimeError, UnicodeError, EOFError, tarfile.TarError, zlib.error) as error:
+            report_error(archive, error)
+            failures += 1
             continue
-        if not all(safe_file(runtime / name, root) for name in BINS):
-            continue
-        before = archive.stat()
-        sums = {}
-        manifest = folder / 'archive.sha256'
-        if archive.name == 'runtime.tar.gz' and manifest.exists():
-            require(safe_file(manifest, root), 'Invalid checksum file')
-            with archive.open('rb') as raw:
-                expected = [digest(raw), archive.name]
-            require(manifest.read_text().split() == expected, 'Checksum mismatch')
-        with gzip.open(archive, 'rb') as source:
-            with tarfile.open(fileobj=source, mode='r|') as tf:
-                for member in tf:
-                    name = member.name.removeprefix('./')
-                    if name not in BINS:
-                        continue
-                    require(name not in sums and member.isfile(), 'Ambiguous archived binary')
-                    with tf.extractfile(member) as stream:
-                        sums[name] = digest(stream)
-            # Consume the gzip trailer too, including CRC for older releases.
-            while source.read(1024 * 1024):
-                pass
-        require(unchanged(archive, before), 'Archive changed')
-        if set(sums) != set(BINS):
-            continue
-        pair = []
-        for name in BINS:
-            path = runtime / name
-            info = path.stat()
-            with path.open('rb') as f:
-                if digest(f) != sums[name]:
-                    break
-            pair.append((path, info, sums[name]))
-        if len(pair) == len(BINS):
-            yield archive, before, pair
+        if group:
+            yield group
+    # Fail the maintenance job only after checking all independent releases.
+    require(not failures, f'Failed to verify {failures} release archive(s)')
 
 
 def old_logs(root, now):
@@ -179,15 +219,26 @@ def old_logs(root, now):
 
 def clean(groups, root, apply):
     rows = []
-    for archive, original, group in groups:
+    failures = 0
+    for archive, checked, group in groups:
         busy = busy_files()
         if any(identity(st) in busy for _, st, _ in group):
             continue
+        if archive:
+            try:
+                require(all(safe_file(path, root) and unchanged(path, st)
+                            for path, st in checked.items()), 'Archive inputs changed')
+                require(all(safe_file(path, root) and unchanged(path, st)
+                            for path, st, _ in group), 'File changed')
+            except (OSError, RuntimeError) as error:
+                report_error(archive, error)
+                failures += 1
+                continue
         for path, st, sha in group:
             require(path.is_relative_to(root) and safe_file(path, root)
                     and unchanged(path, st) and stat.S_ISREG(st.st_mode), 'File changed')
             if archive:
-                require(safe_file(archive, root) and unchanged(archive, original), 'Archive changed')
+                require(safe_file(archive, root) and unchanged(archive, checked[archive]), 'Archive changed')
             size = st.st_blocks * 512 if hasattr(st, 'st_blocks') else st.st_size
             record = dict(file=str(path), bytes=size, sha256=sha, apply=apply)
             print(json.dumps(record), flush=True)
@@ -195,6 +246,7 @@ def clean(groups, root, apply):
                 path.unlink()
             rows.append(record)
     print(json.dumps(dict(root=str(root), count=len(rows), bytes=sum(r['bytes'] for r in rows), apply=apply)))
+    require(not failures, f'Changed inputs for {failures} release archive(s)')
 
 
 def main():

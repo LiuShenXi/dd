@@ -4,6 +4,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -115,6 +116,17 @@ def probe(image_id, binaries, version):
     return lines[:2]
 
 
+def check_capacity():
+    # This is a guard for the installed builder only. Leave the active
+    # deployment untouched if another build could consume the headroom.
+    fs = os.statvfs('/')
+    used = (fs.f_blocks - fs.f_bfree) * fs.f_frsize
+    available = fs.f_bavail * fs.f_frsize
+    margin = 1536 * 1024 * 1024
+    if used < 0 or available <= 0 or (used + margin) * 100 > (used + available) * 84:
+        raise RuntimeError('Not enough space for a safe build below 85% root usage')
+
+
 def build_image(package, version, revision, source_sha256, tag, *, created=None,
                 provenance=None, run=None):
     if not (re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', version)
@@ -122,6 +134,8 @@ def build_image(package, version, revision, source_sha256, tag, *, created=None,
             and re.fullmatch(r'[0-9a-f]{64}', source_sha256)
             and re.fullmatch(r'[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', tag)):
         raise ValueError('Invalid version, full Git revision, source SHA-256 or explicit image tag')
+    if RECIPE.parent == Path('/opt/sub2api2/blue-green'):
+        check_capacity()
     require_free_tag(tag)
     source = verify_source(provenance)
     created = created or datetime.now(timezone.utc).isoformat()

@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from subprocess import CompletedProcess
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -18,6 +19,14 @@ class RuntimeImageTests(unittest.TestCase):
                       'Config': {'Entrypoint': ['/app/docker-entrypoint.sh'], 'Cmd': ['/app/sub2api'],
                                  'WorkingDir': '/app', 'ExposedPorts': {'8080/tcp': {}},
                                  'Healthcheck': {'Test': ['CMD-SHELL', 'wget']}, 'Labels': {}}}
+
+    def test_host_build_budget_excludes_reserved_blocks(self):
+        fs = SimpleNamespace(f_blocks=105, f_bfree=23, f_bavail=18, f_frsize=2**30)
+        with patch.object(runtime.os, 'statvfs', return_value=fs, create=True):
+            runtime.check_capacity()
+            fs.f_bfree, fs.f_bavail = 22, 17
+            with self.assertRaisesRegex(RuntimeError, '85%'):
+                runtime.check_capacity()
 
     def test_recipe_copies_only_userspace_and_entrypoint(self):
         recipe = runtime.RECIPE.read_text()

@@ -26,8 +26,8 @@ def root_percent():
 def classify(percent):
     if type(percent) is not int or percent < 0:
         raise ValueError('Invalid usage')
-    if percent >= 90:
-        return 'P0', 90
+    if percent >= 85:
+        return 'P0', 85
     if percent >= 80:
         return 'P1', 80
     return 'OK', 0

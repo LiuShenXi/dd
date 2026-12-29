@@ -1,0 +1,15 @@
+[Unit]
+Description=Retain verified SeaTrain recovery points, runtime images and build cache
+After=docker.service seatrain-space.service
+ConditionPathExists=/opt/sub2api2/blue-green/private/state.json
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=16
+IOSchedulingClass=idle
+TimeoutStartSec=20min
+ExecCondition=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_artifacts.py ready
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_backups.py --apply
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_artifacts.py images --apply
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_artifacts.py cache --apply

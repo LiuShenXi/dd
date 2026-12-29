@@ -20,7 +20,7 @@ class DiskAlertTests(unittest.TestCase):
 
     def test_thresholds(self):
         for value, level, threshold in [(0, 'OK', 0), (79, 'OK', 0), (80, 'P1', 80),
-                                        (89, 'P1', 80), (90, 'P0', 90), (100, 'P0', 90)]:
+                                        (84, 'P1', 80), (85, 'P0', 85), (100, 'P0', 85)]:
             with self.subTest(value=value):
                 self.assertEqual(monitor.classify(value), (level, threshold))
         for invalid in (-1, True, '90', 79.9):
@@ -47,8 +47,8 @@ class DiskAlertTests(unittest.TestCase):
             monitor.main(['--apply', '--percent', '98'])
 
     def test_journal_priorities_on_transitions_and_recovery(self):
-        for value, action, priority in [(80, 'firing', 4), (90, 'firing', 2),
-                                         (89, 'firing', 4), (79, 'resolved', 5)]:
+        for value, action, priority in [(80, 'firing', 4), (85, 'firing', 2),
+                                         (84, 'firing', 4), (79, 'resolved', 5)]:
             with self.subTest(value=value):
                 code, log, run = self.invoke(value, f'\n{action}\n')
                 self.assertEqual(code, 0)
