@@ -15,7 +15,7 @@ python3 -B /opt/sub2api2/blue-green/scripts/runtime_image.py \
 
 ## 发布预算与清理范围
 
-根分区目标为低于 85%。备份和上传前先检查 `df -Pm /`，并在主机脚本目录执行 `python3 -B -c 'import runtime_image as r; r.check_capacity()'`。安装在 `/opt/sub2api2/blue-green` 的打包器会在构建前再次检查。按扣除系统保留块的口径，预留 1536 MiB 后若预计超过 84%，停止本次构建，保持当前服务不变。此预算基于已观察的约 1 GiB 单次发布增长，不能约束其他业务的写入。遇到空间不足先检查增长来源，切勿跳过发布前备份。
+根分区日常使用率目标为 `df` 显示不超过 75%。备份和上传前先检查 `df -Pm /`，并在主机脚本目录执行 `python3 -B -c 'import runtime_image as r; r.check_capacity()'`。安装在 `/opt/sub2api2/blue-green` 的打包器会在构建前再次检查。按扣除系统保留块的口径，预留 1536 MiB 后若预计超过 84%，停止本次构建，保持当前服务不变。此预算基于已观察的约 1 GiB 单次发布增长，不能约束其他业务的写入。遇到空间不足先检查增长来源，切勿跳过发布前备份。
 
 ### 每日解压副本和日志维护
 
@@ -33,6 +33,7 @@ New API 的文件日志限于 `/opt/new-api/logs` 和其 blue、green 子目录�
 - 仅允许清理 `postgres.dump`、`redis.rdb` 和 `data-without-logs.tar.gz`。对全部候选及保留组先验证 SHA-256，再在控制器锁内核对文件身份、打开状态、槽位和保留集合。校验失败则中止。保留原始 `backup.sha256` 和发布回执作为审计记录，旧清单不代表文件仍在。恢复前先确认文件存在且摘要有效。每次发布仍需在切流前制作并校验完整备份。线上数据库、应用数据目录、Redis 和程序归档不参与该轮换。
 - **镜像**仅处理已退役、无人引用、具有成功发布回执且程序归档核验通过的标准版本标签。保留最近三次成功发布、所有容器引用、当前配置和控制器有效引用、固定来源镜像。控制器的 `stopped_processes` 保留旧进程身份防止复用。按标签逐项删除，不强制、不连带清理父镜像。保留全部运行包和审计文件。
 - **构建缓存**仅处理明确可回收、非共享、不可变的海上列车 COPY 步骤。按 BuildKit 完整记录 ID 重新筛选再处理。禁止全局清理或直接操作容器引擎的数据目录。
+- **解压副本**在以上步骤完成后，若根分区仍达到 75%，提前执行一次每日任务中的程序副本校验与回收。复用磁盘告警的取整口径、发布锁、归档校验、24 小时和最近三版保护。原每日任务照常运行。该检查不缩短备份或日志保留期，不会自动删除其他服务的镜像。没有合格副本时允许高于目标，需检查其他增长来源。升级时先安装同目录的 `disk_alert.py` 与新版 `host_space.py`，再更新服务单元并运行 `systemctl daemon-reload`。
 
 ## 检查与停用
 
@@ -41,6 +42,7 @@ New API 的文件日志限于 `/opt/new-api/logs` 和其 blue、green 子目录�
 ```sh
 cd /opt/sub2api2/blue-green/scripts
 python3 -B host_space.py releases
+python3 -B host_space.py releases --min-used-percent 75
 python3 -B host_space.py logs
 python3 -B host_backups.py
 python3 -B host_artifacts.py images

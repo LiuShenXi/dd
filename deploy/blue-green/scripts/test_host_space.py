@@ -167,6 +167,29 @@ class CleanupTests(unittest.TestCase):
         self.assertTrue((self.root / '3/runtime/sub2api').exists())
         self.assertFalse((self.root / '4/runtime/sub2api').exists())
 
+    def test_pressure_check_reuses_release_lock_and_ordinary_protections(self):
+        (self.root / 'state.json.lock').touch()
+        for used, expected in [(74, False), (75, True), (76, True)]:
+            with self.subTest(used=used), patch('disk_alert.root_percent', return_value=used), \
+                    patch('sys.argv', ['host_space.py', 'releases', '--min-used-percent', '75']), \
+                    patch.object(space, 'ROOT', self.root), patch.object(space, 'PRIVATE', self.root), \
+                    patch.object(space.os, 'geteuid', return_value=0), \
+                    patch.object(space, 'released_slots', return_value=set()) as slots, \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                space.main()
+                self.assertEqual(slots.called, expected)
+                if expected:
+                    self.assertEqual(json.loads(output.getvalue().splitlines()[-1])['count'], 6)
+                self.assertEqual(len(list(self.root.glob('*/runtime/sub2api'))), 6)
+
+    def test_pressure_check_rejects_invalid_threshold_and_log_mode(self):
+        for mode, percent in [('releases', '0'), ('releases', '101'), ('logs', '75')]:
+            argv = ['host_space.py', mode, '--min-used-percent', percent, '--apply']
+            with patch('sys.argv', argv), contextlib.redirect_stderr(io.StringIO()), \
+                    self.assertRaises(SystemExit) as err:
+                space.main()
+            self.assertEqual(err.exception.code, 2)
+
     def test_logs_names_age_and_no_open_files(self):
         files = ['oneapi-20261201110000.log', 'oneapi-20261201120000.log.1.gz',
                  'other.log', 'oneapi-20261201123000.log']

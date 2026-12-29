@@ -254,7 +254,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('releases', 'logs'))
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--min-used-percent', type=int, metavar='PERCENT',
+                        help='Skip the extra release check below this root filesystem usage')
     args = parser.parse_args()
+    if args.min_used_percent is not None:
+        if args.mode != 'releases' or not 1 <= args.min_used_percent <= 100:
+            parser.error('--min-used-percent requires releases and a value from 1 to 100')
+        from disk_alert import root_percent
+        used = root_percent()
+        if used < args.min_used_percent:
+            print(f'Skipped extra release check at {used}% root usage')
+            return
     require(os.geteuid() == 0, 'Root is required to inspect open files')
     now = time.time()
     if args.mode == 'logs':

@@ -13,3 +13,4 @@ ExecCondition=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_artifact
 ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_backups.py --apply
 ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_artifacts.py images --apply
 ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_artifacts.py cache --apply
+ExecStart=/usr/bin/python3 -B /opt/sub2api2/blue-green/scripts/host_space.py releases --min-used-percent 75 --apply
