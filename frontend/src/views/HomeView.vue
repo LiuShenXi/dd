@@ -99,8 +99,8 @@
     v-else
     class="relative flex min-h-screen flex-col overflow-hidden bg-gradient-to-br from-gray-50 via-primary-50/30 to-gray-100 dark:from-dark-950 dark:via-dark-900 dark:to-dark-950"
   >
-    <!-- Background Decorations -->
-    <div class="pointer-events-none absolute inset-0 overflow-hidden">
+    <SeaTrainScenery v-if="showResources" :intro="intro" />
+    <div v-else class="pointer-events-none absolute inset-0 overflow-hidden">
       <div
         class="absolute -right-40 -top-40 h-96 w-96 rounded-full bg-primary-400/20 blur-3xl"
       ></div>
@@ -207,10 +207,11 @@
 
     <!-- Main Content -->
     <main class="relative z-10 flex-1 px-6 pb-16" :class="inviteBoost ? 'pt-6 sm:pt-10' : 'pt-16'">
-      <div class="mx-auto mb-12 flex max-w-6xl flex-wrap items-center justify-center gap-y-9 lg:gap-x-16">
+      <div ref="intro" class="mx-auto mb-12 flex max-w-6xl flex-wrap items-center justify-center gap-y-9 lg:gap-x-16">
         <!-- Hero Section -->
         <div
           v-if="showHero || showRedeem"
+          data-home-hero
           class="w-full min-w-0 text-center [overflow-wrap:anywhere] lg:flex-1 lg:text-left"
         >
           <h1
@@ -233,7 +234,7 @@
           <HomeResetNote v-if="resetCounts" :counts="resetCounts" class="lg:ml-0" />
         </div>
 
-        <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="lg:order-last" />
+        <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" data-home-invitation class="lg:order-last" />
         <HomeModelEstimates />
       </div>
 
@@ -315,6 +316,7 @@ import HomeActions from '@/components/home/HomeActions.vue'
 import PublicLinks from '@/components/home/PublicLinks.vue'
 import HomeInviteBoost from '@/components/home/HomeInviteBoost.vue'
 import HomeModelEstimates from '@/components/home/HomeModelEstimates.vue'
+import SeaTrainScenery from '@/components/home/SeaTrainScenery.vue'
 import HomeResetNote from '@/components/home/HomeResetNote.vue'
 import { localizedHomeCopy } from '@/i18n/homeCopy'
 import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
@@ -334,6 +336,7 @@ const siteLogo = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.site_
 const docUrl = computed(() => sanitizeUrl(appStore.cachedPublicSettings?.doc_url || appStore.docUrl || ''))
 const homeContent = computed(() => appStore.cachedPublicSettings?.home_content || '')
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
+const intro = ref<HTMLElement | null>(null)
 const showResources = computed(() => isSeaTrainPublicSite(appStore.cachedPublicSettings))
 const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))

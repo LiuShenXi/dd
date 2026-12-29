@@ -117,12 +117,18 @@ describe('HomeView compact mode', () => {
       document.documentElement.classList.remove('dark')
     })
 
-    it.each(['海上列车', 'Sea Train'])('retains the regular background and theme switch for %s', async siteName => {
+    it.each(['海上列车', 'Sea Train'])('scopes the seaside background to the public brand and keeps the theme switch for %s', async siteName => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date(2026, 11, 22))
       const home = mountHome({ site_name: siteName })
       expect(home.find('.christmas-scene').exists()).toBe(false)
-      expect(home.find('.blur-3xl').exists()).toBe(true)
+      const branded = siteName === '海上列车'
+      expect(home.find('.blur-3xl').exists()).toBe(!branded)
+      expect(home.find('.sea-train-scenery').exists()).toBe(branded)
+      if (branded) {
+        expect(home.get('.sea-train-scenery').attributes('aria-hidden')).toBe('true')
+        expect(home.get('.sea-train-scenery canvas').attributes('tabindex')).toBeUndefined()
+      }
       expect(home.get('main a').text()).toContain('home.getStarted')
       await home.get('button[title="home.switchToDark"]').trigger('click')
       expect(document.documentElement.classList.contains('dark')).toBe(true)
