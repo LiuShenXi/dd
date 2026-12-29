@@ -179,7 +179,7 @@ const password = ref('')
 const confirmPassword = ref('')
 const invitationCode = ref('')
 const registrationError = ref('')
-const pendingProvider = ref<'github' | 'google'>('github')
+const providerName = 'Google'
 const redirectTo = ref('/dashboard')
 const invalidCallback = ref(false)
 const EMAIL_OAUTH_PENDING_PROVIDER_KEY = 'email_oauth_pending_provider'
@@ -203,12 +203,9 @@ const fullUrl = computed(() => {
   if (typeof window === 'undefined') return ''
   return window.location.href
 })
-const providerName = computed(() =>
-  pendingProvider.value === 'google' ? 'Google' : 'GitHub'
-)
 const registrationHint = computed(() =>
   invitationRequired.value
-    ? t('auth.oidc.invitationRequired', { providerName: providerName.value })
+    ? t('auth.oidc.invitationRequired', { providerName })
     : t('auth.oidc.completeRegistration')
 )
 const canSubmitRegistration = computed(() => {
@@ -248,14 +245,7 @@ function sanitizeRedirectPath(path: string | null | undefined): string {
   return path
 }
 
-function readPendingEmailOAuthProvider(): 'github' | 'google' | null {
-  if (typeof window === 'undefined') return null
-  const provider = window.sessionStorage.getItem(EMAIL_OAUTH_PENDING_PROVIDER_KEY)
-  if (provider === 'github' || provider === 'google') return provider
-  return null
-}
-
-function redirectProviderCallbackToBackend(provider: 'github' | 'google'): void {
+function redirectGoogleCallbackToBackend(): void {
   if (typeof window === 'undefined') return
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(route.query)) {
@@ -268,7 +258,7 @@ function redirectProviderCallbackToBackend(provider: 'github' | 'google'): void 
     }
   }
   const suffix = params.toString() ? `?${params.toString()}` : ''
-  window.location.href = buildApiUrl(`/auth/oauth/${provider}/callback${suffix}`)
+  window.location.href = buildApiUrl(`/auth/oauth/google/callback${suffix}`)
 }
 
 async function finalizeTokenResponse(tokenResponse: OAuthTokenResponse, redirect: string) {
@@ -296,13 +286,13 @@ async function resumePendingEmailOAuth() {
       return
     }
 
-    const provider = String(completion.provider || '').toLowerCase()
-    if (provider === 'github' || provider === 'google') {
-      pendingProvider.value = provider
-    }
     redirectTo.value = sanitizeRedirectPath(completionRedirect)
 
     if (completion.error === 'invitation_required' || completion.error === 'registration_completion_required') {
+      if (completion.provider?.toLowerCase() !== 'google') {
+        invalidCallback.value = true
+        return
+      }
       invitationRequired.value = completion.error === 'invitation_required' || completion.invitation_required === true
       registrationEmail.value = String(completion.resolved_email || completion.email || '').trim()
       needsRegistrationCompletion.value = true
@@ -350,7 +340,7 @@ async function handleSubmitRegistration() {
       payload.invitation_code = code
     }
     const { data } = await apiClient.post<OAuthTokenResponse>(
-      `/auth/oauth/${pendingProvider.value}/complete-registration`,
+      '/auth/oauth/google/complete-registration',
       payload
     )
     await finalizeTokenResponse(data, redirectTo.value)
@@ -376,9 +366,13 @@ onMounted(async () => {
   }
   if (!tokenResponse) {
     if (route.path === '/auth/oauth/callback') {
-      const pendingEmailOAuthProvider = readPendingEmailOAuthProvider()
-      if (pendingEmailOAuthProvider && code.value && state.value) {
-        redirectProviderCallbackToBackend(pendingEmailOAuthProvider)
+      if (code.value && state.value) {
+        if (window.sessionStorage.getItem(EMAIL_OAUTH_PENDING_PROVIDER_KEY) === 'google') {
+          redirectGoogleCallbackToBackend()
+        } else {
+          window.sessionStorage.removeItem(EMAIL_OAUTH_PENDING_PROVIDER_KEY)
+          invalidCallback.value = true
+        }
         return
       }
       await resumePendingEmailOAuth()

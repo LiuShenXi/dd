@@ -114,6 +114,15 @@ describe('RegisterView', () => {
     registerMock.mockResolvedValue({})
   })
 
+  it('does not show an OAuth entry for a stale GitHub-only configuration', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, github_oauth_enabled: true })
+    const wrapper = mountRegister()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('auth.oauthOrContinue')
+    expect(wrapper.find('email-o-auth-buttons-stub').exists()).toBe(false)
+  })
+
   it('does not flash the promo-code field before disabled settings finish loading', async () => {
     let resolveSettings!: (settings: typeof publicSettings) => void
     getPublicSettingsMock.mockReturnValueOnce(

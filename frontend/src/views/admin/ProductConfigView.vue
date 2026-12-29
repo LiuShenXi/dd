@@ -1,6 +1,7 @@
 <template>
   <AppLayout>
     <div class="mx-auto max-w-5xl space-y-6">
+      <PublicPagesEditor />
       <div v-if="loading" class="py-16 text-center text-sm text-gray-500">{{ t('common.loading') }}</div>
       <div v-else-if="loadError" class="py-16 text-center">
         <p class="mb-4 text-sm text-red-600">{{ t('admin.productConfig.loadFailed') }}</p>
@@ -255,6 +256,7 @@ import Icon from '@/components/icons/Icon.vue'
 import FreeTrialEditor from '@/components/admin/product/FreeTrialEditor.vue'
 import InviteBoostEditor from '@/components/admin/product/InviteBoostEditor.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
+import PublicPagesEditor from '@/components/admin/product/PublicPagesEditor.vue'
 import HomeDisplayEditor from '@/components/admin/product/HomeDisplayEditor.vue'
 import HomeEstimateEditor from '@/components/admin/product/HomeEstimateEditor.vue'
 import adminAPI from '@/api/admin'

@@ -1355,28 +1355,15 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
-  it("links payment guidance to README sections instead of removed payment docs", async () => {
+  it("keeps payment help in the settings page without external links", async () => {
     const wrapper = mountView();
-
     await flushPromises();
     await openPaymentTab(wrapper);
 
-    const paymentLinks = wrapper
-      .findAll("a")
-      .filter((node) =>
-        ["查看支付配置说明", "查看支持的支付方式"].includes(node.text()),
-      );
-
-    expect(paymentLinks).toHaveLength(2);
-    expect(paymentLinks[0]?.attributes("href")).toBe(
-      "https://github.com/Wei-Shaw/sub2api/blob/main/docs/PAYMENT_CN.md",
-    );
-    expect(paymentLinks[1]?.attributes("href")).toBe(
-      "https://github.com/Wei-Shaw/sub2api/blob/main/docs/PAYMENT_CN.md#支持的支付方式",
-    );
-    for (const link of paymentLinks) {
-      expect(link.attributes("href")).toContain("docs/PAYMENT");
-    }
+    const help = wrapper.findAll("details").map((node) => node.text());
+    expect(help.some((text) => text.includes("服务商管理中添加实例"))).toBe(true);
+    expect(help.some((text) => text.includes("Stripe 和 Airwallex"))).toBe(true);
+    expect(wrapper.find('a[href*="github.com"]').exists()).toBe(false);
   });
 
   it("does not submit legacy visible payment method settings", async () => {
@@ -2045,22 +2032,43 @@ describe("admin SettingsView wechat connect controls", () => {
     ).toBe("/auth/wechat/callback");
   });
 
-  it("links GitHub OAuth Apps guide to GitHub developer settings", async () => {
+  it("removes GitHub controls while preserving existing settings and Google sign-in", async () => {
+    const existing = {
+      github_oauth_enabled: true,
+      github_oauth_client_id: "legacy-id",
+      github_oauth_redirect_url: "https://example.com/legacy",
+      github_oauth_frontend_redirect_url: "/legacy/callback",
+    };
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
-      github_oauth_enabled: true,
+      ...existing,
+      github_oauth_client_secret_configured: true,
+      auth_source_default_github_grant_on_signup: true,
+      google_oauth_enabled: true,
+      google_oauth_client_id: "google-id",
     });
 
     const wrapper = mountView();
-
     await flushPromises();
     await openSecurityTab(wrapper);
+    expect(wrapper.find('[data-testid="github-oauth-apps-guide-link"]').exists()).toBe(false);
+    expect(wrapper.find('input[placeholder*="GitHub"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("GitHub OAuth");
+    await wrapper.get('input[placeholder="Google OAuth Client ID"]').setValue("new-id");
+    await openUsersTab(wrapper);
+    expect(wrapper.find('[data-testid="auth-source-github-enabled"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="auth-source-google-enabled"]').exists()).toBe(true);
 
-    const link = wrapper.get('[data-testid="github-oauth-apps-guide-link"]');
-    expect(link.text()).toContain("OAuth Apps");
-    expect(link.attributes("href")).toBe("https://github.com/settings/developers");
-    expect(link.attributes("target")).toBe("_blank");
-    expect(link.attributes("rel")).toContain("noopener");
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledWith(expect.objectContaining({
+      ...existing,
+      google_oauth_enabled: true,
+      google_oauth_client_id: "new-id",
+    }));
+    const payload = updateSettings.mock.calls[0][0];
+    expect(payload).not.toHaveProperty("github_oauth_client_secret");
+    expect(Object.keys(payload).some((key) => key.startsWith("auth_source_default_github_"))).toBe(false);
   });
 
   it("saves WeChat Connect fields using the backend contract and clears the secret after save", async () => {

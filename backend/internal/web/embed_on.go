@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -109,13 +110,14 @@ func (s *FrontendServer) Middleware() gin.HandlerFunc {
 			cleanPath = "index.html"
 		}
 
-		// The build manifest belongs to the renderer, not the public URL space.
-		if cleanPath == "search-catalog.json" {
+		// Reserve the renderer's manifest and managed URLs before checking
+		// any local overrides. File servers normalize dot segments and slashes.
+		normalized := pathpkg.Clean(path)
+		if normalized == "/search-catalog.json" {
 			serveMissingAsset(c)
 			return
 		}
-		// For index.html, always serve with injected settings
-		if cleanPath == "index.html" {
+		if cleanPath == "index.html" || isEditorialPath(normalized) || normalized == "/sitemap.xml" || normalized == "/robots.txt" {
 			s.serveIndexHTML(c)
 			return
 		}
@@ -184,6 +186,10 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 	applyHTMLNoCacheHeaders(c.Writer.Header())
 	path := c.Request.URL.Path
 	if cached == nil {
+		if isEditorialPath(pathpkg.Clean(path)) {
+			notFound(c, s.baseHTML, nonce)
+			return
+		}
 		if path == "/robots.txt" || path == "/sitemap.xml" {
 			c.AbortWithStatus(http.StatusServiceUnavailable)
 			return
@@ -194,6 +200,10 @@ func (s *FrontendServer) serveIndexHTML(c *gin.Context) {
 		return
 	}
 	if s.search != nil && cached.SearchEnabled && s.search.serve(c, cached.Content, nonce) {
+		return
+	}
+	if isEditorialPath(pathpkg.Clean(path)) {
+		notFound(c, cached.Content, nonce)
 		return
 	}
 	// Other application routes must never be indexed, even before Vue mounts.
@@ -322,6 +332,16 @@ func ServeEmbeddedFrontend() gin.HandlerFunc {
 			return
 		}
 
+		normalized := pathpkg.Clean(path)
+		if normalized == "/search-catalog.json" || normalized == "/sitemap.xml" || normalized == "/robots.txt" {
+			serveMissingAsset(c)
+			return
+		}
+		if isEditorialPath(normalized) {
+			serveIndexHTML(c, distFS)
+			return
+		}
+
 		cleanPath := strings.TrimPrefix(path, "/")
 		if cleanPath == "" {
 			cleanPath = "index.html"
@@ -423,6 +443,11 @@ func serveIndexHTML(c *gin.Context, fsys fs.FS) {
 		return
 	}
 
+	if isEditorialPath(pathpkg.Clean(c.Request.URL.Path)) {
+		applyHTMLNoCacheHeaders(c.Writer.Header())
+		notFound(c, content, "")
+		return
+	}
 	c.Data(http.StatusOK, "text/html; charset=utf-8", content)
 	c.Abort()
 }

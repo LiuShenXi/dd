@@ -17,9 +17,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
-import { pageForPath } from '@/content/catalog'
+import { pageForPath, type PublicPage } from '@/content/catalog'
 
 const { t } = useI18n()
-const props = defineProps<{ paths: string[] }>()
-const links = computed(() => props.paths.map(pageForPath).filter(link => link !== undefined))
+const props = defineProps<{ paths: string[]; pages: PublicPage[] }>()
+const links = computed(() => props.paths.map(path => pageForPath(path, props.pages)).filter(link => link !== undefined))
 </script>

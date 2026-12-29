@@ -12,6 +12,7 @@ const trial = vi.hoisted(() => ({ getFreeTrialSettings: vi.fn(), updateFreeTrial
 const inviteBoost = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }))
 const groups = vi.hoisted(() => ({ getAll: vi.fn(), update: vi.fn() }))
 const payment = vi.hoisted(() => ({ getPlans: vi.fn(), updatePlan: vi.fn(), createPlan: vi.fn() }))
+const publicPages = vi.hoisted(() => ({ getAdminPublicPages: vi.fn(), savePublicPage: vi.fn() }))
 const homeProducts = vi.hoisted(() => ({
   getHomeProductsSettings: vi.fn(), updateHomeProductsSettings: vi.fn(),
   getHomeEstimateSettings: vi.fn(), getHomeEstimateHistory: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('@/api/inviteBoost', () => ({ inviteBoostAPI: inviteBoost }))
 vi.mock('@/api/redeem', () => ({ redeemAPI: trial }))
 vi.mock('@/api/admin', () => ({ default: { carpool, geminiCarpool, dualCarpool, groups } }))
 vi.mock('@/api/admin/payment', () => ({ adminPaymentAPI: payment }))
+vi.mock('@/api/publicPages', () => publicPages)
 vi.mock('@/api/homeProducts', () => homeProducts)
 vi.mock('@/stores/app', () => ({ useAppStore: () => toast }))
 vi.mock('vue-i18n', async (importOriginal) => ({
@@ -70,6 +72,7 @@ function button(wrapper: VueWrapper, text: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  publicPages.getAdminPublicPages.mockResolvedValue([])
   homeProducts.getHomeEstimateSettings.mockResolvedValue({ automatic: true, models: [] })
   homeProducts.getHomeEstimateModels.mockResolvedValue(['model-a', 'model-b', 'unranked'])
   homeProducts.getHomeEstimateHistory.mockResolvedValue({
@@ -98,6 +101,74 @@ beforeEach(() => {
 })
 
 describe('ProductConfigView', () => {
+  const guide = {
+    path: '/guides/example', kind: 'article', title: 'Guide title', description: 'Guide summary', visible: false,
+    sections: [{ heading: 'Heading', paragraphs: ['Paragraph'], steps: ['Step'] }]
+  }
+  const index = { ...guide, kind: 'index', path: '/guides', title: 'Guide index', sections: [] }
+  const pagesView = () => mount(ProductConfigView, { global: { stubs: { ...stubs, teleport: true } } })
+
+  it('publishes one entrance only after an explicit save and leaves the related article private', async () => {
+    publicPages.getAdminPublicPages.mockResolvedValueOnce([index, guide])
+    publicPages.savePublicPage.mockResolvedValueOnce([{ ...index, visible: true }, guide])
+    const view = pagesView()
+    await flushPromises()
+    const row = view.get('[data-page="/guides"]')
+    expect(row.text()).toContain('home.resources.guides')
+    expect(row.text()).toContain('pages.private')
+    expect(row.get('a').attributes('to')).toBe(index.path)
+    await row.get('button').trigger('click')
+    const toggle = view.get('#pc-page-visible')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await toggle.trigger('click')
+    expect(publicPages.savePublicPage).not.toHaveBeenCalled()
+    const save = view.get('[data-testid="pc-page-save"]')
+    expect(save.text()).toContain('pages.publish')
+    await save.trigger('click')
+    await flushPromises()
+    expect(publicPages.savePublicPage).toHaveBeenCalledWith({
+      path: index.path, visible: true, title: index.title, description: index.description, sections: []
+    })
+    expect(view.get('[data-page="/guides"]').text()).toContain('pages.published')
+    expect(view.get('[data-page="/guides/example"]').text()).toContain('pages.private')
+  })
+
+  it('revokes approval on editing, retains drafts on errors and saves ordered steps without publishing', async () => {
+    publicPages.getAdminPublicPages.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([{ ...guide, visible: true }])
+    publicPages.savePublicPage.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([guide])
+    const view = pagesView()
+    await flushPromises()
+    const panel = view.get('[aria-labelledby="pc-pages-title"]')
+    expect(panel.text()).toContain('pages.loadFailed')
+    await panel.get('button').trigger('click')
+    await flushPromises()
+    await panel.get('[data-page] button').trigger('click')
+    const dialog = view.get('[role="dialog"]')
+    const toggle = dialog.get('#pc-page-visible')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    const save = dialog.get('[data-testid="pc-page-save"]')
+    await dialog.get('[data-testid="page-title"]').setValue('')
+    expect(save.attributes('disabled')).toBeDefined()
+    await dialog.get('[data-testid="page-title"]').setValue('New title')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await toggle.trigger('click')
+    await dialog.findAll('textarea')[2].setValue('New step')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(save.text()).toContain('pages.unpublish')
+    await save.trigger('click')
+    await flushPromises()
+    expect(view.get('[role="dialog"] [role="alert"]').text()).toContain('offline')
+    expect(panel.get('[data-page]').text()).toContain('pages.published')
+    expect(guide.sections[0].steps).toEqual(['Step'])
+    await view.get('[data-testid="pc-page-save"]').trigger('click')
+    await flushPromises()
+    expect(publicPages.savePublicPage).toHaveBeenLastCalledWith({
+      path: guide.path, visible: false, title: 'New title', description: guide.description,
+      sections: [{ heading: 'Heading', paragraphs: ['Paragraph'], steps: ['New step'] }]
+    })
+    expect(panel.get('[data-page]').text()).toContain('pages.private')
+  })
+
   it('seeds five rows from automatic results and saves precise history choices and free text independently', async () => {
     const view = mount(ProductConfigView, { global: { stubs } })
     await flushPromises()

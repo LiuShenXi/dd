@@ -96,6 +96,7 @@ func SetupRouter(
 			if handlers != nil && handlers.HomeProducts != nil {
 				frontendServer.SetProductReader(handlers.HomeProducts.SearchProducts)
 			}
+			frontendServer.SetPageReader(settingService.GetPublishedPages)
 			r.Use(frontendServer.Middleware())
 		}
 	} else {

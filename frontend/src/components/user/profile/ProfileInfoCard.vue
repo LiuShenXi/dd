@@ -262,13 +262,14 @@ const memberSinceLabel = computed(() => {
   }).format(date)
 })
 
-const providerLabels = computed<Record<UserAuthProvider, string>>(() => ({
+type ProfileProvider = Exclude<UserAuthProvider, 'github'>
+
+const providerLabels = computed<Record<ProfileProvider, string>>(() => ({
   email: t('profile.authBindings.providers.email'),
   linuxdo: t('profile.authBindings.providers.linuxdo'),
   dingtalk: t('profile.authBindings.providers.dingtalk'),
   oidc: t('profile.authBindings.providers.oidc', { providerName: props.oidcProviderName }),
   wechat: t('profile.authBindings.providers.wechat'),
-  github: 'GitHub',
   google: 'Google'
 }))
 
@@ -276,14 +277,13 @@ function formatCurrency(value: number): string {
   return `$${value.toFixed(2)}`
 }
 
-function normalizeProvider(value: string): UserAuthProvider | null {
+function normalizeProvider(value: string): ProfileProvider | null {
   const normalized = value.trim().toLowerCase()
   if (
     normalized === 'email' ||
     normalized === 'linuxdo' ||
     normalized === 'dingtalk' ||
     normalized === 'wechat' ||
-    normalized === 'github' ||
     normalized === 'google'
   ) {
     return normalized
@@ -306,7 +306,7 @@ function readObjectString(source: Record<string, unknown>, ...keys: string[]): s
 
 function resolveThirdPartySource(
   rawSource: string | UserProfileSourceContext | null | undefined
-): { provider: UserAuthProvider; label: string } | null {
+): { provider: ProfileProvider; label: string } | null {
   if (!rawSource) {
     return null
   }

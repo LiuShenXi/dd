@@ -12,7 +12,7 @@ import { useNavigationLoadingState } from '@/composables/useNavigationLoading'
 import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
-import { isSeaTrainPublicSite, pages } from '@/content/catalog'
+import { footerLinks, isSeaTrainPublicSite, mainLinks } from '@/content/catalog'
 import { resolveRouteDocumentTitle } from './title'
 
 /**
@@ -50,11 +50,11 @@ const routes: RouteRecordRaw[] = [
       title: 'Plan Rules'
     }
   },
-  ...pages.map(page => ({
-    path: page.path,
-    name: `public:${page.path}`,
+  ...[...mainLinks, ...footerLinks, 'guides/:slug'].map(key => ({
+    path: '/' + key,
+    name: 'public:/' + key,
     component: () => import('@/views/public/PublicPageView.vue'),
-    meta: { requiresAuth: false, title: page.title }
+    meta: { requiresAuth: false }
   })),
   {
     path: '/guides/:pathMatch(.*)*',

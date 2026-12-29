@@ -5,7 +5,6 @@ export default {
   },
   // Home Page
   home: {
-    viewOnGithub: '在 GitHub 上查看',
     viewDocs: '查看文档',
     docs: '文档',
     resources: {
@@ -25,6 +24,8 @@ export default {
       quotaNote: '¥ 是人民币售价，$ 是站内用量额度。',
       dualNote: '双拼额度和并发按 GPT、Gemini 分别计算。',
       priceError: '暂时无法读取套餐价格。',
+      loadError: '暂时无法加载页面。',
+      adminOnly: '仅管理员可见',
       noPlans: '暂无公开套餐。',
       retry: '重新加载',
       missing: '找不到这个页面'

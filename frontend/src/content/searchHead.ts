@@ -1,12 +1,13 @@
-import { pageForPath, pageTitle, type Page } from './catalog'
+import { pageForPath, pageTitle, type Page, type PublicPage } from './catalog'
 import site from './site.json'
 
-function structuredData(page: Page) {
+function structuredData(page: Page, pages: PublicPage[]) {
   const url = site.origin + page.path
   if (page.kind === 'home') {
     return { '@context': 'https://schema.org', '@type': 'WebSite', name: site.brand, url }
   }
-  const crumbs = [pageForPath('/'), ...(page.kind === 'article' ? [pageForPath('/guides')] : []), page]
+  const index = page.kind === 'article' && pageForPath('/guides', pages)
+  const crumbs = [pageForPath('/'), ...(index ? [index] : []), page]
   return {
     '@context': 'https://schema.org',
     '@graph': [
@@ -29,7 +30,7 @@ function structuredData(page: Page) {
   }
 }
 
-export function searchHead(page: Page) {
+export function searchHead(page: Page, pages: PublicPage[] = []) {
   const title = pageTitle(page)
   const canonical = site.origin + page.path
   return {
@@ -39,17 +40,17 @@ export function searchHead(page: Page) {
       'og:url': canonical, 'og:type': page.kind === 'article' ? 'article' : 'website',
       'og:image': site.origin + site.image, 'og:image:alt': site.brand, 'og:locale': 'zh_CN',
     },
-    schema: structuredData(page),
+    schema: structuredData(page, pages),
   }
 }
 
 // The Go renderer writes these same fields on first paint. Remove only our own
 // tags on client navigation, including when leaving a guide for a private view.
-export function syncSearchHead(path: string, enabled: boolean) {
-  const page = enabled ? pageForPath(path) : undefined
+export function syncSearchHead(path: string, enabled: boolean, pages: PublicPage[] = []) {
+  const page = enabled ? pageForPath(path, pages) : undefined
   const head = document.head
   const initial = head.querySelector<HTMLLinkElement>('link[data-search][rel="canonical"]')
-  if (page && initial?.href === site.origin + page.path) return
+  if (page && !('updated' in page) && initial?.href === site.origin + page.path) return
   head.querySelectorAll('[data-search]').forEach(el => el.remove())
   function tag(name: string, attrs: Record<string, string>, text?: string) {
     const node = document.createElement(name)

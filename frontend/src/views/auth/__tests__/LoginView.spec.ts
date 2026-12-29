@@ -97,6 +97,15 @@ describe('LoginView registration entry', () => {
     getPublicSettingsMock.mockResolvedValue(publicSettings)
   })
 
+  it('does not show an OAuth entry for a stale GitHub-only configuration', async () => {
+    getPublicSettingsMock.mockResolvedValueOnce({ ...publicSettings, github_oauth_enabled: true })
+    const wrapper = mountLogin()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('auth.oauthOrContinue')
+    expect(wrapper.find('email-o-auth-buttons-stub').exists()).toBe(false)
+  })
+
   it('shows the registration entry when registration is enabled', async () => {
     const wrapper = mountLogin()
     await flushPromises()

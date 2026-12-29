@@ -252,6 +252,7 @@ func RegisterAuthRoutes(
 	home.Use(panelRateLimiter.PublicIP())
 	{
 		home.GET("/products", h.HomeProducts.GetHomeProducts)
+		home.GET("/public-pages", h.Setting.GetPublishedPages)
 		home.GET("/model-estimates", h.Usage.GetHomeModelEstimates)
 	}
 

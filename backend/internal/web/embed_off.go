@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
@@ -26,6 +27,8 @@ func NewFrontendServer(settingsProvider PublicSettingsProvider) (*FrontendServer
 }
 
 func (s *FrontendServer) SetProductReader(ProductReader) {}
+
+func (s *FrontendServer) SetPageReader(func(context.Context) ([]service.PublicPage, error)) {}
 
 // InvalidateCache is a no-op for non-embed builds
 func (s *FrontendServer) InvalidateCache() {}

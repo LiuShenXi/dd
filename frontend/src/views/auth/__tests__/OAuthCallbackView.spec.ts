@@ -155,6 +155,36 @@ describe('OAuthCallbackView', () => {
     expect(exchangePendingOAuthCompletionMock).not.toHaveBeenCalled()
   })
 
+  it('does not forward stale provider callbacks', async () => {
+    routeState.path = '/auth/oauth/callback'
+    routeState.query = { code: 'provider-code', state: 'provider-state' }
+    window.sessionStorage.setItem('email_oauth_pending_provider', 'github')
+
+    const wrapper = mount(OAuthCallbackView)
+    await vi.dynamicImportSettled()
+
+    expect(wrapper.text()).toContain('auth.oauth.invalidCallbackTitle')
+    expect(locationState.current.href).toBe('http://localhost/auth/callback')
+    expect(window.sessionStorage.getItem('email_oauth_pending_provider')).toBeNull()
+    expect(exchangePendingOAuthCompletionMock).not.toHaveBeenCalled()
+  })
+
+  it.each(['github', undefined])('rejects pending registration for %s instead of guessing a provider', async (provider) => {
+    routeState.path = '/auth/oauth/callback'
+    exchangePendingOAuthCompletionMock.mockResolvedValue({
+      error: 'registration_completion_required',
+      provider,
+      resolved_email: 'pending@example.com',
+    })
+
+    const wrapper = mount(OAuthCallbackView)
+    await vi.dynamicImportSettled()
+
+    expect(wrapper.text()).toContain('auth.oauth.invalidCallbackTitle')
+    expect(wrapper.find('input[type="password"]').exists()).toBe(false)
+    expect(apiPostMock).not.toHaveBeenCalled()
+  })
+
   it('submits stored affiliate code when completing invited email oauth registration', async () => {
     routeState.path = '/auth/oauth/callback'
     exchangePendingOAuthCompletionMock.mockResolvedValue({
@@ -192,7 +222,7 @@ describe('OAuthCallbackView', () => {
     routeState.path = '/auth/oauth/callback'
     exchangePendingOAuthCompletionMock.mockResolvedValue({
       error: 'registration_completion_required',
-      provider: 'github',
+      provider: 'google',
       redirect: '/dashboard',
       resolved_email: 'verified@example.com',
       invitation_required: false,
@@ -217,7 +247,7 @@ describe('OAuthCallbackView', () => {
     await passwordInputs[1].setValue('secret-456')
     await wrapper.findAll('button').at(0)?.trigger('click')
 
-    expect(apiPostMock).toHaveBeenCalledWith('/auth/oauth/github/complete-registration', {
+    expect(apiPostMock).toHaveBeenCalledWith('/auth/oauth/google/complete-registration', {
       password: 'secret-456',
     })
     expect(apiPostMock.mock.calls[0][1]).not.toHaveProperty('email')

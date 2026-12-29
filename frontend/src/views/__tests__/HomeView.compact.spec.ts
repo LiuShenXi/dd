@@ -3,10 +3,13 @@ import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 
 import { getHomeModelEstimates, getHomeProducts, type HomeProducts } from '@/api/homeProducts'
+import { getAdminPublicPages, getPublicPages } from '@/api/publicPages'
+import { drafts, pages } from '@/__tests__/publicPageFixtures'
 import { redeemAPI, type FreeTrialOffer } from '@/api/redeem'
 import { deferred } from '@/__tests__/subscriptionQuotaFixtures'
 import HomeView from '../HomeView.vue'
 
+vi.mock('@/api/publicPages', () => ({ getPublicPages: vi.fn(), getAdminPublicPages: vi.fn() }))
 vi.mock('@/api/homeProducts', () => ({ getHomeProducts: vi.fn(), getHomeModelEstimates: vi.fn() }))
 vi.mock('@/api/redeem', () => ({ redeemAPI: { getFreeTrialOffer: vi.fn() } }))
 
@@ -95,6 +98,8 @@ function modelPlazaDestination(wrapper: ReturnType<typeof mountHome>) {
 
 describe('HomeView compact mode', () => {
   beforeEach(() => {
+    vi.mocked(getPublicPages).mockReset().mockResolvedValue([])
+    vi.mocked(getAdminPublicPages).mockReset().mockResolvedValue(drafts)
     authStore.isAuthenticated = false
     authStore.isSimpleMode = false
     appStore.backendModeEnabled = false
@@ -418,13 +423,46 @@ describe('HomeView compact mode', () => {
     expect(compactDestination(mountHome({ compact_home_enabled: true }))).toBe('/login')
   })
 
-  it('links public resources only on the standard Sea Train homepage', () => {
+  it.each([false, true])('hides unapproved links and GitHub by default, signed in = %s', async signedIn => {
+    authStore.isAuthenticated = signedIn
     const home = mountHome({ site_name: '海上列车' })
+    await flushPromises()
+    const paths = home.findAllComponents(RouterLinkStub).map(link => link.props('to'))
+    expect(paths.filter(path => pages.some(p => p.path === path))).toEqual([])
+    expect(home.find('a[href*="github.com"]').exists()).toBe(false)
+    expect(getAdminPublicPages).not.toHaveBeenCalled()
+    expect(getPublicPages).toHaveBeenCalledOnce()
+    expect(home.find('.sea-train-scenery').exists()).toBe(true)
+    home.unmount()
+  })
+
+  it('shows only published entries while keeping admin review links available', async () => {
+    vi.mocked(getPublicPages).mockResolvedValueOnce(pages.filter(p => ['/about', '/faq'].includes(p.path)))
+    const home = mountHome({ site_name: '海上列车' })
+    await flushPromises()
+    const paths = home.findAllComponents(RouterLinkStub).map(link => link.props('to'))
+    expect(paths.filter(path => pages.some(p => p.path === path))).toEqual(['/faq', '/about'])
+    home.unmount()
+    authStore.isAuthenticated = authStore.isAdmin = true
+    const admin = mountHome({ site_name: '海上列车' })
+    await flushPromises()
+    expect(getAdminPublicPages).toHaveBeenCalledOnce()
+    expect(admin.findAllComponents(RouterLinkStub).map(link => link.props('to')))
+      .toEqual(expect.arrayContaining(['/guides', '/pricing', '/faq', '/about', '/updates']))
+    expect(admin.find('a[href*="github.com"]').exists()).toBe(false)
+    admin.unmount()
+  })
+
+  it('links public resources only on the standard Sea Train homepage', async () => {
+    vi.mocked(getPublicPages).mockResolvedValue(pages)
+    const home = mountHome({ site_name: '海上列车' })
+    await flushPromises()
     const paths = home.findAllComponents(RouterLinkStub).map(link => link.props('to'))
     expect(paths).toEqual(expect.arrayContaining(['/guides', '/pricing', '/faq', '/about', '/updates']))
     home.unmount()
     for (const settings of [{ site_name: 'Custom' }, { site_name: '海上列车', compact_home_enabled: true }]) {
       const other = mountHome(settings)
+      await flushPromises()
       expect(other.findAllComponents(RouterLinkStub).map(link => link.props('to'))).not.toContain('/guides')
       other.unmount()
     }

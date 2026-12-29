@@ -230,7 +230,7 @@
             :label="heroButton"
             :show-redeem="showRedeem"
           />
-          <PublicLinks v-if="showResources" class="mt-4 lg:justify-start" />
+          <PublicLinks :pages="pages" class="mt-4 lg:justify-start" />
           <HomeResetNote v-if="resetCounts" :counts="resetCounts" class="lg:ml-0" />
         </div>
 
@@ -276,8 +276,8 @@
         <p class="text-sm text-gray-500 dark:text-dark-400">
           &copy; {{ currentYear }} {{ siteName }}. {{ t('home.footer.allRightsReserved') }}
         </p>
-        <div class="flex flex-wrap items-center justify-center gap-4">
-          <PublicLinks v-if="showResources" footer />
+        <div v-if="docUrl || hasFooterLinks" class="flex flex-wrap items-center justify-center gap-4">
+          <PublicLinks :pages="pages" footer />
           <a
             v-if="docUrl"
             :href="docUrl"
@@ -286,14 +286,6 @@
             class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white"
           >
             {{ t('home.docs') }}
-          </a>
-          <a
-            :href="githubUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-dark-400 dark:hover:text-white"
-          >
-            GitHub
           </a>
         </div>
       </div>
@@ -321,7 +313,8 @@ import HomeResetNote from '@/components/home/HomeResetNote.vue'
 import { localizedHomeCopy } from '@/i18n/homeCopy'
 import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import { useHomeProducts } from '@/composables/useHomeProducts'
-import { isSeaTrainPublicSite } from '@/content/catalog'
+import { usePublicPages } from '@/composables/usePublicPages'
+import { footerLinks, isSeaTrainPublicSite } from '@/content/catalog'
 
 const { t, locale } = useI18n()
 
@@ -338,6 +331,8 @@ const homeContent = computed(() => appStore.cachedPublicSettings?.home_content |
 const hasHomeContent = computed(() => homeContent.value.trim().length > 0)
 const intro = ref<HTMLElement | null>(null)
 const showResources = computed(() => isSeaTrainPublicSite(appStore.cachedPublicSettings))
+const { pages } = usePublicPages(showResources)
+const hasFooterLinks = computed(() => pages.value.some(page => footerLinks.includes(page.path.slice(1))))
 const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
 
@@ -349,9 +344,6 @@ const isHomeContentUrl = computed(() => {
 
 // Theme
 const isDark = ref(document.documentElement.classList.contains('dark'))
-
-// GitHub URL
-const githubUrl = 'https://github.com/Wei-Shaw/sub2api'
 
 // Auth state
 const isAuthenticated = computed(() => authStore.isAuthenticated)

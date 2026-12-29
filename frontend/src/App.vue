@@ -62,6 +62,8 @@ async function refreshCarpoolAnnouncementPolling() {
 }
 
 function updateDocumentTitle() {
+  // PublicPageView owns its metadata once the server has checked visibility.
+  if (typeof route.name === 'string' && route.name.startsWith('public:')) return
   syncSearchHead(route.path, isSeaTrainPublicSite(appStore.cachedPublicSettings))
   const customMenuItems = [
     ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),

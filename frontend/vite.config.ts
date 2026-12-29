@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv, Plugin } from 'vite'
-import { catalog } from './src/content/catalog'
+import { catalog, footerLinks, mainLinks } from './src/content/catalog'
 import { searchHead } from './src/content/searchHead'
 import vue from '@vitejs/plugin-vue'
 import checker from 'vite-plugin-checker'
@@ -93,9 +93,11 @@ export default defineConfig(({ mode }) => {
         apply: 'build',
         generateBundle() {
           const urls = new Set(catalog.map(page => page.path))
+          const managed = new Set([...mainLinks, ...footerLinks].map(key => '/' + key))
+          const invalid = (path: string) => !/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(path)
           if (urls.size !== catalog.length || catalog.some(page =>
-            !/^\/(?:[a-z0-9-]+(?:\/[a-z0-9-]+)*)?$/.test(page.path) ||
-            page.related.some(path => !urls.has(path)))) {
+            invalid(page.path) || page.related.some(path => invalid(path) ||
+              !(urls.has(path) || managed.has(path) || path.startsWith('/guides/'))))) {
             throw new Error('Duplicate, invalid or unlinked URL in search catalog')
           }
           this.emitFile({

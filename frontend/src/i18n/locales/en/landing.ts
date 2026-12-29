@@ -5,7 +5,6 @@ export default {
   },
   // Home Page
   home: {
-    viewOnGithub: 'View on GitHub',
     viewDocs: 'View Documentation',
     docs: 'Docs',
     resources: {
@@ -25,6 +24,8 @@ export default {
       quotaNote: '¥ is the price in CNY. $ indicates the usage quota.',
       dualNote: 'Dual passes have separate quotas and concurrency limits for GPT and Gemini.',
       priceError: 'Plan prices are temporarily unavailable.',
+      loadError: 'Unable to load this page.',
+      adminOnly: 'Admins only',
       noPlans: 'No public plans available.',
       retry: 'Try again',
       missing: 'Page not found'

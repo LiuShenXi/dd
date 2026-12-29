@@ -696,6 +696,8 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		// 首页车次卡片配置
 		adminSettings.GET("/home-products", h.Admin.Setting.GetHomeProductsSettings)
 		adminSettings.PUT("/home-products", h.Admin.Setting.UpdateHomeProductsSettings)
+		adminSettings.GET("/public-pages", h.Admin.Setting.GetManagedPages)
+		adminSettings.PUT("/public-pages", h.Admin.Setting.UpdateManagedPage)
 		adminSettings.GET("/home-model-estimates", h.Admin.Setting.GetHomeModelEstimateSettings)
 		adminSettings.PUT("/home-model-estimates", h.Admin.Setting.UpdateHomeModelEstimateSettings)
 		adminSettings.GET("/home-model-estimates/models", h.Gateway.ListHomeEstimateModels)

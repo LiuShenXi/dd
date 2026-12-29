@@ -128,6 +128,14 @@ func (h *SettingHandler) GetPublicSettings(c *gin.Context) {
 	})
 }
 
+func (h *SettingHandler) GetPublishedPages(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	pages, err := h.settingService.GetPublishedPages(c.Request.Context())
+	if !response.ErrorFrom(c, err) {
+		response.Success(c, gin.H{"pages": pages})
+	}
+}
+
 // UnsubscribeNotificationEmail handles optional notification email opt-outs.
 // GET /api/v1/settings/email-unsubscribe?token=...
 func (h *SettingHandler) UnsubscribeNotificationEmail(c *gin.Context) {

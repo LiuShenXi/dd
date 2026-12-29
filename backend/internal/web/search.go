@@ -10,23 +10,21 @@ import (
 	"errors"
 	"html/template"
 	"io/fs"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
 )
 
-// Vite exports the exact same editorial content and head data that Vue uses.
-// Only the base shell is cached globally. URLs, prices and nonces are per response.
+// Only home and product pages come from the build. Editorial pages must come
+// from the anonymous projection on every request, even for an admin's browser.
 type searchPage struct {
-	Path, Kind, Title, Description, Updated string
-	Related                                 []string
-	Sections                                []struct {
-		Heading           string
-		Paragraphs, Steps []string
-	}
+	service.PublicPage
 	Head struct {
 		Title, Canonical string
 		Properties       map[string]string
@@ -34,13 +32,18 @@ type searchPage struct {
 	}
 }
 
-type searchCatalog struct {
+type searchPages struct {
 	pages  []searchPage
 	byPath map[string]searchPage
-	read   ProductReader
-	mu     sync.Mutex
-	prices PublicProducts
-	until  time.Time
+}
+
+type searchCatalog struct {
+	searchPages
+	readPages func(context.Context) ([]service.PublicPage, error)
+	read      ProductReader
+	mu        sync.Mutex
+	prices    PublicProducts
+	until     time.Time
 }
 
 func readSearchCatalog(files fs.FS) (*searchCatalog, error) {
@@ -51,14 +54,101 @@ func readSearchCatalog(files fs.FS) (*searchCatalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc := &searchCatalog{byPath: make(map[string]searchPage)}
-	if err = json.Unmarshal(data, &sc.pages); err != nil {
+	var pages []searchPage
+	if err = json.Unmarshal(data, &pages); err != nil {
 		return nil, err
 	}
-	for _, p := range sc.pages {
+	sc := &searchCatalog{}
+	sc.byPath = make(map[string]searchPage)
+	for _, p := range pages {
+		// A pre-migration manifest must never supply a managed page.
+		if !(p.Kind == "home" && p.Path == "/" || p.Kind == "plan" && strings.HasPrefix(p.Path, "/plans/")) {
+			continue
+		}
+		sc.pages = append(sc.pages, p)
 		sc.byPath[p.Path] = p
 	}
+	if home := sc.byPath["/"].Head; home.Canonical == "" || home.Properties["og:site_name"] == "" {
+		return nil, errors.New("missing homepage metadata in search catalog")
+	}
 	return sc, nil
+}
+
+func (s *FrontendServer) SetPageReader(read func(context.Context) ([]service.PublicPage, error)) {
+	if s.search != nil {
+		s.search.readPages = read
+	}
+}
+
+func isEditorialPath(path string) bool {
+	switch strings.TrimSuffix(path, "/") {
+	case "/pricing", "/guides", "/faq", "/about", "/updates":
+		return true
+	}
+	return strings.HasPrefix(path, "/guides/")
+}
+
+// Keep the merged index request-local. A visibility change (or a failed
+// read) must not inherit a previous request's title, links or article text.
+func (sc *searchCatalog) published(ctx context.Context) searchPages {
+	if sc.readPages == nil {
+		return sc.searchPages
+	}
+	ctx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+	defer cancel()
+	pages, err := sc.readPages(ctx)
+	if err != nil || len(pages) == 0 {
+		return sc.searchPages
+	}
+	index := searchPages{pages: slices.Clone(sc.pages), byPath: maps.Clone(sc.byPath)}
+	origin := strings.TrimSuffix(sc.byPath["/"].Head.Canonical, "/")
+	for _, p := range pages {
+		if !isEditorialPath(p.Path) {
+			continue
+		}
+		page := searchPage{PublicPage: p}
+		page.Head.Canonical = origin + p.Path
+		index.pages = append(index.pages, page)
+		index.byPath[p.Path] = page
+	}
+	return index
+}
+
+// Mirror searchHead.ts for edited text, deriving the brand and canonical
+// origin from Vite's homepage metadata, never from the request Host.
+func (p *searchPage) editorialHead(index searchPages) {
+	home := index.byPath["/"].Head
+	brand := home.Properties["og:site_name"]
+	p.Head.Title = p.Title
+	if !strings.Contains(p.Title, brand) {
+		p.Head.Title += "｜" + brand
+	}
+	props := maps.Clone(home.Properties)
+	props["og:title"], props["og:description"], props["og:url"] = p.Head.Title, p.Description, p.Head.Canonical
+	p.Head.Properties = props
+
+	entity := map[string]any{
+		"@type": "WebPage", "name": p.Title, "description": p.Description,
+		"url": p.Head.Canonical, "image": props["og:image"], "dateModified": p.Updated,
+	}
+	var crumbs []map[string]any
+	addCrumb := func(name, url string) {
+		crumbs = append(crumbs, map[string]any{"@type": "ListItem", "position": len(crumbs) + 1, "name": name, "item": url})
+	}
+	addCrumb(brand, home.Canonical)
+	if p.Kind == "article" {
+		props["og:type"] = "article"
+		entity["@type"], entity["headline"] = "Article", p.Title
+		entity["author"] = map[string]string{"@type": "Organization", "name": brand, "url": home.Canonical}
+		if guides, ok := index.byPath["/guides"]; ok {
+			addCrumb(guides.Title, guides.Head.Canonical)
+		}
+	}
+	addCrumb(p.Title, p.Head.Canonical)
+	p.Head.Schema = map[string]any{
+		"@context": "https://schema.org",
+		"@graph":   []any{entity, map[string]any{"@type": "BreadcrumbList", "itemListElement": crumbs}},
+	}
 }
 
 func (s *FrontendServer) SetProductReader(read ProductReader) {
@@ -116,21 +206,29 @@ func (sc *searchCatalog) serve(c *gin.Context, shell []byte, nonce string) bool 
 	if path == "/home" || path == "/index.html" {
 		path = "/"
 	}
-	switch path {
-	case "/robots.txt":
+	if path == "/robots.txt" {
 		// The wildcard includes search agents. No separate training preference
 		// or user-agent-specific content is introduced here.
-		c.Data(200, "text/plain; charset=utf-8", []byte("User-agent: *\nAllow: /\nAllow: /api/v1/home/products\nAllow: /api/v1/home/model-estimates\nAllow: /api/v1/settings/public\nDisallow: /api/\nDisallow: /internal/\nDisallow: /v1/\nDisallow: /v1beta/\n\nSitemap: "+sc.byPath["/"].Head.Canonical+"sitemap.xml\n"))
+		c.Data(200, "text/plain; charset=utf-8", []byte("User-agent: *\nAllow: /\nAllow: /api/v1/home/products\nAllow: /api/v1/home/model-estimates\nAllow: /api/v1/home/public-pages\nAllow: /api/v1/settings/public\nDisallow: /api/\nDisallow: /internal/\nDisallow: /v1/\nDisallow: /v1beta/\n\nSitemap: "+sc.byPath["/"].Head.Canonical+"sitemap.xml\n"))
 		c.Abort()
 		return true
-	case "/sitemap.xml":
+	}
+	if _, static := sc.byPath[path]; !static && path != "/sitemap.xml" && !isEditorialPath(path) {
+		if path == "/plans" || strings.HasPrefix(path, "/plans/") {
+			notFound(c, shell, nonce)
+			return true
+		}
+		return false
+	}
+	index := sc.published(c.Request.Context())
+	if path == "/sitemap.xml" {
 		products := sc.products(c.Request.Context())
 		if products == nil {
 			c.AbortWithStatus(http.StatusServiceUnavailable)
 			return true
 		}
 		m := sitemap{Namespace: "http://www.sitemaps.org/schemas/sitemap/0.9"}
-		for _, p := range sc.pages {
+		for _, p := range index.pages {
 			if _, visible := products[p.Path]; p.Kind == "plan" && !visible {
 				continue
 			}
@@ -144,15 +242,20 @@ func (sc *searchCatalog) serve(c *gin.Context, shell []byte, nonce string) bool 
 		c.Abort()
 		return true
 	}
-	page, ok := sc.byPath[path]
+	page, ok := index.byPath[path]
 	if !ok {
-		if strings.HasPrefix(path, "/plans/") || strings.HasPrefix(path, "/guides/") || path == "/plans" {
-			notFound(c, shell, nonce)
-			return true
-		}
-		return false
+		notFound(c, shell, nonce)
+		return true
+	}
+	if isEditorialPath(path) {
+		page.editorialHead(index)
 	}
 	view := searchView{Page: page}
+	for _, link := range []searchLink{{"/pricing", "套餐对比"}, {"/guides", "使用教程"}, {"/faq", "常见问题"}} {
+		if _, visible := index.byPath[link.Path]; visible {
+			view.Nav = append(view.Nav, link)
+		}
+	}
 	var products PublicProducts
 	switch page.Kind {
 	case "home", "plan", "pricing":
@@ -169,14 +272,14 @@ func (sc *searchCatalog) serve(c *gin.Context, shell []byte, nonce string) bool 
 			view.Products = append(view.Products, searchProduct{p, product, productStatus[product.Status]})
 		}
 	case "index":
-		for _, p := range sc.pages {
+		for _, p := range index.pages {
 			if p.Kind == "article" {
 				view.Guides = append(view.Guides, p)
 			}
 		}
 	}
 	for _, link := range page.Related {
-		if p, ok := sc.byPath[link]; ok {
+		if p, ok := index.byPath[link]; ok {
 			if _, visible := products[link]; products != nil && p.Kind == "plan" && !visible {
 				continue
 			}
@@ -208,7 +311,13 @@ func (sc *searchCatalog) serve(c *gin.Context, shell []byte, nonce string) bool 
 
 func notFound(c *gin.Context, shell []byte, nonce string) {
 	c.Header("X-Robots-Tag", "noindex")
-	shell = bytes.Replace(shell, []byte(`<div id="app"></div>`), []byte(`<div id="app"><h1>404 · 页面不存在</h1><a href="/">返回海上列车</a></div>`), 1)
+	message := `<h1>404 · 页面不存在</h1><a href="/">返回海上列车</a>`
+	if isEditorialPath(c.Request.URL.Path) {
+		// Vue checks admin credentials after mounting. Avoid flashing a denial
+		// while the permission check for a private preview is still pending.
+		message = "<noscript>" + message + "</noscript>"
+	}
+	shell = bytes.Replace(shell, []byte(`<div id="app"></div>`), []byte(`<div id="app">`+message+`</div>`), 1)
 	c.Data(404, "text/html; charset=utf-8", replaceNoncePlaceholder(shell, nonce))
 	c.Abort()
 }
@@ -218,8 +327,12 @@ type searchProduct struct {
 	PublicProduct
 	Label string
 }
+type searchLink struct {
+	Path, Label string
+}
 type searchView struct {
 	Page          searchPage
+	Nav           []searchLink
 	Products      []searchProduct
 	Guides, Links []searchPage
 }
@@ -233,7 +346,7 @@ var searchHead = template.Must(template.New("head").Parse(`<title>{{.Head.Title}
 {{end}}<script data-search type="application/ld+json" nonce="__CSP_NONCE_VALUE__">{{.Head.Schema}}</script>`))
 
 var searchBody = template.Must(template.New("public").Parse(`<div id="app"><main class="mx-auto max-w-4xl px-5 py-12 leading-8 dark:text-white">
-<nav><a href="/">海上列车</a> · <a href="/pricing">套餐对比</a> · <a href="/guides">使用教程</a> · <a href="/faq">常见问题</a> · <a href="/login">登录</a></nav>
+<nav><a href="/">海上列车</a>{{range .Nav}} · <a href="{{.Path}}">{{.Label}}</a>{{end}} · <a href="/login">登录</a></nav>
 <article><h1 class="my-6 text-3xl font-bold">{{if eq .Page.Kind "home"}}海上列车{{else}}{{.Page.Title}}{{end}}</h1>
 {{if .Page.Updated}}<time datetime="{{.Page.Updated}}">{{.Page.Updated}}</time>{{end}}
 <p>{{.Page.Description}}</p>

@@ -75,7 +75,6 @@ describe('MCP authorization through existing sign-in flows', () => {
   })
 
   it.each([
-    ['github', EmailOAuthButtons, { githubEnabled: true }],
     ['google', EmailOAuthButtons, { googleEnabled: true }],
     ['linuxdo', LinuxDoOAuthSection, {}],
     ['oidc', OidcOAuthSection, {}],

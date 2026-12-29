@@ -68,7 +68,7 @@ const OAuthButtonStub = defineComponent({
       type: 'button',
       'data-testid': 'oauth-start',
       onClick: () => emit('start', {
-        provider: 'github',
+        provider: 'google',
         params: { redirect: '/dashboard' }
       })
     })
@@ -111,12 +111,11 @@ describe('Tencent captcha action gate', () => {
       backend_mode_enabled: false,
       password_reset_enabled: false,
       passkey_enabled: true,
-      github_oauth_enabled: true,
-      google_oauth_enabled: false
+      google_oauth_enabled: true
     })
     loginMock.mockResolvedValue({})
     loginWithPasskeyMock.mockResolvedValue({})
-    startOAuthLoginMock.mockResolvedValue({ authorize_url: 'https://github.example/authorize' })
+    startOAuthLoginMock.mockResolvedValue({ authorize_url: 'https://google.example/authorize' })
     verifyActionMock.mockResolvedValue({ token: 'ticket-1', randstr: '@rand-1' })
     Object.defineProperty(window, 'PublicKeyCredential', {
       configurable: true,
@@ -179,13 +178,13 @@ describe('Tencent captcha action gate', () => {
 
     expect(verifyActionMock).toHaveBeenCalledOnce()
     expect(startOAuthLoginMock).toHaveBeenCalledWith(
-      { provider: 'github', params: { redirect: '/dashboard' } },
+      { provider: 'google', params: { redirect: '/dashboard' } },
       {
         tencent_captcha_ticket: 'ticket-1',
         tencent_captcha_randstr: '@rand-1'
       }
     )
-    expect(locationState.href).toBe('https://github.example/authorize')
+    expect(locationState.href).toBe('https://google.example/authorize')
     expect(captchaResetMock).toHaveBeenCalledOnce()
   })
 

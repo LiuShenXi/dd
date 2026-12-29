@@ -9,7 +9,7 @@
           <Icon name="arrowLeft" size="sm" :stroke-width="2" />
           {{ t('home.products.backHome') }}
         </router-link>
-        <PublicLinks v-if="showResources" class="order-last w-full sm:order-none sm:w-auto" />
+        <PublicLinks :pages="pages" class="order-last w-full sm:order-none sm:w-auto" />
         <LocaleSwitcher />
       </nav>
     </header>
@@ -63,7 +63,7 @@
           <Icon name="document" size="lg" class="mx-auto mb-3 text-gray-400" />
           {{ t('home.products.docPending') }}
         </div>
-        <RelatedPages v-if="showResources && page" :paths="page.related" />
+        <RelatedPages v-if="showResources && page" :paths="page.related" :pages="pages" />
       </template>
 
       <div v-else class="py-20 text-center">
@@ -88,11 +88,13 @@ import { isSeaTrainPublicSite, pageForPath } from '@/content/catalog'
 import { useAppStore } from '@/stores/app'
 import { carpoolProductRules, findCarpoolProduct } from '@/constants/carpoolProducts'
 import { useHomeProducts } from '@/composables/useHomeProducts'
+import { usePublicPages } from '@/composables/usePublicPages'
 
 const { t } = useI18n()
 const route = useRoute()
 const app = useAppStore()
 const showResources = computed(() => isSeaTrainPublicSite(app.cachedPublicSettings))
+const { pages } = usePublicPages(showResources, () => route.path)
 
 const { products, loading, data, reload } = useHomeProducts({ includeRules: true })
 const product = computed(() => findCarpoolProduct(products.value, String(route.params.productId || '')))
