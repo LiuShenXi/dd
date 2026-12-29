@@ -1,5 +1,7 @@
 # Sub2API 2026-09-10 生产环境运维历史记录
 
+> **号池监控与采购**　[算法、参数与维护](features/procurement-planner.md) · [2026-12-29 上线验收、巡检与回退](operations/2026-12-29-procurement-release.md)
+
 > **新购家宽或静态 ISP 代理**请按[四端接入手册](operations/static-isp-onboarding.md)配置 CPA、海上列车、Windows Clash 和 MBP Clash。默认只新增可选节点，保留原绑定与出口。操作前重新核对现场，以下历史快照仅供参考。
 
 > **2026-09-19 01:42 更新：** Codex 票据功能已按用户要求开启，采集使用现有 `US-static-car8` 代理；二号车 Astra/Sol 的 292 位票据已获取且管理端 ready。未重启应用。验证范围与已知限制见 [票据配置记录](CODEX_TICKET_20260919.md)。

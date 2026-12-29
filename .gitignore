@@ -158,6 +158,10 @@ docs/operations/*
 !docs/operations/carpool-shop.md
 !docs/operations/gpt-trial-week-card.md
 !docs/operations/invite-boost.md
+!docs/operations/2026-12-29-procurement-release.md
+!docs/features/
+docs/features/*
+!docs/features/procurement-planner.md
 !docs/codex-credits.md
 !docs/legal/
 !docs/legal/*.md
