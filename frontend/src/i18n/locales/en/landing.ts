@@ -37,6 +37,11 @@ export default {
     goToDashboard: 'Go to Dashboard',
     activatePass: 'Get a pass',
     activatePassHint: 'Choose a monthly pass, then return with your code to activate it.',
+    resets: {
+      previousMonth: 'Resets last month',
+      currentMonth: 'Resets this month',
+      count: '{count}'
+    },
     inviteBoost: {
       newUser: 'New user offer',
       credit: 'free credit',

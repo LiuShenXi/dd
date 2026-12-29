@@ -72,23 +72,35 @@ type homeInviteBoost struct {
 }
 
 type homeProductsResponse struct {
-	Copy          service.HomeProductCopy `json:"copy,omitempty"`
-	InviteBoost   *homeInviteBoost        `json:"invite_boost,omitempty"`
-	GeminiCarpool homeGPTCarpool          `json:"gemini_carpool"`
-	GPTCarpool    homeGPTCarpool          `json:"gpt_carpool"`
-	DualCarpool   homeGPTCarpool          `json:"dual_carpool"`
-	ClaudeWeekly  homeClaudeWeekly        `json:"claude_weekly"`
-	Contact       string                  `json:"contact"`
-	HideContact   bool                    `json:"hide_contact"`
+	GPTResetCounts *domain.CarpoolMonthlyResetCounts `json:"gpt_reset_counts,omitempty"`
+	Copy           service.HomeProductCopy           `json:"copy,omitempty"`
+	InviteBoost    *homeInviteBoost                  `json:"invite_boost,omitempty"`
+	GeminiCarpool  homeGPTCarpool                    `json:"gemini_carpool"`
+	GPTCarpool     homeGPTCarpool                    `json:"gpt_carpool"`
+	DualCarpool    homeGPTCarpool                    `json:"dual_carpool"`
+	ClaudeWeekly   homeClaudeWeekly                  `json:"claude_weekly"`
+	Contact        string                            `json:"contact"`
+	HideContact    bool                              `json:"hide_contact"`
 }
 
 // GetHomeProducts 返回首页车次卡片数据。
 // GET /api/v1/home/products
 func (h *HomeProductsHandler) GetHomeProducts(c *gin.Context) {
-	products, err := h.homeProducts(c.Request.Context(), c.Query("include_rules") == "true")
-	if !response.ErrorFrom(c, err) {
-		response.Success(c, products)
+	ctx := c.Request.Context()
+	includeRules := c.Query("include_rules") == "true"
+	products, err := h.homeProducts(ctx, includeRules)
+	if response.ErrorFrom(c, err) {
+		return
 	}
+	if !includeRules && products.GPTCarpool.Enabled {
+		counts, err := h.carpoolService.MonthlyResetCounts(domain.WithCarpoolScope(ctx, domain.CarpoolGlobalScopeID))
+		if err != nil {
+			slog.Warn("home products: GPT reset counts unavailable", "error", err)
+		} else {
+			products.GPTResetCounts = &counts
+		}
+	}
+	response.Success(c, products)
 }
 
 func (h *HomeProductsHandler) homeProducts(ctx context.Context, includeRules bool) (homeProductsResponse, error) {

@@ -28,6 +28,35 @@ type resetExecutionMember struct {
 	baseBefore   decimal.Decimal
 }
 
+func TestCarpoolMonthlyResetCounts(t *testing.T) {
+	scope, other := nextResetIntegrationScopeID(), nextResetIntegrationScopeID()
+	ctx := domain.WithCarpoolScope(context.Background(), scope)
+	svc := service.NewCarpoolService(NewCarpoolRepository(integrationDB))
+	counts, err := svc.MonthlyResetCounts(ctx)
+	require.NoError(t, err)
+	require.Equal(t, domain.CarpoolMonthlyResetCounts{}, counts)
+
+	setResetScopeState(t, scope, nil)
+	setResetScopeState(t, other, nil)
+	now := carpoolDatabaseNow(t, ctx).In(time.FixedZone("CST", 8*60*60))
+	current := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
+	previous := current.AddDate(0, -1, 0)
+	_, err = integrationDB.ExecContext(ctx, `
+		INSERT INTO carpool_reset_batches(scope_id,status,detected_at,completed_at,qualification_source,source_event_key_hash)
+		VALUES
+			($1,'completed',now(),$3::timestamptz - interval '1 microsecond','automatic','older'),
+			($1,'completed',now(),$3,'automatic','previous-start'),
+			($1,'completed',now(),$4::timestamptz - interval '1 microsecond','automatic','previous-end'),
+			($1,'completed',now(),$4,'administrator','current-start'),
+			($1,'completed',now(),now() + interval '1 day','automatic','future'),
+			($1,'cancelled',now(),now(),'automatic','cancelled'),
+			($2,'completed',now(),now(),'automatic','other')`, scope, other, previous, current)
+	require.NoError(t, err)
+	counts, err = svc.MonthlyResetCounts(ctx)
+	require.NoError(t, err)
+	require.Equal(t, domain.CarpoolMonthlyResetCounts{PreviousMonth: 2, CurrentMonth: 1}, counts)
+}
+
 func TestCarpoolResetExecution_PreciseCooldownAndFinalTimestamps(t *testing.T) {
 	ctx := context.Background()
 	databaseNow := carpoolDatabaseNow(t, ctx)

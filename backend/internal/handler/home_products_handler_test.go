@@ -26,6 +26,14 @@ type homeProductsCarpoolRepo struct {
 	service.CarpoolRepositoryAPI
 	plans        []domain.CarpoolPlan
 	plansByScope map[int64][]domain.CarpoolPlan
+	resetCounts  domain.CarpoolMonthlyResetCounts
+	resetErr     error
+	resetScopes  []int64
+}
+
+func (r *homeProductsCarpoolRepo) MonthlyResetCounts(ctx context.Context) (domain.CarpoolMonthlyResetCounts, error) {
+	r.resetScopes = append(r.resetScopes, domain.CarpoolScope(ctx))
+	return r.resetCounts, r.resetErr
 }
 
 func (r *homeProductsCarpoolRepo) ListPlans(ctx context.Context, _ bool) ([]domain.CarpoolPlan, error) {
@@ -54,6 +62,49 @@ func (r *homeProductsSettingRepo) GetValue(_ context.Context, key string) (strin
 		return "", service.ErrSettingNotFound
 	}
 	return value, nil
+}
+
+func TestGetHomeProductsGPTResetCounts(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name, settings, query, want string
+		skipQuery                   bool
+		err                         error
+	}{
+		{name: "completed counts including zero", want: `{"previous_month":8,"current_month":0}`},
+		{name: "hidden GPT", settings: `{"gpt_carpool":{"enabled":false}}`, skipQuery: true},
+		{name: "rules page", query: "?include_rules=true", skipQuery: true},
+		{name: "unavailable counts leave plans intact", err: context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &homeProductsCarpoolRepo{
+				resetCounts: domain.CarpoolMonthlyResetCounts{PreviousMonth: 8},
+				resetErr:    tc.err,
+			}
+			settings := &homeProductsSettingRepo{values: map[string]string{service.SettingKeyHomeProductsSettings: tc.settings}}
+			h := NewHomeProductsHandler(service.NewSettingService(settings, nil), service.NewCarpoolService(repo), nil)
+			w := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(w)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/home/products"+tc.query, nil)
+			h.GetHomeProducts(c)
+			require.Equal(t, http.StatusOK, w.Code)
+			var body struct {
+				Data map[string]json.RawMessage `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &body))
+			require.Contains(t, body.Data, "gpt_carpool")
+			if tc.skipQuery {
+				require.Empty(t, repo.resetScopes)
+			} else {
+				require.Equal(t, []int64{domain.CarpoolGlobalScopeID}, repo.resetScopes)
+			}
+			if tc.want == "" {
+				require.NotContains(t, body.Data, "gpt_reset_counts")
+			} else {
+				require.JSONEq(t, tc.want, string(body.Data["gpt_reset_counts"]))
+			}
+		})
+	}
 }
 
 func TestGetHomeProductsInviteBoost(t *testing.T) {

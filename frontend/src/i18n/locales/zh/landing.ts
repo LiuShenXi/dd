@@ -37,6 +37,11 @@ export default {
     goToDashboard: '进入控制台',
     activatePass: '自助开通',
     activatePassHint: '选购拼车月卡，付款后回站兑码开通。',
+    resets: {
+      previousMonth: '上月重置次数：',
+      currentMonth: '本月已重置：',
+      count: '{count} 次'
+    },
     inviteBoost: {
       newUser: '新用户可领',
       credit: '免费额度',

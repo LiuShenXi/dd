@@ -84,6 +84,7 @@
           :label="isAuthenticated ? t('home.goToDashboard') : t('home.login')"
           :show-redeem="showRedeem"
         />
+        <HomeResetNote v-if="resetCounts" :counts="resetCounts" />
       </div>
       <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="max-w-5xl" />
     </main>
@@ -229,6 +230,7 @@
             :show-redeem="showRedeem"
           />
           <PublicLinks v-if="showResources" class="mt-4 lg:justify-start" />
+          <HomeResetNote v-if="resetCounts" :counts="resetCounts" class="lg:ml-0" />
         </div>
 
         <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="lg:order-last" />
@@ -313,6 +315,7 @@ import HomeActions from '@/components/home/HomeActions.vue'
 import PublicLinks from '@/components/home/PublicLinks.vue'
 import HomeInviteBoost from '@/components/home/HomeInviteBoost.vue'
 import HomeModelEstimates from '@/components/home/HomeModelEstimates.vue'
+import HomeResetNote from '@/components/home/HomeResetNote.vue'
 import { localizedHomeCopy } from '@/i18n/homeCopy'
 import { useHomeCopyDefaults } from '@/composables/useHomeCopyDefaults'
 import { useHomeProducts } from '@/composables/useHomeProducts'
@@ -369,6 +372,7 @@ const userInitial = computed(() => {
 const currentYear = computed(() => new Date().getFullYear())
 
 const { products: carpoolProducts, data } = useHomeProducts()
+const resetCounts = computed(() => data.value?.gpt_carpool.enabled ? data.value.gpt_reset_counts : undefined)
 const inviteBoost = computed(() =>
   showRedeem.value && isFeatureFlagEnabled(FeatureFlags.inviteBoost)
     ? data.value?.invite_boost

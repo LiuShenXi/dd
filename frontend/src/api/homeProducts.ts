@@ -73,6 +73,7 @@ export interface HomeInviteBoost {
 }
 
 export interface HomeProducts extends HomePageDisplay {
+  gpt_reset_counts?: { previous_month: number; current_month: number }
   invite_boost?: HomeInviteBoost
   gemini_carpool?: HomeProducts['gpt_carpool']
   dual_carpool?: HomeProducts['gpt_carpool']

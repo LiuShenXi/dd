@@ -59,6 +59,21 @@ describe('HomeView locale', () => {
     await Promise.all([loadLocaleMessages('en'), loadLocaleMessages('zh')])
   })
 
+  it('shows two monthly ChatGPT reset counts, including zero, in the active locale', async () => {
+    const home = await mountHome({
+      ...products, gpt_reset_counts: { previous_month: 8, current_month: 0 }
+    })
+    const note = home.get('[data-testid="home-gpt-resets"]')
+    expect(note.get('h2').text()).toBe('ChatGPT')
+    expect(note.findAll('dt').map(row => row.text())).toEqual(['Resets last month', 'Resets this month'])
+    expect(note.findAll('dd').map(row => row.text())).toEqual(['8', '0'])
+
+    i18n.global.locale.value = 'zh'
+    await flushPromises()
+    expect(note.findAll('dt').map(row => row.text())).toEqual(['上月重置次数：', '本月已重置：'])
+    expect(note.findAll('dd').map(row => row.text())).toEqual(['8 次', '0 次'])
+  })
+
   it('points new visitors to self-service activation and explains when to redeem', async () => {
     const home = await mountHome(products)
     const entry = home.findAllComponents(RouterLinkStub).find(link => link.props('to') === '/redeem')

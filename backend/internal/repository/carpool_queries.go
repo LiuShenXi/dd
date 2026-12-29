@@ -56,6 +56,20 @@ func scanLedgerRows(rows *sql.Rows) ([]domain.CarpoolLedgerEntry, error) {
 	return out, rows.Err()
 }
 
+// MonthlyResetCounts counts each completed batch once, regardless of how many members it covered.
+func (r *CarpoolRepository) MonthlyResetCounts(ctx context.Context) (domain.CarpoolMonthlyResetCounts, error) {
+	var counts domain.CarpoolMonthlyResetCounts
+	err := r.db.QueryRowContext(ctx, `
+		WITH bounds AS (SELECT date_trunc('month', now() AT TIME ZONE $2) AS month_start)
+		SELECT COUNT(*) FILTER (WHERE completed_at < month_start AT TIME ZONE $2),
+		       COUNT(*) FILTER (WHERE completed_at >= month_start AT TIME ZONE $2)
+		FROM carpool_reset_batches CROSS JOIN bounds
+		WHERE scope_id=$1 AND status='completed' AND completed_at <= now()
+		  AND completed_at >= (month_start - interval '1 month') AT TIME ZONE $2`,
+		domain.CarpoolScope(ctx), domain.CarpoolTimezone).Scan(&counts.PreviousMonth, &counts.CurrentMonth)
+	return counts, err
+}
+
 func (r *CarpoolRepository) GetUserDetails(ctx context.Context, userID int64) (*domain.CarpoolUserDetails, error) {
 	details := &domain.CarpoolUserDetails{BillingMode: "standard", Timezone: domain.CarpoolTimezone, ResetWindow: domain.CarpoolUserResetWindow{Status: "none"}}
 	var carpoolBilling bool

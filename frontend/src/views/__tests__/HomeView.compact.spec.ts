@@ -193,6 +193,34 @@ describe('HomeView compact mode', () => {
     expect(failed.get('#plans').text()).not.toContain('home.products.contact')
   })
 
+  describe.each([false, true])('ChatGPT reset note (compact=%s)', compact => {
+    const note = '[data-testid="home-gpt-resets"]'
+    it('only appears after the counts arrive for a visible GPT product', async () => {
+      vi.mocked(getHomeProducts).mockResolvedValueOnce({
+        ...products, gpt_reset_counts: { previous_month: 2, current_month: 4 }
+      })
+      const wrapper = mountHome({ compact_home_enabled: compact })
+      expect(wrapper.find(note).exists()).toBe(false)
+      await flushPromises()
+      expect(wrapper.get(note).findAll('dd')).toHaveLength(2)
+      wrapper.unmount()
+    })
+
+    it.each(['missing', 'hidden', 'custom'])('omits the note when %s', async mode => {
+      vi.mocked(getHomeProducts).mockResolvedValueOnce({
+        ...products,
+        gpt_carpool: { ...products.gpt_carpool, enabled: mode !== 'hidden' },
+        gpt_reset_counts: mode === 'missing' ? undefined : { previous_month: 8, current_month: 4 }
+      })
+      const wrapper = mountHome({
+        compact_home_enabled: compact, home_content: mode === 'custom' ? '<p>Custom</p>' : ''
+      })
+      await flushPromises()
+      expect(wrapper.find(note).exists()).toBe(false)
+      wrapper.unmount()
+    })
+  })
+
   describe.each([false, true])('monthly pass notice (compact=%s)', compact => {
     it.each(['guest', 'user', 'simple', 'backend'])('handles %s access', async mode => {
       authStore.isAuthenticated = mode !== 'guest'

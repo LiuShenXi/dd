@@ -645,6 +645,11 @@ func (s *CarpoolService) Details(ctx context.Context, userID int64) (*domain.Car
 func (s *CarpoolService) Plans(ctx context.Context) ([]domain.CarpoolPlan, error) {
 	return s.repo.ListPlans(ctx, false)
 }
+
+func (s *CarpoolService) MonthlyResetCounts(ctx context.Context) (domain.CarpoolMonthlyResetCounts, error) {
+	return s.repo.MonthlyResetCounts(ctx)
+}
+
 func (s *CarpoolService) Terms(ctx context.Context, f domain.CarpoolTermFilters) ([]domain.CarpoolAdminTerm, int64, error) {
 	items, total, err := s.repo.ListAdminTerms(ctx, f)
 	if err == nil && items == nil {

@@ -17,6 +17,11 @@ const (
 	CarpoolResetTargetSucceeded = "succeeded"
 )
 
+type CarpoolMonthlyResetCounts struct {
+	PreviousMonth int64 `json:"previous_month"`
+	CurrentMonth  int64 `json:"current_month"`
+}
+
 type CarpoolResetBatch struct {
 	ID                  int64           `json:"id"`
 	ScopeID             int64           `json:"scope_id"`
