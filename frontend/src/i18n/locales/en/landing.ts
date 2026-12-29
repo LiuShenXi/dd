@@ -38,6 +38,11 @@ export default {
     activatePass: 'Get a pass',
     activatePassHint: 'Choose a monthly pass, then return with your code to activate it.',
     inviteBoost: {
+      newUser: 'New user offer',
+      credit: 'free credit',
+      shortRule: 'Earn {count} boost cards when a friend’s first monthly pass takes effect. Use them before your pass expires.',
+      trialReward: 'Trial users',
+      monthlyReward: 'Monthly members',
       title: 'Invite friends, earn boosts',
       rule: 'For each friend you refer, earn {count} boost cards when their first monthly pass takes effect. Use them before your current pass expires.',
       trial: 'Free trial',

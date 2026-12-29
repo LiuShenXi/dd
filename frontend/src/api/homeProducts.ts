@@ -64,6 +64,8 @@ interface HomePageDisplay {
 
 // Combined value of all reward cards for one qualifying invitation.
 export interface HomeInviteBoost {
+  // Separate from the referrer's boost card totals, only present while the trial is available.
+  free_trial_quota_usd?: string
   card_count: number
   trial_total_usd: string
   monthly_min_usd: string

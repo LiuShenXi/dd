@@ -64,10 +64,11 @@ type homeClaudeWeekly struct {
 }
 
 type homeInviteBoost struct {
-	CardCount     int             `json:"card_count"`
-	TrialTotalUSD decimal.Decimal `json:"trial_total_usd"`
-	MonthlyMinUSD decimal.Decimal `json:"monthly_min_usd"`
-	MonthlyMaxUSD decimal.Decimal `json:"monthly_max_usd"`
+	FreeTrialQuotaUSD *decimal.Decimal `json:"free_trial_quota_usd,omitempty"`
+	CardCount         int              `json:"card_count"`
+	TrialTotalUSD     decimal.Decimal  `json:"trial_total_usd"`
+	MonthlyMinUSD     decimal.Decimal  `json:"monthly_min_usd"`
+	MonthlyMaxUSD     decimal.Decimal  `json:"monthly_max_usd"`
 }
 
 type homeProductsResponse struct {
@@ -203,12 +204,19 @@ func (h *HomeProductsHandler) inviteBoost(ctx context.Context, settings *service
 	include(settings.DualCarpool, dual)
 
 	count := decimal.NewFromInt(int64(campaign.CardCount))
-	return &homeInviteBoost{
+	reward := &homeInviteBoost{
 		CardCount:     campaign.CardCount,
 		TrialTotalUSD: decimal.NewFromFloat(campaign.TrialAmountUSD).Mul(count),
 		MonthlyMinUSD: minimum.Mul(count),
 		MonthlyMaxUSD: maximum.Mul(count),
 	}
+	if quota, err := h.settingService.GetPublicFreeTrialQuota(ctx); err != nil {
+		slog.Warn("home products: free trial quota unavailable", "error", err)
+	} else if quota > 0 {
+		amount := decimal.NewFromFloat(quota)
+		reward.FreeTrialQuotaUSD = &amount
+	}
+	return reward
 }
 
 func homeCarpoolCard(scopeID int64, cfg service.HomeProductGPTCarpool, plans []domain.CarpoolPlan) homeGPTCarpool {
