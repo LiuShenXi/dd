@@ -6617,6 +6617,30 @@
                 <Toggle v-model="form.compact_home_enabled" data-testid="compact-home-toggle" />
               </div>
 
+              <div
+                v-if="typeof form.home_full_use_rate === 'string'"
+                class="border-t border-gray-100 pt-4 dark:border-dark-700"
+              >
+                <label for="home-full-use-rate" class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {{ t("admin.settings.site.homeFullUseRate") }}
+                </label>
+                <input
+                  id="home-full-use-rate"
+                  v-model.trim="form.home_full_use_rate"
+                  type="text"
+                  inputmode="decimal"
+                  class="input max-w-xs font-mono text-sm"
+                  aria-describedby="home-full-use-rate-hint"
+                  :aria-invalid="homeFullUseRateInvalid"
+                />
+                <p id="home-full-use-rate-hint" class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.site.homeFullUseRateHint") }}
+                </p>
+                <p v-if="homeFullUseRateInvalid" role="alert" class="mt-1.5 text-xs text-red-600 dark:text-red-400">
+                  {{ t("admin.settings.site.homeFullUseRateError") }}
+                </p>
+              </div>
+
               <!-- Hide CCS Import Button -->
               <div
                 class="flex items-center justify-between border-t border-gray-100 pt-4 dark:border-dark-700"
@@ -8933,6 +8957,7 @@ import { extractApiErrorMessage, extractI18nErrorMessage } from "@/utils/apiErro
 import { formatBalanceRechargeMultiplier } from "@/utils/rechargeBonus";
 import { useAppStore } from "@/stores";
 import { DEFAULT_SITE_NAME } from "@/utils/branding";
+import { isValidHomeFullUseRate } from "@/utils/homeFullUseRate";
 import { useAdminSettingsStore } from "@/stores/adminSettings";
 import { normalizeVisibleMethod } from "@/components/payment/paymentFlow";
 import {
@@ -10946,6 +10971,11 @@ function rememberSecuritySwitches() {
   }
 }
 
+let savedHomeFullUseRate: string | undefined;
+const homeFullUseRateInvalid = computed(() =>
+  !!form.home_full_use_rate && !isValidHomeFullUseRate(form.home_full_use_rate),
+);
+
 async function loadSettings() {
   loading.value = true;
   loadFailed.value = false;
@@ -11124,6 +11154,7 @@ async function loadSettings() {
     }
 
     rememberSecuritySwitches();
+    savedHomeFullUseRate = form.home_full_use_rate;
 
     // Load web search emulation config separately
     await loadWebSearchConfig();
@@ -11225,6 +11256,10 @@ const siteBillingModeHint = computed(() =>
 
 async function saveSettings() {
   if (saving.value) return;
+  if (homeFullUseRateInvalid.value) {
+    appStore.showError(t("admin.settings.site.homeFullUseRateError"));
+    return;
+  }
   if (needsTurnstileSetup.value) {
     appStore.showError(t("admin.settings.turnstile.setupHint"));
     return;
@@ -11754,6 +11789,9 @@ async function saveSettings() {
       }
     }
 
+    if (form.home_full_use_rate !== undefined && form.home_full_use_rate !== savedHomeFullUseRate) {
+      payload.home_full_use_rate = form.home_full_use_rate;
+    }
     for (const [key, saved] of savedSecuritySwitches) {
       if (form[key] !== saved) {
         payload[key] = form[key];
@@ -11770,6 +11808,7 @@ async function saveSettings() {
       }
     }
     rememberSecuritySwitches();
+    savedHomeFullUseRate = form.home_full_use_rate;
     if (updated.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }

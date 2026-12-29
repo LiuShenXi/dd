@@ -721,6 +721,9 @@ export default {
           '⚠️ iframe 模式提示：部分网站设置了 X-Frame-Options 或 CSP 安全策略，禁止被嵌入到 iframe 中。如果页面显示空白或报错，请确认目标网站允许被嵌入，或考虑使用 HTML 模式自行构建页面内容。',
         compactHome: '简洁首页',
         compactHomeHint: '未设置自定义首页内容时，展示简洁的站点信息页面。',
+        homeFullUseRate: '首页满额使用折算倍率',
+        homeFullUseRateHint: '仅在原双人车套餐在售时显示在首页 ChatGPT 重置次数下方。留空隐藏，不影响实际计费。',
+        homeFullUseRateError: '请输入大于 0 的倍率，整数部分最多 3 位，小数部分最多 6 位，或留空隐藏。',
         hideCcsImportButton: '隐藏 CCS 导入按钮',
         hideCcsImportButtonHint: '启用后将在 API Keys 页面隐藏"导入 CCS"按钮'
       },

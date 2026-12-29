@@ -36,7 +36,7 @@ const products: HomeProducts = {
 }
 
 async function mountHome(settings: HomeProducts) {
-  app.cachedPublicSettings = { invite_boost_enabled: true }
+  app.cachedPublicSettings = { invite_boost_enabled: true, home_full_use_rate: '0.018' }
   i18n.global.locale.value = 'en'
   vi.mocked(getHomeProducts).mockResolvedValueOnce(settings)
   vi.mocked(getHomeModelEstimates).mockResolvedValueOnce({
@@ -87,10 +87,10 @@ describe('HomeView locale', () => {
     })
     const note = home.get('[data-testid="home-gpt-resets"]')
     expect(note.find('details, summary, button').exists()).toBe(false)
-    expect(note.get('p').text()).toBe('Full-use rate as low as 0.075')
+    expect(note.get('p').text()).toBe('Full-use rate as low as 0.018')
     i18n.global.locale.value = 'zh'
     await flushPromises()
-    expect(note.get('p').text()).toBe('满额使用折算倍率低至 0.075')
+    expect(note.get('p').text()).toBe('满额使用折算倍率低至 0.018')
   })
 
   it('points new visitors to self-service activation and explains when to redeem', async () => {

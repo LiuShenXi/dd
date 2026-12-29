@@ -53,6 +53,41 @@ func (s *settingHandlerPublicRepoStub) Delete(ctx context.Context, key string) e
 	panic("unexpected Delete call")
 }
 
+func TestSettingHandlerHomeFullUseRateMatchesInjection(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	const key = service.SettingKeyHomeFullUseRate
+	for _, tc := range []struct {
+		stored map[string]string
+		want   string
+	}{
+		{nil, "0.018"},
+		{map[string]string{key: ""}, ""},
+		{map[string]string{key: " 0.0140 "}, "0.0140"},
+		{map[string]string{key: "0.000001"}, "0.000001"},
+		{map[string]string{key: "<script>"}, ""},
+	} {
+		svc := service.NewSettingService(&settingHandlerPublicRepoStub{values: tc.stored}, &config.Config{})
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/settings/public", nil)
+		NewSettingHandler(svc, "test-version").GetPublicSettings(c)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var resp struct {
+			Data map[string]any `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		require.Equal(t, tc.want, resp.Data[key])
+
+		injected, err := svc.GetPublicSettingsForInjection(context.Background())
+		require.NoError(t, err)
+		payload, err := json.Marshal(injected)
+		require.NoError(t, err)
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(payload, &fields))
+		require.Equal(t, tc.want, fields[key])
+	}
+}
+
 func TestSettingHandler_GetPublicSettings_ExposesForceEmailOnThirdPartySignup(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

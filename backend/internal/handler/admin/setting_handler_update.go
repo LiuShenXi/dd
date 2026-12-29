@@ -162,6 +162,7 @@ type UpdateSettingsRequest struct {
 	ContactInfo                 string                `json:"contact_info"`
 	DocURL                      string                `json:"doc_url"`
 	HomeContent                 string                `json:"home_content"`
+	HomeFullUseRate             string                `json:"home_full_use_rate"`
 	CompactHomeEnabled          bool                  `json:"compact_home_enabled"`
 	HideCcsImportButton         bool                  `json:"hide_ccs_import_button"`
 	PurchaseSubscriptionEnabled *bool                 `json:"purchase_subscription_enabled"`
@@ -521,6 +522,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	// 避免将未提交的零值误报为关闭 TOTP。
 	if _, keep := omitted[service.SettingKeyTotpEnabled]; keep {
 		req.TotpEnabled = previousSettings.TotpEnabled
+	}
+	if _, keep := omitted[service.SettingKeyHomeFullUseRate]; keep {
+		req.HomeFullUseRate = previousSettings.HomeFullUseRate
+	} else if string(sentFields[service.SettingKeyHomeFullUseRate]) == "null" {
+		response.BadRequest(c, "home_full_use_rate must be a string")
+		return
 	}
 
 	// 其余安全开关的请求字段为指针：省略字段=保持现值，避免旧客户端/脚本
@@ -1670,6 +1677,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		ContactInfo:                            req.ContactInfo,
 		DocURL:                                 req.DocURL,
 		HomeContent:                            req.HomeContent,
+		HomeFullUseRate:                        req.HomeFullUseRate,
 		CompactHomeEnabled:                     req.CompactHomeEnabled,
 		HideCcsImportButton:                    req.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:            purchaseEnabled,
@@ -2334,6 +2342,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		ContactInfo:                                            updatedSettings.ContactInfo,
 		DocURL:                                                 updatedSettings.DocURL,
 		HomeContent:                                            updatedSettings.HomeContent,
+		HomeFullUseRate:                                        updatedSettings.HomeFullUseRate,
 		CompactHomeEnabled:                                     updatedSettings.CompactHomeEnabled,
 		HideCcsImportButton:                                    updatedSettings.HideCcsImportButton,
 		PurchaseSubscriptionEnabled:                            updatedSettings.PurchaseSubscriptionEnabled,

@@ -343,6 +343,11 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	updates[SettingKeyContactInfo] = settings.ContactInfo
 	updates[SettingKeyDocURL] = settings.DocURL
 	updates[SettingKeyHomeContent] = settings.HomeContent
+	settings.HomeFullUseRate = strings.TrimSpace(settings.HomeFullUseRate)
+	if !validHomeFullUseRate(settings.HomeFullUseRate) {
+		return nil, infraerrors.BadRequest("INVALID_HOME_FULL_USE_RATE", "home_full_use_rate must be empty or a positive decimal with up to 3 integer and 6 fractional digits")
+	}
+	updates[SettingKeyHomeFullUseRate] = settings.HomeFullUseRate
 	updates[SettingKeyCompactHomeEnabled] = strconv.FormatBool(settings.CompactHomeEnabled)
 	updates[SettingKeyHideCcsImportButton] = strconv.FormatBool(settings.HideCcsImportButton)
 	updates[SettingKeyPurchaseSubscriptionEnabled] = strconv.FormatBool(settings.PurchaseSubscriptionEnabled)

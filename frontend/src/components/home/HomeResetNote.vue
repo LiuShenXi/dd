@@ -19,7 +19,11 @@
       v-if="showRate"
       class="flex items-center justify-center gap-3 bg-primary-900 px-3 py-2.5 font-semibold text-white min-[375px]:text-base"
     >
-      {{ t('home.resets.rateLabel') }} <strong class="text-2xl font-extrabold tracking-tight text-primary-200 min-[375px]:text-[1.75rem]">0.075</strong>
+      {{ t('home.resets.rateLabel') }}
+      <strong
+        class="shrink-0 font-extrabold tracking-tight text-primary-200"
+        :class="rate && rate.length > 6 ? 'text-lg' : 'text-2xl min-[375px]:text-[1.75rem]'"
+      >{{ rate }}</strong>
     </p>
   </aside>
 </template>
@@ -28,16 +32,19 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { HomeProducts } from '@/api/homeProducts'
+import { isValidHomeFullUseRate } from '@/utils/homeFullUseRate'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 
 const props = defineProps<{
   counts: NonNullable<HomeProducts['gpt_reset_counts']>
   product?: HomeProducts['gpt_carpool']
+  rate?: string
 }>()
 const { t } = useI18n()
 
 // Hide the headline if the offer behind the advertised rate changes.
 const showRate = computed(() =>
+  isValidHomeFullUseRate(props.rate) &&
   props.product?.enabled && props.product.status === 'available' &&
   props.product.tiers?.some(tier =>
     tier.seats === 2 && tier.duration_days === 28 && tier.cycle_days === 7 &&

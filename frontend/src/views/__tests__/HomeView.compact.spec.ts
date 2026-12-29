@@ -217,8 +217,18 @@ describe('HomeView compact mode', () => {
       wrapper.unmount()
     })
 
-    it.each(['available', 'sold_out', 'repriced', 'fewer boosts'] as const)(
-      'only displays the rate while its example matches the offer (%s)', async mode => {
+    it.each([
+      ['available', '0.032500', true],
+      ['sold_out', '0.018', false],
+      ['repriced', '0.018', false],
+      ['fewer boosts', '0.018', false],
+      ['available', '', false],
+      ['available', undefined, false],
+      ['available', '0.000', false],
+      ['available', '1e2', false],
+      ['available', '0.0180001', false],
+    ] as const)(
+      'only displays a valid configured rate for the matching offer (%s, %s)', async (mode, rate, visible) => {
         vi.mocked(getHomeProducts).mockResolvedValueOnce({
           ...products,
           gpt_reset_counts: { previous_month: 4, current_month: 9 },
@@ -231,9 +241,11 @@ describe('HomeView compact mode', () => {
             }]
           }
         })
-        const wrapper = mountHome({ compact_home_enabled: compact })
+        const wrapper = mountHome({ compact_home_enabled: compact, home_full_use_rate: rate })
         await flushPromises()
-        expect(wrapper.get(note).text().includes('0.075')).toBe(mode === 'available')
+        expect(wrapper.get(note).findAll('dd')).toHaveLength(2)
+        expect(wrapper.get(note).find('p').exists()).toBe(visible)
+        if (visible) expect(wrapper.get(note).get('strong').text()).toBe(rate)
         wrapper.unmount()
       }
     )

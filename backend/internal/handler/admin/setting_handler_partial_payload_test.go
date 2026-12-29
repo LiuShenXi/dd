@@ -4,6 +4,7 @@ package admin
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -203,6 +204,51 @@ func TestUpdateSettingsSubscriptionEnabledIsWritableAndKeptWhenOmitted(t *testin
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "false", repo.values[service.SettingKeySubscriptionEnabled],
 		"a payload without subscription_enabled must not flip the stored value back to true")
+}
+
+func TestUpdateSettingsHomeFullUseRate(t *testing.T) {
+	const key = service.SettingKeyHomeFullUseRate
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{service.SettingKeySiteName: "Train"})
+	for _, tc := range []struct {
+		payload map[string]any
+		want    string
+	}{
+		{map[string]any{"compact_home_enabled": true}, "0.018"},
+		{map[string]any{key: " 0.0150 "}, "0.0150"},
+		{map[string]any{"compact_home_enabled": false}, "0.0150"},
+		{map[string]any{key: " "}, ""},
+		{map[string]any{"compact_home_enabled": true}, ""},
+		{map[string]any{key: "999.999999"}, "999.999999"},
+		{map[string]any{key: "1"}, "1"},
+	} {
+		rec := doUpdateSettings(t, h, tc.payload, nil)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var resp struct {
+			Data map[string]any `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+		require.Equal(t, tc.want, resp.Data[key])
+		if _, sent := tc.payload[key]; sent {
+			require.Contains(t, repo.lastUpdates, key)
+			require.Equal(t, tc.want, repo.values[key])
+		} else {
+			require.NotContains(t, repo.lastUpdates, key)
+		}
+	}
+	require.Equal(t, "Train", repo.values[service.SettingKeySiteName])
+	changes := diffSettings(&service.SystemSettings{HomeFullUseRate: "1"}, &service.SystemSettings{}, nil, nil, UpdateSettingsRequest{})
+	require.Contains(t, changes, key)
+}
+
+func TestUpdateSettingsRejectsInvalidHomeFullUseRate(t *testing.T) {
+	const key = service.SettingKeyHomeFullUseRate
+	h, repo := newStepUpSwitchTestHandler(t, map[string]string{key: "0.019"})
+	for _, value := range []any{nil, 1, "0", "0.000000", "-1", "+1", "0.0000001", "1000", "01", "1.", ".1", "1e-2", "abc", "NaN"} {
+		rec := doUpdateSettings(t, h, map[string]any{key: value}, nil)
+		require.Equal(t, http.StatusBadRequest, rec.Code, "input %v", value)
+		require.Equal(t, "0.019", repo.values[key])
+		require.Nil(t, repo.lastUpdates)
+	}
 }
 
 type setupTurnstileVerifier struct{ action string }

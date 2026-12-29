@@ -826,6 +826,68 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(updateSettings).toHaveBeenCalledWith(
       expect.objectContaining({ compact_home_enabled: true }),
     );
+    // Older servers do not supply this setting. Do not implicitly clear it.
+    expect(wrapper.find("#home-full-use-rate").exists()).toBe(false);
+    expect(updateSettings.mock.calls[0][0]).not.toHaveProperty("home_full_use_rate");
+    wrapper.unmount();
+  });
+
+  it("saves the display rate verbatim, refreshes public settings and allows hiding it", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, home_full_use_rate: "0.018" });
+    const wrapper = mountView();
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>("#home-full-use-rate");
+    expect(input.element.value).toBe("0.018");
+
+    await input.setValue(" 0.012300 ");
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls[0][0].home_full_use_rate).toBe("0.012300");
+    expect(fetchPublicSettings).toHaveBeenCalledWith(true);
+
+    await input.setValue("   ");
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls[1][0].home_full_use_rate).toBe("");
+    expect(input.element.value).toBe("");
+    wrapper.unmount();
+  });
+
+  it("does not overwrite another admin's home rate when saving unrelated settings", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, home_full_use_rate: "" });
+    updateSettings.mockImplementation(async (payload) => ({
+      ...baseSettingsResponse, home_full_use_rate: "0.018", ...payload,
+    }));
+    const wrapper = mountView();
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>("#home-full-use-rate");
+    expect(input.element.value).toBe("");
+    await wrapper.get('[data-testid="compact-home-toggle"]').setValue(true);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls[0][0]).not.toHaveProperty("home_full_use_rate");
+    expect(input.element.value).toBe("0.018");
+    wrapper.unmount();
+  });
+
+  it("rejects invalid home display rates before saving and accepts a corrected value", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, home_full_use_rate: "" });
+    const wrapper = mountView();
+    await flushPromises();
+    const input = wrapper.get("#home-full-use-rate");
+    for (const invalid of ["0", "0.000000", "-1", "1e-2", "00.3", "0.1234567", "1000", "0.2x"]) {
+      await input.setValue(invalid);
+      await wrapper.get("form").trigger("submit.prevent");
+      expect(input.attributes("aria-invalid")).toBe("true");
+      expect(showError).toHaveBeenLastCalledWith("admin.settings.site.homeFullUseRateError");
+    }
+    expect(updateSettings).not.toHaveBeenCalled();
+    await input.setValue("0.018");
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(input.attributes("aria-invalid")).toBe("false");
+    expect(updateSettings.mock.calls[0][0].home_full_use_rate).toBe("0.018");
+    wrapper.unmount();
   });
 
   it("renders panel rate limit card and saves settings", async () => {

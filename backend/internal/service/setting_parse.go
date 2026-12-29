@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -366,6 +367,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		ContactInfo:                            settings[SettingKeyContactInfo],
 		DocURL:                                 settings[SettingKeyDocURL],
 		HomeContent:                            settings[SettingKeyHomeContent],
+		HomeFullUseRate:                        parseHomeFullUseRate(settings),
 		CompactHomeEnabled:                     settings[SettingKeyCompactHomeEnabled] == "true",
 		HideCcsImportButton:                    settings[SettingKeyHideCcsImportButton] == "true",
 		PurchaseSubscriptionEnabled:            settings[SettingKeyPurchaseSubscriptionEnabled] == "true",
@@ -1167,6 +1169,25 @@ func resolveOpenAIAdvancedSchedulerWeight(normalized string, fallback float64) f
 	value, err := strconv.ParseFloat(normalized, 64)
 	if err != nil {
 		return fallback
+	}
+	return value
+}
+
+var homeFullUseRatePattern = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})(\.[0-9]{1,6})?$`)
+
+// Keep the advertised decimal as text, including any intentional trailing zeros.
+func validHomeFullUseRate(value string) bool {
+	return value == "" || (homeFullUseRatePattern.MatchString(value) && strings.ContainsAny(value, "123456789"))
+}
+
+func parseHomeFullUseRate(settings map[string]string) string {
+	raw, exists := settings[SettingKeyHomeFullUseRate]
+	if !exists {
+		return "0.018"
+	}
+	value := strings.TrimSpace(raw)
+	if !validHomeFullUseRate(value) {
+		return ""
 	}
 	return value
 }

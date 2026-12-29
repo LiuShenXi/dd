@@ -84,7 +84,7 @@
           :label="isAuthenticated ? t('home.goToDashboard') : t('home.login')"
           :show-redeem="showRedeem"
         />
-        <HomeResetNote v-if="resetCounts" :counts="resetCounts" :product="data?.gpt_carpool" />
+        <HomeResetNote v-if="resetCounts" :counts="resetCounts" :product="data?.gpt_carpool" :rate="fullUseRate" />
       </div>
       <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="max-w-5xl" />
     </main>
@@ -231,7 +231,7 @@
             :show-redeem="showRedeem"
           />
           <PublicLinks :pages="pages" class="mt-4 lg:justify-start" />
-          <HomeResetNote v-if="resetCounts" :counts="resetCounts" :product="data?.gpt_carpool" class="lg:ml-0" />
+          <HomeResetNote v-if="resetCounts" :counts="resetCounts" :product="data?.gpt_carpool" :rate="fullUseRate" class="lg:ml-0" />
         </div>
 
         <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" data-home-invitation class="lg:order-last" />
@@ -334,6 +334,7 @@ const showResources = computed(() => isSeaTrainPublicSite(appStore.cachedPublicS
 const { pages } = usePublicPages(showResources)
 const hasFooterLinks = computed(() => pages.value.some(page => footerLinks.includes(page.path.slice(1))))
 const compactHomeEnabled = computed(() => appStore.cachedPublicSettings?.compact_home_enabled === true)
+const fullUseRate = computed(() => appStore.cachedPublicSettings?.home_full_use_rate)
 const modelPlazaEnabled = computed(() => isFeatureFlagEnabled(FeatureFlags.modelPlaza))
 
 // Check if homeContent is a URL (for iframe display)
