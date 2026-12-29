@@ -217,6 +217,27 @@ describe('HomeView compact mode', () => {
       wrapper.unmount()
     })
 
+    it.each(['available', 'sold_out', 'repriced', 'fewer boosts'] as const)(
+      'only displays the rate while its example matches the offer (%s)', async mode => {
+        vi.mocked(getHomeProducts).mockResolvedValueOnce({
+          ...products,
+          gpt_reset_counts: { previous_month: 4, current_month: 9 },
+          gpt_carpool: {
+            ...products.gpt_carpool, status: mode === 'sold_out' ? 'sold_out' : 'available',
+            tiers: [{
+              code: 'two_seat', name: 'Ultra', seats: 2, price_cny: mode === 'repriced' ? '710' : '690',
+              weekly_quota_usd: '1000', duration_days: 28, cycle_days: 7, boost_ratio: '0.1',
+              boost_count: mode === 'fewer boosts' ? 1 : 2
+            }]
+          }
+        })
+        const wrapper = mountHome({ compact_home_enabled: compact })
+        await flushPromises()
+        expect(wrapper.get(note).text().includes('0.075')).toBe(mode === 'available')
+        wrapper.unmount()
+      }
+    )
+
     it.each(['missing', 'hidden', 'custom'])('omits the note when %s', async mode => {
       vi.mocked(getHomeProducts).mockResolvedValueOnce({
         ...products,

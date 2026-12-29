@@ -84,7 +84,7 @@
           :label="isAuthenticated ? t('home.goToDashboard') : t('home.login')"
           :show-redeem="showRedeem"
         />
-        <HomeResetNote v-if="resetCounts" :counts="resetCounts" />
+        <HomeResetNote v-if="resetCounts" :counts="resetCounts" :product="data?.gpt_carpool" />
       </div>
       <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" class="max-w-5xl" />
     </main>
@@ -231,7 +231,7 @@
             :show-redeem="showRedeem"
           />
           <PublicLinks :pages="pages" class="mt-4 lg:justify-start" />
-          <HomeResetNote v-if="resetCounts" :counts="resetCounts" class="lg:ml-0" />
+          <HomeResetNote v-if="resetCounts" :counts="resetCounts" :product="data?.gpt_carpool" class="lg:ml-0" />
         </div>
 
         <HomeInviteBoost v-if="inviteBoost" :reward="inviteBoost" :trial-quota="inviteTrialQuota" data-home-invitation class="lg:order-last" />

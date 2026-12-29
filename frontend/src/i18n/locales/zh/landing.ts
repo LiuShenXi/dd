@@ -41,7 +41,11 @@ export default {
     resets: {
       previousMonth: '上月重置次数：',
       currentMonth: '本月已重置：',
-      count: '{count} 次'
+      count: '{count} 次',
+      rateLabel: '满额使用折算倍率低至',
+      rateScenario: '2 人车示例 · 5 次额外重置 + 3 次自然补额',
+      rateBasis: '按 1 元充 1 刀折算。28 天内，开通时有 1,000 刀，之后补满 8 次，再加上 2 次各 100 刀的加油额度，合计 9,200 刀。',
+      rateTiming: '本例假设每段额度都用完。额外重置次数不固定，每次重置后要再过 7 天才会自然补额。'
     },
     inviteBoost: {
       newUser: '新用户可领',
