@@ -59,6 +59,25 @@ func (h *CarpoolHandler) Plans(c *gin.Context) {
 	}
 	response.Success(c, out)
 }
+
+func (h *CarpoolHandler) Procurement(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	raw := c.DefaultQuery("group_id", "0")
+	if raw == "all" {
+		raw = "0"
+	}
+	groupID, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || groupID < 0 {
+		response.BadRequest(c, "Invalid group_id")
+		return
+	}
+	snapshot, err := h.service.Procurement(c.Request.Context(), groupID)
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, snapshot)
+}
+
 func (h *CarpoolHandler) Preview(c *gin.Context) {
 	userID, ok := parseID(c, "id")
 	if !ok {

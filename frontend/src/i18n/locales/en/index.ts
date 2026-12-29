@@ -9,8 +9,10 @@ import admin from './admin'
 import misc from './misc'
 import carpool from './carpool'
 import subscriptionQuota from './subscriptionQuota'
+import procurement from './procurement'
 
 export default {
+  procurement,
   adminAccessKeys,
   mcp,
   ...landing,

@@ -606,6 +606,18 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/admin/procurement',
+    name: 'AdminProcurement',
+    component: () => import('@/views/admin/ProcurementView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Procurement Planner',
+      titleKey: 'nav.procurement',
+      descriptionKey: 'procurement.description'
+    }
+  },
+  {
     path: '/admin/product-config',
     name: 'AdminProductConfig',
     component: () => import('@/views/admin/ProductConfigView.vue'),

@@ -202,6 +202,7 @@ export default {
     carpoolManagement: 'GPT Carpool Management',
     geminiCarpoolManagement: 'Gemini Carpool Management',
     dualCarpoolManagement: 'Dual Carpool Management',
+    procurement: 'Pools & Procurement',
     productConfig: 'Product Config',
     buySubscription: 'Recharge / Subscription',
     recharge: 'Recharge',

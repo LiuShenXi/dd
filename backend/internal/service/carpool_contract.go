@@ -34,6 +34,7 @@ type CarpoolRepositoryAPI interface {
 	GetPlan(context.Context, int64) (*domain.CarpoolPlan, error)
 	GetPreviewPlan(context.Context, int64, int64) (*domain.CarpoolPlan, error)
 	ListPlans(context.Context, bool) ([]domain.CarpoolPlan, error)
+	ProcurementSnapshot(context.Context, int64) (*ProcurementSnapshot, error)
 	MonthlyResetCounts(context.Context) (domain.CarpoolMonthlyResetCounts, error)
 	CreatePlanVersion(context.Context, int64, domain.CarpoolPlan, domain.CarpoolOperation) (*domain.CarpoolPlan, error)
 	CreateTerm(context.Context, domain.CreateCarpoolTermParams) (*domain.CarpoolTerm, []domain.CarpoolCycle, error)
